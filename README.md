@@ -48,6 +48,28 @@ Admite 15 conexiones de usuarios. Se conservan en memoria los últimos 120 mensa
 
 El tráfico de esta versión local usa HTTP y WebSocket sin cifrado. Las invitaciones otorgan acceso a personas en la misma red y los nombres son elegidos por cada participante. Usala en una red de confianza, sin publicar puertos en el router. Evitá compartir secretos. El servidor procesa los mensajes directos. El navegador recuerda el nombre y el personaje en este dispositivo.
 
+## Modo servidor (Linux)
+
+Si definís `NEXO_PUBLIC_HOST`, la oficina corre como servicio detrás de un Cloudflare Tunnel con dominio propio. Escucha solo en 127.0.0.1 y acepta únicamente ese dominio por HTTPS/WSS. Venir de 127.0.0.1 no te hace anfitrión. Los archivos de ejemplo están en `deploy/`: `nexo.service` para systemd, `nexo.env.example` y `cloudflared-config.example.yml`.
+
+| Variable | Uso |
+| --- | --- |
+| `NEXO_PUBLIC_HOST` | Dominio público, por ejemplo `oficina.ejemplo.com`. Activa el modo servidor. |
+| `NEXO_EQUIPO_PORT` | Puerto local, 4780 por defecto. |
+| `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | Entrada con Google. Solo pueden pasar los correos de `usuarios_habilitados`, y `es_admin` da el constructor. Guarda perfiles, chat, actividad y salones. Las tablas y sus migraciones están en el repo `nexo-backend`. Reemplaza a la invitación y a la clave de admin. |
+| `NEXO_INVITE_KEY` | Sin Supabase: invitación fija, obligatoria. Enlace: `https://<dominio>/#<clave>`. |
+| `NEXO_ADMIN_KEY` | Entrar por `https://<dominio>/#admin=<clave>` da el constructor y muestra la invitación. |
+| `NEXO_DATA_DIR` | Carpeta de `plano.json` (también en Windows). Por defecto, la del servidor. |
+| `CF_TURN_KEY_ID`, `CF_TURN_API_TOKEN` | Opcional. TURN de Cloudflare Realtime. Las credenciales duran 24 h, se renuevan cada 12 h y solo se envían a quien ya entró. |
+
+El modo de Windows (Iniciar.cmd, Iniciar Internet.cmd) no cambia.
+
+### Backoffice de sprites
+
+Con Supabase, el administrador (correo con `es_admin`) entra a `https://<dominio>/admin` con la misma cuenta de Google. Ahí sube PNG de hasta 512 KB, con lados múltiplos de 32 px y de 1 a 4 casillas por lado (los pisos son de 32 × 32), y les pone nombre, tipo (piso, pared, mueble u objeto), si se puede caminar encima y si es escritorio. También puede editarlos, activarlos o desactivarlos y borrarlos. Los activos aparecen en **Construir → Diseño → Catálogo** de los salones editables y se dibujan sobre el plano. Agregá `https://<dominio>/admin` a las Redirect URLs de Supabase.
+
+Las imágenes se guardan en el bucket privado `sprites` y el servidor las entrega desde `/sprites/<código>.png`. Cada salón guarda dos capas opcionales con los códigos del catálogo: `tiles` (pisos) e `items` (objetos anclados en su esquina superior izquierda). Los planos anteriores no cambian. Si un elemento se desactiva o se borra, deja de dibujarse y su casilla vuelve a ser el suelo de abajo.
+
 ## Desarrollo
 
 Se requiere Node.js 22 o superior. En una copia nueva del repositorio ejecutá `npm install`. Esta instalación local ya incluye las dependencias.

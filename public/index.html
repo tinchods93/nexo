@@ -43,6 +43,7 @@
    <div class="preview"><div class="sky"></div><div class="grass"></div><img id="hero" alt="Personaje elegido"><b id="heroName">Vos</b></div>
    <div class="entry">
     <h1>Entrá a la oficina</h1>
+    <button class="primary" type="button" id="google">Entrar con Google</button>
     <label for="name">Tu nombre</label>
     <input id="name" name="name" placeholder="¿Cómo te llaman?" autocomplete="nickname" maxlength="22" required>
     <div class="row"><label>Tu personaje</label><button type="button" id="shuffle" title="Elegir al azar"><i data-icon="shuffle"></i>Al azar</button></div>
@@ -65,7 +66,7 @@
    </section>
    <form id="compose"><div class="writing"><textarea rows="2" maxlength="600" placeholder="Escribí un mensaje…" aria-label="Mensaje"></textarea><button id="addEmoji" type="button" title="Insertar emoji" aria-label="Insertar emoji" aria-expanded="false"><i data-icon="smile"></i></button></div><button class="primary" aria-label="Enviar mensaje"><i data-icon="send"></i></button></form>
   </section>
-  <section id="account" hidden><div class="row" id="identity"></div><h3>Tu personaje</h3><div id="changeLook"></div><h3>Tu escritorio</h3><div id="personal"></div><h3>Tu estado</h3><div id="states"></div><button id="leave"><i data-icon="leave"></i>Salir de la oficina</button></section>
+  <section id="account" hidden><div class="row" id="identity"></div><div id="rename" class="authOnly"><h3>Tu nombre</h3><div class="row"><input id="newName" maxlength="22" aria-label="Tu nombre"><button id="saveName" type="button">Guardar</button></div></div><h3>Tu personaje</h3><div id="changeLook"></div><h3>Tu escritorio</h3><div id="personal"></div><h3>Tu estado</h3><div id="states"></div><button id="leave"><i data-icon="leave"></i>Salir de la oficina</button></section>
   <section id="builder" hidden>
    <div class="row"><b>Editar salón</b><button id="undo">Deshacer</button></div><div id="editorTabs"><button data-tab="mode">Reunión</button><button data-tab="surface">Diseño</button><button data-tab="gate">Puertas</button></div><div id="editorBody">
    <input maxlength="24" aria-label="Nombre del salón" id="roomName">
@@ -75,7 +76,7 @@
    <button class="primary" id="publish">Publicar plano</button>
    <div class="row"><button id="emptyLot">Vaciar</button><button id="restore">Plano inicial</button><button id="discard">Cancelar</button></div>
   </section>
-  <section id="share" hidden><h3>Invitar por red local</h3><p>Compartí el enlace con quienes estén en tu misma red de confianza.</p><input id="url" readonly aria-label="Enlace de invitación"><button class="primary" id="copy">Copiar enlace LAN</button><p class="hint">El enlace cambia cada vez que reiniciás el servidor. Cualquiera que lo tenga y esté en la red puede entrar a la oficina.</p><h3>Por Internet</h3><p>Abrí Iniciar Internet.cmd en esta PC y copiá la invitación desde el panel.</p><a id="remotePanel" style="color:var(--mint)" target="_blank" rel="noreferrer">Abrir panel de Internet ↗</a></section>
+  <section id="share" hidden><h3 id="shareTitle">Invitar por red local</h3><p class="lan">Compartí el enlace con quienes estén en tu misma red de confianza.</p><input id="url" readonly aria-label="Enlace de invitación"><button class="primary" id="copy">Copiar enlace LAN</button><p class="hint lan">El enlace cambia cada vez que reiniciás el servidor. Cualquiera que lo tenga y esté en la red puede entrar a la oficina.</p><p class="hint web" hidden>Compartilo en privado. Cualquiera que tenga el enlace puede entrar a la oficina.</p><h3 class="lan">Por Internet</h3><p class="lan">Abrí Iniciar Internet.cmd en esta PC y copiá la invitación desde el panel.</p><a class="lan" id="remotePanel" style="color:var(--mint)" target="_blank" rel="noreferrer">Abrir panel de Internet ↗</a></section>
  </aside>
 </main>
 <script src="/art.js"></script><script src="/rooms.js"></script><script src="/plan.js"></script><script src="/studio.js"></script><script src="/media.js"></script><script src="/office.js"></script>

@@ -207,3 +207,10 @@ footer .keys{display:none}
 #builder #publish{margin-bottom:8px}
 #builder .row:last-child{justify-content:end;gap:5px}
 @media(max-width:730px){.building aside{height:60%}.building #map{height:40%}#builder .row:first-child b{display:none}#builder .row:first-child{position:absolute;right:60px;top:15px}#builder #editorTabs{margin:0}#builder #planInfo{font-size:12px}}
+
+#google,.authOnly{display:none}
+body.auth .authOnly{display:block}
+body.login #google{display:flex;justify-content:center}
+body.login #enter label,body.login #name,body.login #enter .row,body.login #looks,body.login #join{display:none}
+#rename .row{gap:8px}#rename input{flex:1}
+#catalogTools:empty,#tools h3:has(+#catalogTools:empty){display:none}
