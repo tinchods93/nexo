@@ -6,10 +6,10 @@ function newRoom(id,parent){
  return {id,parent,meetings:Plan.defaults(id),rev:0,name:id===0?'Planta baja':id===1?'Taller':'Salón '+id,
   cells:id===1?Plan.initial():Array(144).fill(1),areas:Plan.initialAreas(id),gates:{}}
 }
-export function social({users,send,syncChat,planFile}){
+export function social({users,send,syncChat,planFile,saved,persist}){
  let world={next:2,rooms:{0:newRoom(0,null),1:newRoom(1,0)}}
- if(planFile&&existsSync(planFile)){
-  const saved=JSON.parse(readFileSync(planFile,'utf8'))
+ if(!saved&&!persist&&planFile&&existsSync(planFile))saved=JSON.parse(readFileSync(planFile,'utf8'))
+ if(saved){
   if(Array.isArray(saved)&&Plan.valid(saved))world.rooms[1].cells=saved
   else if(saved?.rooms?.[0]&&saved.rooms[1]&&Object.values(saved.rooms).every(r=>Plan.valid(r.cells,r.areas)))world=saved
   else throw Error('Plano inválido')
@@ -130,7 +130,8 @@ export function social({users,send,syncChat,planFile}){
   edit.meetings=[...new Set(m.meetings)]
   edit.cells=m.cells;edit.areas=m.areas;edit.rev++
   if(typeof m.name==='string'&&m.name.trim())edit.name=m.name.trim().slice(0,24)
-  if(planFile)try{
+  if(persist)persist(copy,p,r.id).catch(e=>{console.warn(e.message);notice(p,'No se pudo guardar el plano en la base. Volvé a publicar.')})
+  else if(planFile)try{
    writeFileSync(planFile+'.tmp',JSON.stringify(copy))
    renameSync(planFile+'.tmp',planFile)
   }catch{return notice(p,'No se pudo guardar en disco.')}

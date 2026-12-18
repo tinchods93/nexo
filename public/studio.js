@@ -204,6 +204,8 @@ function visit(a){
 }
 function customize(){
  const choices=$('changeLook'),personal=$('personal')
+ $('newName').value=me.name
+ $('saveName').onclick=()=>{const name=$('newName').value.trim();if(name&&name!==me.name)send({type:'profile',name})}
  choices.replaceChildren();personal.replaceChildren()
  avatars.forEach((src,i)=>{
   const b=button('Personaje '+(i+1),null,()=>send({type:'profile',look:i}))
@@ -295,7 +297,7 @@ function bindStudio(){
   draft=[...cells];draftAreas=[...areas];draftMeetings=[...meetings];meetingSettings();$('roomName').value=roomName
   document.body.classList.toggle('baseEdit',!me.floor)
   draftRev=rev;undo=[];me.path=[];zoom=1
-  document.body.classList.add('building');show('builder');syncFloor();editorTab('mode')
+  document.body.classList.add('building');show('builder');syncFloor();editorTab('mode');send({type:'editor'})
  }
  for(const [group,items] of [['Zonas de reunión',Plan.labels.map((v,i)=>[100+i,v])],['Conexiones',[[60,'Nueva puerta'],[-2,'Borrar objeto']]],['Suelos',[[1,'Madera'],[2,'Alfombra'],[3,'Menta'],[4,'Cielo'],[5,'Lila'],[0,'Quitar piso']]],['Muebles',[[10,'Escritorio'],[20,'Planta'],[30,'Sillón'],[40,'Biblioteca'],[50,'Pared'],[-1,'Mover']]]]){
   const list=el('div','tools')
