@@ -60,6 +60,24 @@ test('modo servidor: host, origin, invitación y admin',async t=>{
  guest.socket.close();admin.socket.close()
 })
 
+test('modo servidor local: localhost usa http y ws y acepta las dos direcciones de la PC',async t=>{
+ const app=await office({port:0,publicHost:'localhost:4780',invite,adminKey})
+ t.after(()=>app.close())
+ const local='127.0.0.1:'+app.port,name='localhost:'+app.port
+ const page=await get(app,{Host:local})
+ assert.equal(page.status,200)
+ assert.match(page.csp,new RegExp("connect-src 'self' ws://127\\.0\\.0\\.1:"+app.port+';'))
+ assert.equal((await get(app,{Host:name})).status,200)
+ assert.equal((await get(app,{Host:publicHost})).status,404)
+ assert.equal((await join(app,invite,{host:local,origin:'https://'+local})).type,'closed')
+ const guest=await join(app,invite,{host:name,origin:'http://'+name})
+ assert.equal(guest.type,'welcome')
+ assert.equal(guest.editor,false)
+ const admin=await join(app,'admin='+adminKey,{host:local,origin:'http://'+local,name:'Martin'})
+ assert.equal(admin.link,'http://localhost:4780/#'+invite)
+ guest.socket.close();admin.socket.close()
+})
+
 test('modo servidor: exige invitación y admin distinta',async()=>{
  await assert.rejects(office({port:0,publicHost,invite:''}),/NEXO_INVITE_KEY/)
  await assert.rejects(office({port:0,publicHost,invite,adminKey:invite}),/distinta/)
