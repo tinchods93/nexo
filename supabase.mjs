@@ -75,12 +75,16 @@ export function supabase({url,anonKey,serviceKey,request=fetch}){
   remove(paths){
    return call('/storage/v1/object/sprites',{method:'DELETE',body:{prefixes:paths}})
   },
-  async saveRooms(world){
-   const ids=Object.keys(world.rooms).map(Number)
-   const now=new Date().toISOString()
-   await call('/rest/v1/salones?on_conflict=id',{method:'POST',prefer:'resolution=merge-duplicates,'+minimal,
-    body:ids.map(id=>({id,datos:world.rooms[id],actualizado:now}))})
-   await call('/rest/v1/salones?id=not.in.('+ids.join(',')+')',{method:'DELETE',prefer:minimal})
+  async desks(){
+   const [profiles,records]=await Promise.all([
+    call('/rest/v1/perfiles?select=user_id,nickname'),
+    call('/rest/v1/puestos?select=user_id,salon,casilla,diseno')
+   ])
+   return {profiles,records}
+  },
+  saveRooms(world,changes=new Map()){
+   const reservas=Array.from(changes,([user_id,r])=>({user_id,salon:r.room,casilla:r.seat,diseno:r.style}))
+   return call('/rest/v1/rpc/guardar_oficina',{method:'POST',prefer:minimal,body:{planos:world?.rooms??null,reservas}})
   }
  }
 }

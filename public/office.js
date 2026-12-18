@@ -239,11 +239,11 @@ function bubble(id,text,reaction=false){
 }
 function area(a){
  if(me&&a.floor!==me.floor)return a.roomName||'Otro salón'
- return locationName(Plan.locationId(areas,rounded(a)))
+ return locationName(Plan.locationId(areas,rounded(a),roomShape))
 }
 function closePeople(){
  const pos={floor:me.floor,x:Math.round(me.x),y:Math.round(me.y)}
- return [...people.values()].filter(a=>a!==me&&Plan.near(areas,pos,{floor:a.floor,x:a.tx,y:a.ty},meetings))
+ return [...people.values()].filter(a=>a!==me&&Plan.near(areas,pos,{floor:a.floor,x:a.tx,y:a.ty},meetings,roomShape))
 }
 function inspect(a){
  if(a===me)show('account')
@@ -464,33 +464,34 @@ reactions.forEach((s,i)=>$('reactBox').append(button(s,null,()=>{
 })))
 function canMove(x,y){
  const up=me?.floor||0
- if(x<18||x>558||y<54||y>296)return false
+ if(!Plan.inside(x,y,roomShape))return false
  if(me){
   const z=roomOf({x:Math.round(x),y:Math.round(y),floor:up})
   if(locks[z]&&z!==roomOf(me))return false
  }
- return up?Plan.walk(cells[Plan.index(x,y)])&&!blocked.has(Plan.index(x,y)):!walls.some(([l,t,a,b])=>x>l-7&&x<a+7&&y>t-2&&y<b+5)
+ return up?Plan.walk(cells[Plan.index(Math.round(x),Math.round(y),roomShape)])&&!blocked.has(Plan.index(Math.round(x),Math.round(y),roomShape)):!walls.some(([l,t,a,b])=>x>l-7&&x<a+7&&y>t-2&&y<b+5)
 }
 const grid=[]
-for(let y=0;y<81;y++)for(let x=0;x<144;x++)grid.push(canMove(x*4,y*4))
+let stride=0
+updateGrid()
 function go(a,x,y){
  // Shortest traversable path to the closest reachable point on a 4 px grid.
- let goal=Math.round(y/4)*144+Math.round(x/4),start=Math.round(a.y/4)*144+Math.round(a.x/4)
+ let goal=Math.round(y/4)*stride+Math.round(x/4),start=Math.round(a.y/4)*stride+Math.round(a.x/4)
  let prev=new Int32Array(grid.length).fill(-1),q=[start],best=start,cost=Infinity
  prev[start]=start
  for(let n=0;n<q.length;n++){
-  let v=q[n],d=(v%144*4-x)**2+(Math.floor(v/144)*4-y)**2
+  let v=q[n],d=(v%stride*4-x)**2+(Math.floor(v/stride)*4-y)**2
   if(d<cost){best=v;cost=d}
   if(v===goal)break
-  for(let k of [1,-1,144,-144,143,-143,145,-145]){
+  for(let k of [1,-1,stride,-stride,stride-1,1-stride,stride+1,-stride-1]){
    let i=v+k
    if(!grid[i]||prev[i]!==-1)continue
-   if(Math.abs(k)>1&&Math.abs(k)!==144&&(!grid[v+Math.sign(k)*144]||!grid[v+k-Math.sign(k)*144]))continue
+   if(Math.abs(k)>1&&Math.abs(k)!==stride&&(!grid[v+Math.sign(k)*stride]||!grid[v+k-Math.sign(k)*stride]))continue
    prev[i]=v;q.push(i)
   }
  }
  a.path=[]
- for(let u=best;u!==start;u=prev[u])a.path.push([u%144*4,Math.floor(u/144)*4])
+ for(let u=best;u!==start;u=prev[u])a.path.push([u%stride*4,Math.floor(u/stride)*4])
 }
 
 function move(a,dt){
@@ -534,17 +535,21 @@ window.onblur=()=>keys={}
 stage.onclick=e=>{
  if(!ready||draft)return
  input.blur();$('reactBox').hidden=true
- const bounds=world.getBoundingClientRect(),x=(e.clientX-bounds.x)*W/bounds.width,y=(e.clientY-bounds.y)*H/bounds.height
+ const bounds=world.getBoundingClientRect(),x=(e.clientX-bounds.x)*stage.width/bounds.width,y=(e.clientY-bounds.y)*stage.height/bounds.height
  const a=[...people.values()].find(a=>a.floor===me.floor&&Math.abs(a.x-x)<10&&y>a.y-27&&y<=a.y+4)
- const portal=Plan.gate({floor:me.floor,x,y},cells)
+ const portal=Plan.gate({floor:me.floor,x,y},cells,roomShape)
  if(!me.floor&&y>=285&&Math.abs(x-288)<33)walkTo(288,296)
- else if(portal>=0)walkTo(...Plan.center(portal))
+ else if(portal>=0)walkTo(...Plan.center(portal,roomShape))
  else if(a)inspect(a);else walkTo(x,y)
 }
 function draw(now){
  const dt=Math.max(0,Math.min(.05,(now-last)*.001));last=now
- const w=map.clientWidth,h=map.clientHeight-(me?80:100)
- const sc=Math.max(.3,Math.min((w-36)/W,(h-20)/H))*(me?zoom:1)
+ const w=map.clientWidth,h=map.clientHeight-(draft?0:me?80:100)
+ const {W:width,H:height}=Plan.pixels(draft?draftShape:roomShape)
+ if(stage.width!==width||stage.height!==height){stage.width=width;stage.height=height}
+ // En juego conservamos la escala de referencia. El constructor siempre muestra todo el plano.
+ const sc=draft?Math.max(.01,Math.min((w-36)/width,(h-20)/height)):
+  Math.max(.3,Math.min((w-36)/Math.min(width,W),(h-20)/Math.min(height,H)))*(me?zoom:1)
  const offset=(size,limit,center)=>Math.round(size*sc<=limit?(limit-size*sc)/2:Math.min(0,Math.max(limit-size*sc,limit/2-center*sc)))
  if(me&&ready){
   if(!draft&&!crossing)move(me,dt)
@@ -569,13 +574,13 @@ function draw(now){
    refresh()
   }
  }
- world.style.cssText='width:'+Math.round(W*sc)+'px;height:'+Math.round(H*sc)+'px;left:'+offset(W,w,me?.x??288)+'px;top:'+offset(H,h,me?.y??162)+'px'
- g.clearRect(0,0,W,H);g.drawImage(me?.floor?office2:scene,0,0)
+ world.style.cssText='width:'+Math.round(width*sc)+'px;height:'+Math.round(height*sc)+'px;left:'+offset(width,w,me?.x??288)+'px;top:'+offset(height,h,me?.y??162)+'px'
+ g.clearRect(0,0,width,height);g.drawImage(me?.floor?office2:scene,0,0)
  drawOwners()
  if(me&&!me.floor)drawZones(draft||cells,draftAreas||areas)
  if(draft){
   if(!me.floor)for(const obj of objects)obj.draw()
-  if(hover>=0){const [x,y]=Plan.center(hover);g.strokeStyle=cream;g.lineWidth=2;g.strokeRect(x-15,y-15,30,30);g.lineWidth=1}
+  if(hover>=0){const [x,y]=Plan.center(hover,draftShape);g.strokeStyle=cream;g.lineWidth=2;g.strokeRect(x-15,y-15,30,30);g.lineWidth=1}
   requestAnimationFrame(draw);return
  }
  if(target&&me?.path.length){const [x,y]=target;oval(x,y,5,3,cream);oval(x,y,3,2,'#8256ed')}
@@ -585,13 +590,14 @@ function draw(now){
   const step=a.walk?Math.sign(Math.sin(18*a.walk)):0
   oval(a.x,a.y,10,3,shade)
   sprite(a.look,a.x,a.y-(!a.walk&&Math.sin(now/480+a.look)>0?1:0),step,a.dir)
-  a.tag.style.left=a.x/W*100+'%';a.tag.style.top=(a.y-29)/H*100+'%'
+  a.tag.style.left=a.x/width*100+'%';a.tag.style.top=(a.y-29)/height*100+'%'
   if(!a.bubble.hidden){
    a.bubble.hidden=now>a.until
    a.bubble.style.left=Math.max(a.bubble.offsetWidth/2+4,Math.min(w-a.bubble.offsetWidth/2-4,world.offsetLeft+a.x*sc)) - world.offsetLeft+'px'
    a.bubble.style.top=Math.max(a.bubble.offsetHeight+5-world.offsetTop,(a.y-30)*sc-32)+'px'
   }
  }
+ if(me)shadeMeetings()
  requestAnimationFrame(draw)
 }
 bindStudio();bindMedia()

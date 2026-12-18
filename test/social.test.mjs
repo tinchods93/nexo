@@ -44,7 +44,7 @@ test('edición local, habitaciones conectadas, protección de ocupantes y recupe
  const plan={type:'plan',floor:0,meetings:Plan.defaults(0),rev:0,cells:Array(144).fill(1),areas:Plan.initialAreas(0)}
  plan.cells[98]=61
  space.handle(a,plan,false)
- assert.equal(log.length,0)
+ assert.equal(log.at(-1).type,'warning')
  space.handle(a,plan,true)
  assert.ok(log.find(m=>m.type==='plan').gates[98])
  assert.equal(Object.keys(JSON.parse(readFileSync(file)).rooms).length,3)
@@ -79,4 +79,78 @@ test('el mismo identificador del pin convierte todo el Living en una reunión',(
  assert.equal(a.cast,true)
  a.y=188;space.moved(a,1)
  assert.equal(a.cast,false)
+})
+
+test('salón de 8 × 6, puerta interior, ampliación y movimiento conjunto',()=>{
+ const {space,log,player}=setup()
+ const a=player('a',...Plan.center(98))
+ const gate={type:'plan',floor:0,meetings:[],rev:0,cells:Array(144).fill(1),areas:Plan.initialAreas(0)}
+ gate.cells[98]=61
+ for(const size of [[5,6],[40,25],[6.5,7]]){
+  space.handle(a,{...gate,puertas:{98:size}},true)
+  assert.equal(log.at(-1).type,'warning')
+ }
+ space.handle(a,{...gate,ancho:20},true)
+ assert.equal(log.at(-1).type,'warning')
+ space.handle(a,{...gate,puertas:{98:[8,6]}},true)
+ space.handle(a,{type:'floor',from:0,tile:98})
+ const small=Plan.shape(8,6),large=Plan.shape(30,14)
+ assert.equal(a.floor,2)
+ assert.deepEqual([a.x,a.y],Plan.center(small.start,small))
+ assert.equal(space.inside(a,240,100),false)
+ const cells=Array(48).fill(1),areas=Array(48).fill(0)
+ cells[2]=61;cells[4]=11;areas[12]=2;areas[4]=8
+ const plan={type:'plan',floor:2,cells,areas,spaces:{8:{kind:"desk",name:"",owner:a.id}},meetings:[2],rev:0,puertas:{2:[6,4]}}
+ space.handle(a,plan,true)
+ assert.equal(a.desk,4)
+ const resize=list=>Plan.reshape(list,small,large,1,1,list===cells?1:0)
+ space.handle(a,{...plan,cells:resize(cells),areas:resize(areas),rev:1,ancho:30,alto:14,mover:{dx:1,dy:1}},true)
+ assert.equal(a.desk,35)
+ assert.deepEqual([a.x,a.y],Plan.center(184,large))
+ assert.equal(space.inside(a,941,487),true)
+ assert.equal(space.inside(a,944,487),false)
+ assert.equal(space.zone({...a,x:176,y:124}),2)
+ const latest=log.filter(m=>m.type==='plan').at(-1)
+ assert.equal(latest.gates[33],'Salón 3')
+ assert.equal(latest.size.start,184)
+ const [x,y]=Plan.center(33,large)
+ Object.assign(a,{x,y})
+ space.handle(a,{type:'floor',tile:33,from:2})
+ assert.equal(a.floor,3)
+ assert.equal(log.findLast(m=>m.type==='enter').cells.length,24)
+ space.handle(a,{type:'floor',tile:Plan.entry(6,4),from:3})
+ assert.deepEqual([a.floor,a.x,a.y],[2,x,y])
+})
+
+test('catálogo, colisiones y caminos en un plano de 40 × 24',()=>{
+ const d=Plan.shape(40,24),item={tipo:'mueble',ancho:2,alto:2,caminable:false,escritorio:true}
+ const catalog=new Map([[1,item]]),cells=Array(d.size).fill(1),items=Array(d.size).fill(0)
+ items[918]=1
+ assert.ok(Plan.cleanLayers(cells,null,items,catalog,d))
+ const {blocked}=Plan.cover(items,catalog,d)
+ assert.deepEqual([...blocked],[918,919,958,959])
+ assert.ok(Plan.valid(cells,undefined,blocked,d))
+ items[919]=1
+ assert.equal(Plan.cleanLayers(cells,null,items,catalog,d),null)
+ for(let i=0;i<d.size;i++)assert.equal(Plan.index(...Plan.center(i,d),d),i)
+})
+
+test('el admin asigna una oficina y cambia la reunión sin modificar los muebles',()=>{
+ const {space,player,log}=setup()
+ const a=player('a',...Plan.center(73)),b=player('b',...Plan.center(77)),c=player('c',...Plan.center(78))
+ const areas=Plan.initialAreas(0);areas.fill(8,73,78)
+ const plan={type:'plan',floor:0,rev:0,meetings:[8],areas,cells:Array(144).fill(1),
+  spaces:{8:{kind:'office',owner:b.id,name:'Producto'}}}
+ space.handle(b,plan,false)
+ assert.equal(space.zone(a),0)
+ space.handle(a,plan,true)
+ assert.equal(log.find(m=>m.type==='plan').spaces[8].owner,b.id)
+ assert.equal(space.zone(a),8)
+ assert.equal(space.near(a,b),true)
+ assert.equal(space.near(b,c),false)
+ space.handle(a,{...plan,rev:1,meetings:[]},true)
+ assert.equal(space.zone(a),0)
+ assert.equal(space.near(a,b),false)
+ assert.equal(space.near(b,c),true)
+ assert.equal(log.findLast(m=>m.type==='plan').spaces[8].owner,b.id)
 })

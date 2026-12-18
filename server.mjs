@@ -12,7 +12,7 @@ import {spawn} from 'node:child_process'
 import WebSocket from 'faye-websocket'
 
 const secret=()=>randomBytes(24).toString('base64url')
-const maxPeople=15
+const maxPeople=20
 const same=(a,b)=>{
  if(typeof a!=='string'||typeof b!=='string'||!b)return false
  const x=Buffer.from(a),y=Buffer.from(b)
@@ -32,11 +32,11 @@ export function cloudflareTurn(env=process.env,{ttl=86400,request=fetch}={}){
   return list.map(({urls,username,credential})=>({urls,...(username?{username,credential}:{})}))
  }
 }
-const files=new Map(['index.html','style.css','art.js','rooms.js','plan.js','studio.js','media.js','office.js','admin.html','admin.js'].map(name=>[
+const files=new Map(['index.html','style.css','art.js','rooms.js','plan.js','studio.js','desks.js','media.js','office.js','admin.html','admin.js'].map(name=>[
  name==='index.html'?'/':name==='admin.html'?'/admin':'/'+name,
  [name.endsWith('.css')?'text/css':name.endsWith('.js')?'text/javascript':'text/html',readFileSync(new URL('public/'+name,import.meta.url))]
 ]))
-const spots=[[288,184],[237,175],[340,175],[140,175],[432,175],[94,112],[483,111],[288,267],[220,113],[356,113],[128,283],[460,263],[245,204],[332,204],[383,174]]
+const spots=[[288,184],[237,175],[340,175],[140,175],[432,175],[94,112],[483,111],[288,267],[220,113],[356,113],[128,283],[460,263],[245,204],[332,204],[383,174],[47,174],[527,174],[262,245],[315,245],[288,65]]
 const clean=(s,n)=>typeof s==='string'?s.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,' ').trim().slice(0,n):''
 function lanAddress(){
  const nets=Object.entries(os.networkInterfaces()).flatMap(([name,ips])=>ips.map(i=>({...i,name})))
@@ -72,22 +72,20 @@ export async function office({port=4780,lan=false,invite=secret(),stopKey,planFi
  }
 // Con Supabase, el plano y el chat se cargan de la base y se guardan ahí.
  const warn=what=>e=>console.warn(what+': '+e.message)
- let saving=Promise.resolve()
- const persist=db&&((copy,p,salon)=>{
-  const job=saving.then(()=>db.saveRooms(copy))
-  saving=job.catch(()=>{})
-  return job.then(()=>db.log(p.id,'editor',{accion:'publicar',salon}).catch(warn('Actividad')))
+ const persist=db&&(async(copy,changes,p,salon)=>{
+  await db.saveRooms(copy,changes)
+  if(copy)db.log(p.id,'editor',{accion:'publicar',salon}).catch(warn('Actividad'))
  })
  // Catálogo de sprites del backoffice (solo con Supabase).
  const catalog=db&&catalogService({db,onChange:items=>broadcast({type:'catalog',items})})
  if(catalog)await catalog.load().catch(e=>console.warn('No se pudo cargar el catálogo: '+e.message))
- const space=social({users,send,syncChat,planFile,saved:db&&await db.rooms(),persist,catalog:()=>catalog?catalog.map():new Map()})
+ const space=social({users,send,syncChat,planFile,saved:db&&await db.rooms(),...(db?await db.desks():{}),persist,catalog:()=>catalog?catalog.map():new Map()})
  if(db)for(const r of await db.messages(120))history.push({to:r.destinatarios,floor:r.piso,zone:r.zona,
   msg:{type:'message',n:++number,channel:r.canal,id:r.autor,name:r.nombre,look:r.look,text:r.texto,at:Date.parse(r.creado),recipient:r.para??undefined}})
  const log=(user,tipo,detalle)=>{if(db&&user.account)db.log(user.person.id,tipo,detalle).catch(warn('Actividad'))}
  const saveProfile=user=>{
   const p=user.person
-  if(db&&user.account)db.saveProfile({user_id:p.id,email:user.account.email,nickname:p.name,look:p.look,tint:p.tint??0,desk:p.desk??null}).catch(warn('Perfil'))
+  if(db&&user.account)db.saveProfile({user_id:p.id,email:user.account.email,nickname:p.name,look:p.look,tint:p.tint??0}).catch(warn('Perfil'))
  }
  const validName=n=>clean(n,22).replace(/\s+/g,' ')
  async function authenticate(token){
@@ -140,7 +138,7 @@ export async function office({port=4780,lan=false,invite=secret(),stopKey,planFi
     prev.close(4009,'Entraste desde otra pestaña')
    }
    const [x,y]=spots.find(([x,y])=>!space.locked(x,y)&&!roster().some(p=>!p.floor&&Math.hypot(p.x-x,p.y-y)<28))||spots[0]
-   user=old&&!old.ws?old:{token:secret(),person:{id:id||randomUUID(),x,y,dir:'down',status:0,tint:saved?.tint??0,desk:saved?.desk??null}}
+   user=old&&!old.ws?old:{token:secret(),person:{id:id||randomUUID(),x,y,dir:'down',status:0,tint:saved?.tint??0,desk:null}}
    Object.assign(user.person,{name,look})
    const layout=space.join(user.person)
    Object.assign(user,{ws,lastMove:now,credit:45,account:id?account:null,editor:db?account.admin:publicHost?account.admin:host&&!m.remote})
@@ -180,20 +178,20 @@ export async function office({port=4780,lan=false,invite=secret(),stopKey,planFi
    const p=user.person,id=p.id
    if(m.type==='editor'){if(user.editor)log(user,'editor',{accion:'abrir',salon:p.floor});return}
    if(m.type==='profile'&&db){
-    const before=[p.look,p.tint,p.desk].join()
+    const before=p.look
     if(m.name!==undefined){
      const name=validName(m.name)
      if(!name)return send(ws,{type:'warning',error:'Escribí un nombre.'})
      if(name!==p.name){
       if(roster().some(q=>q!==p&&q.name.toLowerCase()===name.toLowerCase()))return send(ws,{type:'warning',error:'Ese nombre está en uso. Probá otro.'})
-      log(user,'nombre',{antes:p.name,despues:name});p.name=name
+      log(user,'nombre',{antes:p.name,despues:name});p.name=name;space.rename(p)
       broadcast({type:'renamed',id,name});saveProfile(user)
      }
-     if(m.look===undefined&&m.tint===undefined&&m.desk===undefined)return
+     if(m.look===undefined&&m.tint===undefined&&m.desk===undefined&&!m.style)return
     }
     space.handle(p,m,user.editor)
-    if([p.look,p.tint,p.desk].join()!==before){
-     if(m.look!==undefined||m.tint!==undefined)log(user,'avatar',{look:p.look,tint:p.tint})
+    if(p.look!==before){
+     log(user,'avatar',{look:p.look,tint:p.tint})
      saveProfile(user)
     }
     return
@@ -205,7 +203,7 @@ export async function office({port=4780,lan=false,invite=secret(),stopKey,planFi
     user.credit=Math.min(60,user.credit+(now-user.lastMove)*.135)
     user.lastMove=now
     if(m.floor!==undefined&&m.floor!==p.floor)return
-    if(m.x<18||m.x>558||m.y<54||m.y>296||distance>user.credit||!space.allowed(p,m.x,m.y)){
+    if(!space.inside(p,m.x,m.y)||distance>user.credit||!space.allowed(p,m.x,m.y)){
      send(ws,{type:'reset',x:p.x,y:p.y});return
     }
     user.credit-=distance
@@ -312,7 +310,7 @@ export async function office({port=4780,lan=false,invite=secret(),stopKey,planFi
   server.on('upgrade',(req,socket,head)=>{
    if(!validHost(req)||req.headers.origin!==scheme+req.headers.host||req.url!=='/office'||
       !WebSocket.isWebSocket(req)||sockets.size>=40){socket.destroy();return}
-   receive(new WebSocket(req,socket,head,null,{maxLength:16384}),local&&!publicHost)
+   receive(new WebSocket(req,socket,head,null,{maxLength:65536}),local&&!publicHost)
   })
   await new Promise((resolve,reject)=>{
    server.once('error',reject)

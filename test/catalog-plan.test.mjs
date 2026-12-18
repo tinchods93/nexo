@@ -31,3 +31,18 @@ test('capas del catálogo: bloqueo, escritorios y planos viejos',()=>{
  assert.equal(Plan.valid(cells,undefined,Plan.cover(walls,wide).blocked),false)
  assert.equal(Plan.valid(cells,undefined,Plan.cover(items,catalog).blocked),true)
 })
+
+test('las piezas tienen ancho, color y accesorio independientes del catálogo',()=>{
+ const d=Plan.shape(8,6),cells=Array(d.size).fill(1),items=Array(d.size).fill(0)
+ items[1]=Plan.code(2,3,2,5)
+ items[9]=Plan.code(6,2)
+ const item=Plan.part(items[1])
+ assert.deepEqual([item.ancho,item.color,item.top,item.accent],[3,3,2,5])
+ assert.deepEqual([...Plan.cover(items,catalog,d).desks],[1])
+ assert.deepEqual([...Plan.cover(items,catalog,d).blocked],[1,2,3,9])
+ assert.deepEqual(Plan.cleanLayers(cells,null,items,catalog,d).items,items)
+ items[3]=Plan.code(8)
+ assert.equal(Plan.cleanLayers(cells,null,items,catalog,d),null)
+ items[3]=Plan.code(8,8)
+ assert.equal(Plan.cleanLayers(cells,null,items,catalog,d),null)
+})
