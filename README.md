@@ -48,6 +48,21 @@ Admite 15 conexiones de usuarios. Se conservan en memoria los últimos 120 mensa
 
 El tráfico de esta versión local usa HTTP y WebSocket sin cifrado. Las invitaciones otorgan acceso a personas en la misma red y los nombres son elegidos por cada participante. Usala en una red de confianza, sin publicar puertos en el router. Evitá compartir secretos. El servidor procesa los mensajes directos. El navegador recuerda el nombre y el personaje en este dispositivo.
 
+## Modo servidor (Linux)
+
+Si definís `NEXO_PUBLIC_HOST`, la oficina corre como servicio detrás de un Cloudflare Tunnel con dominio propio. Escucha solo en 127.0.0.1 y acepta únicamente ese dominio por HTTPS/WSS. Venir de 127.0.0.1 no te hace anfitrión. Los archivos de ejemplo están en `deploy/`: `nexo.service` para systemd, `nexo.env.example` y `cloudflared-config.example.yml`.
+
+| Variable | Uso |
+| --- | --- |
+| `NEXO_PUBLIC_HOST` | Dominio público, por ejemplo `oficina.ejemplo.com`. Activa el modo servidor. |
+| `NEXO_EQUIPO_PORT` | Puerto local, 4780 por defecto. |
+| `NEXO_INVITE_KEY` | Invitación fija, obligatoria. Enlace: `https://<dominio>/#<clave>`. |
+| `NEXO_ADMIN_KEY` | Entrar por `https://<dominio>/#admin=<clave>` da el constructor y muestra la invitación. |
+| `NEXO_DATA_DIR` | Carpeta de `plano.json` (también en Windows). Por defecto, la del servidor. |
+| `CF_TURN_KEY_ID`, `CF_TURN_API_TOKEN` | Opcional. TURN de Cloudflare Realtime. Las credenciales duran 24 h, se renuevan cada 12 h y solo se envían a quien ya entró. |
+
+El modo de Windows (Iniciar.cmd, Iniciar Internet.cmd) no cambia.
+
 ## Desarrollo
 
 Se requiere Node.js 22 o superior. En una copia nueva del repositorio ejecutá `npm install`. Esta instalación local ya incluye las dependencias.

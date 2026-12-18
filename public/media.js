@@ -1,6 +1,8 @@
 'use strict'
 const streams={mic:null,cast:null},pipes=new Map()
-let videoKey='',lastRoom=''
+let videoKey='',lastRoom='',iceServers=null
+const stun=[{urls:['stun:stun.cloudflare.com:3478','stun:stun.l.google.com:19302']}]
+function setIce(list){if(Array.isArray(list)&&list.length)iceServers=list}
 function stopTrack(kind,notify=true){
  const stream=streams[kind]
  streams[kind]=null
@@ -104,7 +106,7 @@ function mediaEvent(m){
  if(m.type!=='pipe'||!window.RTCPeerConnection)return
  const sending=m.from===me.id
  if(sending&&!streams[m.kind])return
- const pc=new RTCPeerConnection({iceServers:[{urls:['stun:stun.cloudflare.com:3478','stun:stun.l.google.com:19302']}]})
+ const pc=new RTCPeerConnection({iceServers:iceServers||stun})
  const signal=data=>{if(pipes.has(m.key))send({type:'signal',key:m.key,data})}
  const pipe={pc,sending,signal,queue:[],chain:Promise.resolve(),...m}
  pipes.set(m.key,pipe)

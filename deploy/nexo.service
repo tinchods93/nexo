@@ -1,0 +1,27 @@
+[Unit]
+Description=Nexo Equipo
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=nexo
+Group=nexo
+WorkingDirectory=/opt/nexo
+EnvironmentFile=/etc/nexo/nexo.env
+ExecStart=/usr/bin/node /opt/nexo/server.mjs
+Restart=always
+RestartSec=3
+# Crea /var/lib/nexo para plano.json (NEXO_DATA_DIR).
+StateDirectory=nexo
+StateDirectoryMode=0750
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+
+[Install]
+WantedBy=multi-user.target
