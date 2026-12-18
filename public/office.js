@@ -469,7 +469,7 @@ function canMove(x,y){
   const z=roomOf({x:Math.round(x),y:Math.round(y),floor:up})
   if(locks[z]&&z!==roomOf(me))return false
  }
- return up?Plan.walk(cells[Plan.index(x,y)]):!walls.some(([l,t,a,b])=>x>l-7&&x<a+7&&y>t-2&&y<b+5)
+ return up?Plan.walk(cells[Plan.index(x,y)])&&!blocked.has(Plan.index(x,y)):!walls.some(([l,t,a,b])=>x>l-7&&x<a+7&&y>t-2&&y<b+5)
 }
 const grid=[]
 for(let y=0;y<81;y++)for(let x=0;x<144;x++)grid.push(canMove(x*4,y*4))

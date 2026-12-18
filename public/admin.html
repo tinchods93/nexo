@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nexo Equipo · Backoffice</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+body.admin{display:block;overflow:auto;padding:24px;max-width:1000px;margin:auto}
+.admin h1{font-size:22px;margin:0 0 4px}.admin p{color:var(--muted)}
+.admin form,.admin table{background:#1d1c3a;border-radius:12px;padding:16px;margin:16px 0;width:100%;box-sizing:border-box}
+.admin form{display:grid;gap:10px;grid-template-columns:1fr 1fr}
+.admin label{display:flex;flex-direction:column;gap:4px;font-size:13px}
+.admin .checks{display:flex;gap:16px;align-items:center;flex-wrap:wrap}.admin .checks label{flex-direction:row;align-items:center}
+.admin .wide{grid-column:1/-1}.admin .row{display:flex;gap:8px;align-items:center}
+.admin table{border-collapse:separate;border-spacing:0 6px}.admin td,.admin th{padding:6px 8px;text-align:left;font-size:14px}
+.admin img.sprite{image-rendering:pixelated;background:#2c2a55;max-width:96px;max-height:96px;min-width:32px}
+.admin .off{opacity:.5}#notice{min-height:20px}
+</style>
+</head>
+<body class="admin">
+<h1>Backoffice · Catálogo</h1>
+<p>Subí PNG de hasta 512 KB, con ancho y alto múltiplos de 32 px (una casilla), de 1 a 4 casillas por lado. Los pisos son de 32 × 32 px.</p>
+<div class="row"><button class="primary" id="google" hidden>Entrar con Google</button><a href="/" style="color:var(--mint)">← Volver a la oficina</a><button id="logout" hidden>Salir</button></div>
+<p id="notice" role="status"></p>
+<form id="editor" hidden>
+ <h3 class="wide" id="formTitle">Nuevo elemento</h3>
+ <label>Nombre<input id="nombre" maxlength="40" required></label>
+ <label>Tipo<select id="tipo"><option value="mueble">Mueble</option><option value="objeto">Objeto</option><option value="pared">Pared</option><option value="piso">Piso</option></select></label>
+ <label>Imagen PNG<input id="archivo" type="file" accept="image/png"></label>
+ <div class="row"><img class="sprite" id="preview" alt="Vista previa" hidden><span id="size"></span></div>
+ <div class="checks wide"><label><input type="checkbox" id="caminable"> Se puede caminar encima</label><label><input type="checkbox" id="escritorio"> Es escritorio</label><label><input type="checkbox" id="activo" checked> Activo en el constructor</label></div>
+ <div class="row wide"><button class="primary" type="submit" id="save">Guardar</button><button type="button" id="cancel">Cancelar edición</button></div>
+</form>
+<table id="list" hidden><thead><tr><th>Imagen</th><th>Nombre</th><th>Tipo</th><th>Casillas</th><th>Opciones</th><th></th></tr></thead><tbody></tbody></table>
+<script src="/admin.js"></script>
+</body>
+</html>

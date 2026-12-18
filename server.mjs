@@ -1,5 +1,6 @@
 import {social} from './social.mjs'
 import {supabase} from './supabase.mjs'
+import {catalogService,readJson} from './catalog.mjs'
 import {groups,allowed} from './emojis.mjs'
 import http from 'node:http'
 import os from 'node:os'
@@ -31,8 +32,8 @@ export function cloudflareTurn(env=process.env,{ttl=86400,request=fetch}={}){
   return list.map(({urls,username,credential})=>({urls,...(username?{username,credential}:{})}))
  }
 }
-const files=new Map(['index.html','style.css','art.js','rooms.js','plan.js','studio.js','media.js','office.js'].map(name=>[
- name==='index.html'?'/':'/'+name,
+const files=new Map(['index.html','style.css','art.js','rooms.js','plan.js','studio.js','media.js','office.js','admin.html','admin.js'].map(name=>[
+ name==='index.html'?'/':name==='admin.html'?'/admin':'/'+name,
  [name.endsWith('.css')?'text/css':name.endsWith('.js')?'text/javascript':'text/html',readFileSync(new URL('public/'+name,import.meta.url))]
 ]))
 const spots=[[288,184],[237,175],[340,175],[140,175],[432,175],[94,112],[483,111],[288,267],[220,113],[356,113],[128,283],[460,263],[245,204],[332,204],[383,174]]
@@ -77,7 +78,10 @@ export async function office({port=4780,lan=false,invite=secret(),stopKey,planFi
   saving=job.catch(()=>{})
   return job.then(()=>db.log(p.id,'editor',{accion:'publicar',salon}).catch(warn('Actividad')))
  })
- const space=social({users,send,syncChat,planFile,saved:db&&await db.rooms(),persist})
+ // Catálogo de sprites del backoffice (solo con Supabase).
+ const catalog=db&&catalogService({db,onChange:items=>broadcast({type:'catalog',items})})
+ if(catalog)await catalog.load().catch(e=>console.warn('No se pudo cargar el catálogo: '+e.message))
+ const space=social({users,send,syncChat,planFile,saved:db&&await db.rooms(),persist,catalog:()=>catalog?catalog.map():new Map()})
  if(db)for(const r of await db.messages(120))history.push({to:r.destinatarios,floor:r.piso,zone:r.zona,
   msg:{type:'message',n:++number,channel:r.canal,id:r.autor,name:r.nombre,look:r.look,text:r.texto,at:Date.parse(r.creado),recipient:r.para??undefined}})
  const log=(user,tipo,detalle)=>{if(db&&user.account)db.log(user.person.id,tipo,detalle).catch(warn('Actividad'))}
@@ -143,7 +147,7 @@ export async function office({port=4780,lan=false,invite=secret(),stopKey,planFi
    sessions.set(user.token,user);users.set(user.person.id,user)
    clearTimeout(timeout)
    send(ws,{type:'welcome',id:user.person.id,session:user.token,people:roster().map(p=>space.view(p,user.person.floor)),link:user.editor?link:'',editor:user.editor,...layout,
-    emojis:groups,...(ice?{iceServers:ice}:{}),messages:history.filter(h=>visible(h,user.person.id)).map(h=>h.msg)})
+    emojis:groups,...(ice?{iceServers:ice}:{}),...(catalog?{catalog:catalog.list()}:{}),messages:history.filter(h=>visible(h,user.person.id)).map(h=>h.msg)})
    for(const u of users.values())if(u!==user)send(u.ws,{type:'joined',person:space.view(user.person,u.person.floor)})
    space.routes()
    if(db&&!saved)saveProfile(user)
@@ -250,6 +254,40 @@ export async function office({port=4780,lan=false,invite=secret(),stopKey,planFi
    }else space.handle(p,m,user.editor)
   }
  }
+ function json(res,status,data){
+  res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})
+  res.end(data===undefined?'':JSON.stringify(data))
+ }
+ // Backoffice: cada pedido a /api/ valida la sesión de Google y que el correo tenga es_admin.
+ async function backoffice(req,res){
+  try{
+   const sprite=req.method==='GET'&&/^\/sprites\/(\d{1,9})\.png(\?v=\d+)?$/.exec(req.url)
+   if(sprite){
+    const bytes=await catalog.sprite(Number(sprite[1]))
+    if(!bytes)return json(res,404)
+    res.writeHead(200,{'Content-Type':'image/png','Cache-Control':'public, max-age=86400','X-Content-Type-Options':'nosniff',
+     'Content-Security-Policy':"default-src 'none'"})
+    return res.end(bytes)
+   }
+   const route=/^\/api\/catalogo(?:\/([0-9a-f-]{36}))?$/.exec(req.url)
+   if(!route)return json(res,404)
+   if(req.method!=='GET'&&req.headers.origin!=='https://'+publicHost)return json(res,403,{error:'Origen inválido.'})
+   const token=/^Bearer (.+)$/.exec(req.headers.authorization||'')?.[1]
+   const account=token&&token.length<4096&&await db.user(token)
+   const allowed=account&&await db.allowed(account.email)
+   if(!allowed?.es_admin)return json(res,account?403:401,{error:account?'Solo el administrador puede usar el backoffice.':'Entrá con tu cuenta de Google.'})
+   const id=route[1]
+   if(req.method==='GET'&&!id)return json(res,200,await catalog.all())
+   if(req.method==='POST'&&!id)return json(res,201,await catalog.create(await readJson(req)))
+   if(req.method==='PATCH'&&id){const item=await catalog.update(id,await readJson(req));return item?json(res,200,item):json(res,404,{error:'No existe.'})}
+   if(req.method==='DELETE'&&id)return json(res,(await catalog.remove(id))?204:404)
+   json(res,405,{error:'Método no permitido.'})
+  }catch(e){
+   const user=/^(Poné|Tipo|Valor|Solo|Falta|La imagen|El ancho|Máximo|Un piso|Pedido)/.test(e.message)
+   if(!user)console.warn('Backoffice: '+e.message)
+   json(res,user?400:502,{error:user?e.message:'No se pudo completar. Revisá la conexión con Supabase.'})
+  }
+ }
  async function listen(address){
   const local=address==='127.0.0.1'
   const localHost=req=>[address,...(local?['localhost']:[])].some(h=>req.headers.host===h+':'+port)
@@ -259,12 +297,13 @@ export async function office({port=4780,lan=false,invite=secret(),stopKey,planFi
    if(local&&localHost(req)&&req.method==='POST'&&req.url==='/stop'&&stopKey&&req.headers.authorization==='Bearer '+stopKey){
     res.writeHead(204);res.end();close();return
    }
-   if(db&&req.url==='/config.json'&&req.method==='GET'&&validHost(req)){
+   if(req.url==='/config.json'&&req.method==='GET'&&validHost(req)){
     res.writeHead(200,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})
-    res.end(JSON.stringify(db.config));return
+    res.end(JSON.stringify(db?db.config:{}));return
    }
+   if(catalog&&validHost(req)&&(req.url.startsWith('/api/')||req.url.startsWith('/sprites/')))return backoffice(req,res)
    const file=files.get(req.url)
-   if(!validHost(req)||req.method!=='GET'||!file){res.writeHead(404);res.end();return}
+   if(!validHost(req)||req.method!=='GET'||!file||!catalog&&/^\/admin/.test(req.url)){res.writeHead(404);res.end();return}
    res.writeHead(200,{'Content-Type':file[0]+'; charset=utf-8','Cache-Control':'no-store',
     'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
     'Content-Security-Policy':"default-src 'self'; connect-src 'self' "+(publicHost?'wss://':'ws://')+req.headers.host+(db?' '+db.origin:'')+"; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"})

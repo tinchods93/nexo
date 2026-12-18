@@ -56,11 +56,36 @@ create table if not exists public.salones (
   actualizado timestamptz not null default now()
 );
 
+-- Catálogo del backoffice: sprites para el constructor.
+-- codigo es el número que guardan los planos (capas tiles e items de cada salón).
+-- ancho y alto se calculan del PNG (casillas de 32 px). archivo es la ruta en el bucket "sprites".
+create table if not exists public.catalogo (
+  id uuid primary key default gen_random_uuid(),
+  codigo int generated always as identity unique,
+  nombre text not null check (char_length(nombre) between 1 and 40),
+  tipo text not null check (tipo in ('piso', 'pared', 'mueble', 'objeto')),
+  archivo text not null,
+  ancho int not null default 1 check (ancho between 1 and 4),
+  alto int not null default 1 check (alto between 1 and 4),
+  caminable boolean not null default false,
+  escritorio boolean not null default false,
+  activo boolean not null default true,
+  creado timestamptz not null default now(),
+  actualizado timestamptz not null default now()
+);
+
+-- Bucket privado para las imágenes. El servidor sube, lee y borra con la clave de servicio
+-- y entrega las imágenes desde /sprites/<codigo>.png. Nadie accede al bucket directamente.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('sprites', 'sprites', false, 524288, array['image/png'])
+on conflict (id) do nothing;
+
 alter table public.usuarios_habilitados enable row level security;
 alter table public.perfiles enable row level security;
 alter table public.mensajes enable row level security;
 alter table public.actividad enable row level security;
 alter table public.salones enable row level security;
+alter table public.catalogo enable row level security;
 
 -- Para habilitar a alguien (en minúsculas):
 -- insert into public.usuarios_habilitados (email, es_admin) values ('vos@gmail.com', true);

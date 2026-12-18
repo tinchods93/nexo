@@ -48,6 +48,33 @@ export function supabase({url,anonKey,serviceKey,request=fetch}){
    const rooms=Object.fromEntries(rows.map(r=>[r.id,r.datos]))
    return {next:Math.max(1,...rows.map(r=>r.id))+1,rooms}
   },
+  // Catálogo de sprites. activos=true trae solo lo que se ofrece en el constructor.
+  catalog(activos){
+   return call('/rest/v1/catalogo?select=*&order=codigo'+(activos?'&activo=is.true':''))
+  },
+  async addItem(row){
+   return (await call('/rest/v1/catalogo',{method:'POST',prefer:'return=representation',body:row}))[0]
+  },
+  async updateItem(id,row){
+   return (await call('/rest/v1/catalogo?id='+eq(id),{method:'PATCH',prefer:'return=representation',body:{...row,actualizado:new Date().toISOString()}}))[0]||null
+  },
+  deleteItem(id){
+   return call('/rest/v1/catalogo?id='+eq(id),{method:'DELETE',prefer:minimal})
+  },
+  // Storage: bucket privado "sprites". Solo el servidor sube, lee y borra.
+  async upload(path,bytes){
+   const r=await request(url+'/storage/v1/object/sprites/'+path,{method:'POST',redirect:'error',signal:AbortSignal.timeout(20000),
+    headers:{...auth(serviceKey),'content-type':'image/png','x-upsert':'true','cache-control':'31536000'},body:bytes})
+   if(!r.ok)throw Error('Storage respondió '+r.status)
+  },
+  async download(path){
+   const r=await request(url+'/storage/v1/object/sprites/'+path,{headers:auth(serviceKey),redirect:'error',signal:AbortSignal.timeout(20000)})
+   if(!r.ok)throw Error('Storage respondió '+r.status)
+   return Buffer.from(await r.arrayBuffer())
+  },
+  remove(paths){
+   return call('/storage/v1/object/sprites',{method:'DELETE',body:{prefixes:paths}})
+  },
   async saveRooms(world){
    const ids=Object.keys(world.rooms).map(Number)
    const now=new Date().toISOString()
