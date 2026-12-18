@@ -44,6 +44,9 @@ function lanAddress(){
   .sort((a,b)=>score(b.name)-score(a.name))[0]?.address
  function score(name){return /wi-?fi|wlan/i.test(name)?3:/virtual|vethernet|docker|vpn/i.test(name)?0:1}
 }
+// NEXO_PUBLIC_HOST=localhost:<puerto> (o 127.0.0.1) es el modo servidor para probar en la PC con Supabase develop:
+// igual que en internet pero por http y ws, sin Cloudflare. Acepta las dos formas de escribir la dirección local.
+export const isLocal=host=>/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host||'')
 export async function office({port=4780,lan=false,invite=secret(),stopKey,planFile,publicHost,adminKey,turn,turnEvery=12*3600*1000,db}={}){
  const users=new Map(),sessions=new Map(),sockets=new Set(),history=[],servers=[]
  let link='',number=0,ice=null,iceTimer
@@ -53,7 +56,7 @@ export async function office({port=4780,lan=false,invite=secret(),stopKey,planFi
   if(db)invite=adminKey=''
   else if(!invite||invite.length<16)throw Error('Falta NEXO_INVITE_KEY (mínimo 16 caracteres) para el modo servidor.')
   if(adminKey&&adminKey===invite)throw Error('NEXO_ADMIN_KEY tiene que ser distinta de NEXO_INVITE_KEY.')
-  if(!db)link='https://'+publicHost+'/#'+invite
+  if(!db)link=(isLocal(publicHost)?'http://':'https://')+publicHost+'/#'+invite
  }
  else db=null
  async function refreshIce(){
@@ -269,7 +272,7 @@ export async function office({port=4780,lan=false,invite=secret(),stopKey,planFi
    }
    const route=/^\/api\/catalogo(?:\/([0-9a-f-]{36}))?$/.exec(req.url)
    if(!route)return json(res,404)
-   if(req.method!=='GET'&&req.headers.origin!=='https://'+publicHost)return json(res,403,{error:'Origen inválido.'})
+   if(req.method!=='GET'&&req.headers.origin!==(isLocal(publicHost)?'http://':'https://')+req.headers.host)return json(res,403,{error:'Origen inválido.'})
    const token=/^Bearer (.+)$/.exec(req.headers.authorization||'')?.[1]
    const account=token&&token.length<4096&&await db.user(token)
    const allowed=account&&await db.allowed(account.email)
@@ -289,8 +292,9 @@ export async function office({port=4780,lan=false,invite=secret(),stopKey,planFi
  async function listen(address){
   const local=address==='127.0.0.1'
   const localHost=req=>[address,...(local?['localhost']:[])].some(h=>req.headers.host===h+':'+port)
-  const validHost=publicHost?req=>req.headers.host===publicHost:localHost
-  const scheme=publicHost?'https://':'http://'
+  const plain=!publicHost||isLocal(publicHost)
+  const validHost=!publicHost?localHost:plain?req=>local&&localHost(req):req=>req.headers.host===publicHost
+  const scheme=plain?'http://':'https://'
   const server=http.createServer((req,res)=>{
    if(local&&localHost(req)&&req.method==='POST'&&req.url==='/stop'&&stopKey&&req.headers.authorization==='Bearer '+stopKey){
     res.writeHead(204);res.end();close();return
@@ -304,7 +308,7 @@ export async function office({port=4780,lan=false,invite=secret(),stopKey,planFi
    if(!validHost(req)||req.method!=='GET'||!file||!catalog&&/^\/admin/.test(req.url)){res.writeHead(404);res.end();return}
    res.writeHead(200,{'Content-Type':file[0]+'; charset=utf-8','Cache-Control':'no-store',
     'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
-    'Content-Security-Policy':"default-src 'self'; connect-src 'self' "+(publicHost?'wss://':'ws://')+req.headers.host+(db?' '+db.origin:'')+"; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"})
+    'Content-Security-Policy':"default-src 'self'; connect-src 'self' "+(plain?'ws://':'wss://')+req.headers.host+(db?' '+db.origin:'')+"; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"})
    res.end(file[1])
   })
   server.on('upgrade',(req,socket,head)=>{
@@ -355,7 +359,7 @@ async function main(){
    try{if(readFileSync(file,'utf8')===stopKey)unlinkSync(file)}catch{}
   })
   console.log('Nexo Equipo   '+url+'   ·   Ctrl+C para cerrar')
-  console.log(publicHost?'Modo servidor en https://'+publicHost+'   ·   '+(db?'Supabase':'Invitación fija')+'   ·   TURN '+(cloudflareTurn(env)?'activo':'desactivado'):
+  console.log(publicHost?'Modo servidor en '+(isLocal(publicHost)?'http://':'https://')+publicHost+'   ·   '+(db?'Supabase':'Invitación fija')+'   ·   TURN '+(cloudflareTurn(env)?'activo':'desactivado'):
    app.link?'Invitaciones activas en la red local. Usá Invitar en la oficina.':'Solo en esta PC.')
   process.on('SIGINT',()=>app.close())
   process.on('SIGTERM',()=>app.close())
