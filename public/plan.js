@@ -22,6 +22,22 @@ const Plan=(()=>{
  const center=(i,d=base)=>[16+32*(i%d.w),60+32*Math.floor(i/d.w)]
  // Límites donde puede pararse un personaje.
  const inside=(x,y,d=base)=>{const {W}=pixels(d);return x>=18&&x<=W-18&&y>=54&&y<=44+d.h*32-4}
+ // Códigos negativos para las piezas locales. Los positivos siguen siendo sprites de Supabase.
+ const pieces=[null,...[
+  ['Escritorio',1,1,true],['Escritorio largo',3,1,true],['Mesa grande',3],['Mesa baja',2],
+  ['Mesa redonda'],['Silla'],['Sofá',2],['Planta'],['Cajonera'],['Biblioteca'],['Pizarra',2],
+  ['Pared'],['Mampara'],['Ventana',2],['Cuadro'],['Arcade'],['Cafetera'],['Mesada',2],
+  ['Heladera'],['Lámpara'],['Monitor'],['Doble monitor'],['Notebook'],['Taza'],['Florero'],
+  ['Macetero',2],['Alfombra',1,1,false,true],['Taburete'],['Teclado'],['Libros']
+ ].map(([nombre,ancho=1,alto=1,escritorio=false,caminable=false],i)=>({key:i+1,nombre,ancho,alto,escritorio,caminable,tipo:caminable?'piso':'mueble'}))]
+ const code=(key,color=0,top=0,accent=0)=>-(key*1000+color*100+top*10+accent)
+ function part(c,catalog){
+  if(c>=0)return catalog?.get(c)
+  const key=Math.floor(-c/1000),color=Math.floor(-c/100)%10,top=Math.floor(-c/10)%10,accent=-c%10
+  if(!pieces[key]||color>6||accent>6||top>5||top&&key>5)return
+  return {...pieces[key],color,top,accent}
+ }
+ const desk=v=>Math.floor(v/10)===1
  const walk=v=>v>0&&(v<10||v>=60)
  const initial=()=>{
   const cells=Array(size).fill(1)
@@ -32,7 +48,7 @@ const Plan=(()=>{
    if(x>=6&&x<=11&&y<3)cells[i]=2
    if(y>5&&(x===0||x===17))cells[i]=0
   }
-  for(const i of [1,3,7,9,11,14,16,56,60,65,69])cells[i]+=10
+  for(const i of [1,3,7,9,11,14,16,56,60,65,69,93,95,97,99,101,105,107,129,137])cells[i]+=10
   for(const i of [0,17,36,53,72,89,127,142])cells[i]+=20
   for(const i of [113,114,119,120])cells[i]+=30
   for(const i of [18,35,77,84])cells[i]+=40
@@ -52,7 +68,7 @@ const Plan=(()=>{
   return connected((v,i)=>walk(v)&&!blocked.has(i))&&validAreas(areas,d)&&areas.every((v,i)=>!v||cells[i]>0)
  }
  function validAreas(areas,d=base){
-  if(!Array.isArray(areas)||areas.length!==d.size||!areas.every(n=>Number.isInteger(n)&&n>=0&&n<=6)||areas[d.start])return false
+  if(!Array.isArray(areas)||areas.length!==d.size||!areas.every(n=>Number.isInteger(n)&&n>=0&&n<=32&&n!==7)||areas[d.start])return false
   for(const zone of new Set(areas)){
    if(!zone)continue
    const seen=new Set([areas.indexOf(zone)])
@@ -75,7 +91,9 @@ const Plan=(()=>{
  const baseNames=['','Living','Estudio Azul','Cafetería','Estudio Coral','Oficina central','Sala de reuniones']
  const defaults=floor=>floor?[1,2,3,4,5,6]:[2,4,6]
  function locationId(areas,p,d=base){
-  if(p.floor)return areas[index(p.x,p.y,d)]||7
+  const painted=areas[index(p.x,p.y,d)]
+  if(p.floor)return painted||7
+  if(painted>=8)return painted
   if(p.y<151)return p.x<190?4:p.x>386?2:6
   if(p.y>191&&p.x<190)return 1
   if(p.y>191&&p.x>386)return 3
@@ -106,7 +124,7 @@ const Plan=(()=>{
  function cover(items,catalog,d=base){
   const blocked=new Set(),desks=new Set()
   for(const [i,c] of (items||[]).entries()){
-   const item=c&&catalog.get(c)
+   const item=c&&part(c,catalog)
    if(!item||item.tipo==='piso')continue
    const cells=span(i,item,d)
    if(!cells)continue
@@ -115,16 +133,16 @@ const Plan=(()=>{
   }
   return {blocked,desks}
  }
- const layer=(a,d)=>a==null||Array.isArray(a)&&a.length===d.size&&a.every(c=>Number.isInteger(c)&&c>=0)
+ const layer=(a,d)=>a==null||Array.isArray(a)&&a.length===d.size&&a.every(c=>Number.isSafeInteger(c)&&(c>=0||!!part(c)))
  // Revisa las capas del catálogo de un plano y quita los códigos que ya no existen.
  function cleanLayers(cells,tiles,items,catalog,d=base){
   if(!layer(tiles,d)||!layer(items,d))return null
-  tiles=(tiles||Array(d.size).fill(0)).map((c,i)=>{const t=c&&catalog.get(c);return t?.tipo==='piso'&&cells[i]>0?c:0})
-  items=(items||Array(d.size).fill(0)).map(c=>{const t=c&&catalog.get(c);return t&&t.tipo!=='piso'?c:0})
+  tiles=(tiles||Array(d.size).fill(0)).map((c,i)=>{const t=c&&part(c,catalog);return t?.tipo==='piso'&&cells[i]>0?c:0})
+  items=(items||Array(d.size).fill(0)).map(c=>{const t=c&&part(c,catalog);return t&&t.tipo!=='piso'?c:0})
   const used=new Set()
   for(const [i,c] of items.entries()){
    if(!c)continue
-   const cells2=span(i,catalog.get(c),d)
+   const cells2=span(i,part(c,catalog),d)
    if(!cells2||cells2.some(j=>used.has(j)||j===d.start||!cells[j]||cells[j]>=10))return null
    for(const j of cells2)used.add(j)
   }
@@ -142,7 +160,7 @@ const Plan=(()=>{
   for(const [i,v] of list.entries()){const j=remap(i,from,to,dx,dy);if(j>=0)out[j]=v}
   return out
  }
- return {span,cover,cleanLayers,defaults,locationId,baseNames,gate,initial,initialAreas,colors,validAreas,valid,index,center,start,walk,labels,zone,near,
+ return {pieces,code,part,desk,span,cover,cleanLayers,defaults,locationId,baseNames,gate,initial,initialAreas,colors,validAreas,valid,index,center,start,walk,labels,zone,near,
   base,shape,of,fits,limits,entry,pixels,inside,remap,reshape,width}
 })()
 if(typeof module!=='undefined')module.exports=Plan

@@ -36,13 +36,21 @@ En una instalación nueva, descargá el ejecutable de Windows x64 desde https://
 
 ## Construir
 
-1. Entrá desde la PC anfitriona y abrí **Construir → Reunión**. Las casillas tienen los mismos identificadores que el pin superior. Al inicio están marcadas la sala central de reuniones y los estudios Coral y Azul. Para habilitar reuniones en el living, marcá **Living** y pulsá **Publicar plano**.
-2. La planta original conserva el dibujo de Nexo. Bajá por la escalera o usá **↓ Taller** para llegar al plano editable con 11 puestos. En el perfil elegí un escritorio libre y su color.
-3. En **Diseño** pintá y quitá suelos, muebles y paredes. Usá **Vaciar** para construir desde la entrada. **Deshacer** revierte trazos de la edición en curso. En **Reunión** pintá las zonas por color y marcá sus casillas para activar el modo reunión. Un mismo color debe formar una zona conectada.
+1. Como administrador, abrí **Construir → Espacios**. Las casillas tienen los mismos identificadores que el pin superior. Al inicio están marcadas la sala central de reuniones y los estudios Coral y Azul. Para habilitar reuniones en el living, marcá **Living** y pulsá **Publicar plano**.
+2. La planta original conserva el dibujo de Nexo. Bajá por la escalera o usá **↓ Taller** para llegar al plano editable. Los talleres nuevos tienen 20 puestos. Los planos existentes se respetan.
+3. En **Diseño** pintá y quitá suelos, muebles y paredes. Usá **Vaciar** para construir desde la entrada. **Deshacer** revierte trazos de la edición en curso. Podés poner muebles individuales, pintarlos o empezar con un ambiente de 5 × 3. El monitor, la notebook, la taza y el florero se pueden colocar también sobre una mesa. Cada superficie admite un accesorio. **Mover accesorio** lo separa de la mesa.
 4. En **Puertas** elegí Nueva puerta, indicá el ancho y el alto y hacé clic en suelo libre. Publicá y caminá hasta la puerta para cargar el nuevo salón. Volvé por la estrella o el botón superior. Eliminar una puerta también elimina sus salones interiores tras confirmar. No se eliminan salones ocupados.
 5. Hay hasta 24 salones de 6 × 4 a 40 × 24 casillas (18 × 8 por defecto). La planta baja tiene tamaño fijo. En **Diseño** podés ampliar hacia la derecha y abajo. Usá las flechas para correr todo de a una casilla. Dejá libre el borde que se recorta. La estrella se desplaza junto con los muebles y las puertas. La cámara sigue al personaje cuando el plano no entra en pantalla. En el constructor se ve completo. Cada cliente recibe el plano y los movimientos de su salón. Al cruzar conserva tres minutos el dibujo anterior. La lista de personas y los mensajes directos funcionan entre salones. Los planos publicados se guardan en `plano.json` en la carpeta del servidor. Los cambios en borrador se descartan al cerrar el constructor.
 
-Admite 15 conexiones de usuarios. Se conservan en memoria los últimos 120 mensajes entre todos los canales. Cada sesión recibe solo lo que le corresponde. Al recargar la pestaña o reconectar dentro de 15 minutos podés recuperar posición e historial si el servidor sigue encendido y el nombre está libre.
+### Espacios y reservas
+
+En **Espacios → + Nuevo**, elegí un nombre y el uso. Pintá una zona conectada sobre el piso y sus muebles. La casilla de entrada queda libre. Si activás **Reunión**, se comparte voz, chat y pantalla dentro del perímetro. En el resto se usa proximidad para voz y chat. Las zonas de reunión ajenas se atenúan un 10 %. Al entrar a una reunión se atenúa todo lo que queda afuera. La asignación identifica al responsable y no bloquea el acceso.
+
+- **Oficina de…** identifica una zona personal. **Escritorio de…** reserva el único puesto que pintes en esa zona. Incluí la esquina superior izquierda del escritorio. Para liberar una reserva elegí **Sin asignar** y publicá el plano antes de trasladarla a otro salón.
+- Solo administración puede asignar. La lista incluye perfiles que ya entraron, aunque estén desconectados. En **Mi perfil → Tu escritorio** cada persona personaliza su mesa, silla, monitor, planta, accesorio y alfombra.
+- Con Supabase aplicá primero la migración `20261218195500_puestos_persistentes.sql` de `nexo-backend`. El diseño y la reserva quedan vinculados a la cuenta. Los números de escritorio antiguos no indicaban salón y requieren asignación inicial. En LAN sin cuenta las asignaciones solo duran la sesión del servidor.
+
+Admite 20 conexiones de usuarios. Se conservan en memoria los últimos 120 mensajes entre todos los canales. Cada sesión recibe solo lo que le corresponde. Al recargar la pestaña o reconectar dentro de 15 minutos podés recuperar posición e historial si el servidor sigue encendido y el nombre está libre.
 
 ## Privacidad
 

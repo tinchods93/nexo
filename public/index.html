@@ -68,7 +68,7 @@
   </section>
   <section id="account" hidden><div class="row" id="identity"></div><div id="rename" class="authOnly"><h3>Tu nombre</h3><div class="row"><input id="newName" maxlength="22" aria-label="Tu nombre"><button id="saveName" type="button">Guardar</button></div></div><h3>Tu personaje</h3><div id="changeLook"></div><h3>Tu escritorio</h3><div id="personal"></div><h3>Tu estado</h3><div id="states"></div><button id="leave"><i data-icon="leave"></i>Salir de la oficina</button></section>
   <section id="builder" hidden>
-   <div class="row"><b>Editar salón</b><button id="undo">Deshacer</button></div><div id="editorTabs"><button data-tab="mode">Reunión</button><button data-tab="surface">Diseño</button><button data-tab="gate">Puertas</button></div><div id="editorBody">
+   <div class="row"><b>Editar salón</b><button id="undo">Deshacer</button></div><div id="editorTabs"><button data-tab="mode">Espacios</button><button data-tab="surface">Diseño</button><button data-tab="gate">Puertas</button></div><div id="editorBody">
    <input maxlength="24" aria-label="Nombre del salón" id="roomName">
    <p id="buildGuide">Arrastrá para pintar. Las puertas crean otro salón al publicar.</p>
    <div id="roomSize">
@@ -79,7 +79,22 @@
     <div id="shift"><button data-x="-1" data-y="0" aria-label="Mover todo hacia izquierda">←</button><button data-x="0" data-y="-1" aria-label="Mover todo hacia arriba">↑</button><button data-x="0" data-y="1" aria-label="Mover todo hacia abajo">↓</button><button data-x="1" data-y="0" aria-label="Mover todo hacia derecha">→</button></div>
    </div>
    <div id="doorSize"><h3>Tamaño del nuevo salón</h3><div class="dimensions"><label>Ancho<input id="doorWidth" type="number" min="6" max="40" value="18"></label><label>Alto<input id="doorHeight" type="number" min="4" max="24" value="8"></label></div><small>De 6 × 4 a 40 × 24 casillas. Elegí antes de colocar cada puerta.</small></div>
-   <h3 id="meetingHeading">Modo reunión</h3><div id="meetingModes"></div><div id="tools"></div>
+   <div id="spacesPanel">
+    <div class="row"><select id="spaceSelect" aria-label="Espacio"></select><button id="addSpace">+ Nuevo</button></div>
+    <label>Nombre<input id="spaceName" maxlength="32" placeholder="Ej. Producto"></label>
+    <label>Uso<select id="spaceKind"><option value="common">Espacio común</option><option value="office">Oficina de…</option><option value="desk">Escritorio de…</option></select></label>
+    <label id="ownerField">Asignar a<select id="spaceOwner"></select></label>
+    <label class="meetingCheck"><input type="checkbox" id="spaceMeeting"> Reunión · voz, chat y pantalla</label>
+    <div class="row"><button id="paintSpace">Pintar zona</button><button id="eraseSpace">Borrar zona</button><button id="deleteSpace">Eliminar</button></div>
+    <p id="spaceHint"></p>
+   </div>
+   <h3 id="meetingHeading">Reuniones activas por espacio</h3><div id="meetingModes"></div><div id="kit">
+    <h3>Objetos y color</h3><div id="paintColors" class="colors"></div>
+    <div id="pieceActions" class="tools"></div>
+    <p id="pieceHint">Elegí una pieza y hacé clic en el suelo.</p>
+    <div id="pieces" class="tools"></div>
+    <h3>Ambientes editables</h3><div class="tools" id="templates"></div>
+   </div><div id="tools"></div>
    </div><p id="planInfo" role="status"></p>
    <button class="primary" id="publish">Publicar plano</button>
    <div class="row"><button id="emptyLot">Vaciar</button><button id="restore">Plano inicial</button><button id="discard">Cancelar</button></div>
@@ -87,6 +102,6 @@
   <section id="share" hidden><h3 id="shareTitle">Invitar por red local</h3><p class="lan">Compartí el enlace con quienes estén en tu misma red de confianza.</p><input id="url" readonly aria-label="Enlace de invitación"><button class="primary" id="copy">Copiar enlace LAN</button><p class="hint lan">El enlace cambia cada vez que reiniciás el servidor. Cualquiera que lo tenga y esté en la red puede entrar a la oficina.</p><p class="hint web" hidden>Compartilo en privado. Cualquiera que tenga el enlace puede entrar a la oficina.</p><h3 class="lan">Por Internet</h3><p class="lan">Abrí Iniciar Internet.cmd en esta PC y copiá la invitación desde el panel.</p><a class="lan" id="remotePanel" style="color:var(--mint)" target="_blank" rel="noreferrer">Abrir panel de Internet ↗</a></section>
  </aside>
 </main>
-<script src="/art.js"></script><script src="/rooms.js"></script><script src="/plan.js"></script><script src="/studio.js"></script><script src="/media.js"></script><script src="/office.js"></script>
+<script src="/art.js"></script><script src="/rooms.js"></script><script src="/plan.js"></script><script src="/studio.js"></script><script src="/desks.js"></script><script src="/media.js"></script><script src="/office.js"></script>
 </body>
 </html>

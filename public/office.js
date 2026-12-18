@@ -597,6 +597,7 @@ function draw(now){
    a.bubble.style.top=Math.max(a.bubble.offsetHeight+5-world.offsetTop,(a.y-30)*sc-32)+'px'
   }
  }
+ if(me)shadeMeetings()
  requestAnimationFrame(draw)
 }
 bindStudio();bindMedia()

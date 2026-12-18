@@ -11,7 +11,7 @@ const listen=(server,port)=>new Promise((resolve,reject)=>{
  server.listen(port,local,()=>resolve(server.address().port))
 })
 const headers={'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'}
-const assets=new Map(['index.html','style.css','art.js','rooms.js','plan.js','studio.js','media.js','office.js'].map(name=>[
+const assets=new Map(['index.html','style.css','art.js','rooms.js','plan.js','studio.js','desks.js','media.js','office.js'].map(name=>[
  name==='index.html'?'/':'/'+name,
  [name.endsWith('.css')?'text/css':name.endsWith('.js')?'text/javascript':'text/html',readFileSync(new URL('public/'+name,import.meta.url))]
 ]))
