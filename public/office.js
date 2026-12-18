@@ -28,8 +28,29 @@ let me=null,ws,ready=false,joining=false,retry,timer,wait=500,invitation='',look
 const initialZoom=()=>innerWidth<731?Math.max(1,Math.min(3.5,990/innerWidth)):1
 let zoom=initialZoom(),keys={},target=null,last=0,lastSent=0,lastPos='',nearby=''
 if(location.protocol==='https:')connection('Internet')
-const access=location.hash.slice(1)||sessionStorage.getItem('key')||''
-if(location.hash){sessionStorage.setItem('key',access);history.replaceState(null,'',location.pathname)}
+// Supabase devuelve la sesión de Google en el hash: se guarda en esta pestaña y se borra de la barra.
+const returned=new URLSearchParams(location.hash.slice(1))
+let auth=null,authError=returned.get('error_description')||''
+if(returned.get('access_token'))sessionStorage.setItem('auth',JSON.stringify({token:returned.get('access_token'),
+ refresh:returned.get('refresh_token'),expires:Date.now()+Number(returned.get('expires_in')||3600)*1000}))
+const fromAuth=returned.has('access_token')||returned.has('error')
+const access=fromAuth?'':location.hash.slice(1)||sessionStorage.getItem('key')||''
+if(location.hash){if(!fromAuth)sessionStorage.setItem('key',access);history.replaceState(null,'',location.pathname)}
+async function authToken(){
+ const s=JSON.parse(sessionStorage.getItem('auth')||'null')
+ if(!s)return ''
+ if(s.expires-Date.now()>120000||!s.refresh)return s.token
+ try{
+  const r=await fetch(auth.supabaseUrl+'/auth/v1/token?grant_type=refresh_token',{method:'POST',
+   headers:{apikey:auth.anonKey,'content-type':'application/json'},body:JSON.stringify({refresh_token:s.refresh})})
+  if(!r.ok)throw Error()
+  const n=await r.json()
+  sessionStorage.setItem('auth',JSON.stringify({token:n.access_token,refresh:n.refresh_token,expires:Date.now()+n.expires_in*1000}))
+  return n.access_token
+ }catch{return s.token}
+}
+function signIn(){location.href=auth.supabaseUrl+'/auth/v1/authorize?provider=google&redirect_to='+encodeURIComponent(location.origin+'/')}
+function lobby(mode){document.body.classList.toggle('login',mode==='login');document.body.classList.toggle('setup',mode==='setup')}
 function el(tag,cls,text){
  const node=document.createElement(tag)
  if(cls)node.className=cls
@@ -82,16 +103,21 @@ function fail(error){
  $('join').disabled=false;connection(location.protocol==='https:'?'Internet':'Red local')
  show('');clearOffice();me=null
 }
-function connect(){
+async function connect(){
  clearTimeout(retry)
+ const token=auth?await authToken():undefined
  connection(me?'Reconectando…':'Conectando…',true)
  const socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/office')
  ws=socket
- socket.onopen=()=>socket.send(JSON.stringify({type:'join',key:access,session:sessionStorage.getItem('session'),name:$('name').value,look}))
+ socket.onopen=()=>socket.send(JSON.stringify({type:'join',key:access,token,session:sessionStorage.getItem('session'),name:$('name').value,look}))
  socket.onmessage=e=>{
   if(socket!==ws)return
   const m=JSON.parse(e.data)
-  if(m.type==='denied'){fail(m.error);return}
+  if(m.type==='denied'){
+   if(m.login){sessionStorage.removeItem('auth');lobby('login')}
+   if(m.setup){lobby('setup');fail(m.error||'Elegí cómo te van a ver en la oficina. Queda guardado en tu cuenta.');return}
+   fail(m.error);return
+  }
   if(m.type==='welcome'){
    if(me&&me.id!==m.id){unread.clear();drafts.clear();input.value='';channel='near';badge()}
    clearOffice();ready=true;wait=500;joining=true;lastPos='';nearby=''
@@ -135,6 +161,10 @@ function connect(){
    const a=people.get(m.id)
    if(a){a.status=m.status;a.dot.style.color=tones[m.status];refresh()}
   }
+  if(m.type==='renamed'){
+   const a=people.get(m.id)
+   if(a){a.name=m.name;a.badge=null;if(a===me)$('myName').textContent=m.name;else contacts.set(a.id,m.name);refresh()}
+  }
   if(m.type==='reaction')bubble(m.id,reactions[m.icon],true)
   if(m.type==='context'){
    messages=m.messages
@@ -164,20 +194,24 @@ function connect(){
    if(m.text&&m.channel===channel&&!input.value)input.value=m.text
   }
  }
- socket.onclose=()=>{
+ socket.onclose=e=>{
   if(socket!==ws||!joining)return
+  if(e.code===4009){resetMedia();fail('Entraste desde otra pestaña o dispositivo.');return}
   ready=false;keys={};resetMedia();refresh()
   if(!me){fail('No se pudo conectar. Verificá que el servidor siga abierto.');return}
   connection('Reconectando…',true);retry=setTimeout(connect,wait);wait=Math.min(5000,wait*2)
  }
 }
+$('google').onclick=()=>signIn()
 $('enter').onsubmit=e=>{
  e.preventDefault()
  if(joining)return
+ if(auth&&!sessionStorage.getItem('auth')){lobby('login');return}
  if(!$('name').value.trim()){fail('Escribí tu nombre.');return}
  joining=true;$('join').disabled=true;connect()
 }
 $('leave').onclick=()=>{
+ if(auth){sessionStorage.removeItem('auth');sessionStorage.removeItem('active');lobby('login')}
  resetMedia();ensureBase();ws?.close();ws=null;sessionStorage.removeItem('session')
  unread.clear();drafts.clear();messages=[];input.value='';channel='near';badge()
  keys={};zoom=initialZoom();target=null;fail('');$('area').textContent='Oficina central'
@@ -561,6 +595,16 @@ function draw(now){
  requestAnimationFrame(draw)
 }
 bindStudio();bindMedia()
-const session=JSON.parse(sessionStorage.getItem('active')||'null')
-if(session){$('name').value=session.name;$('name').oninput();pick(session.look);$('enter').requestSubmit()}
+fetch('/config.json').then(r=>r.ok?r.json():null).catch(()=>null).then(config=>{
+ if(!config?.supabaseUrl){
+  const session=JSON.parse(sessionStorage.getItem('active')||'null')
+  if(session){$('name').value=session.name;$('name').oninput();pick(session.look);$('enter').requestSubmit()}
+  return
+ }
+ auth=config;document.body.classList.add('auth')
+ if(authError)fail('No se pudo entrar con Google: '+authError)
+ if(!sessionStorage.getItem('auth')){lobby('login');return}
+ // Con cuenta: se entra directo. Si todavía no hay perfil, el servidor pide nombre y personaje.
+ joining=true;$('join').disabled=true;connect()
+})
 requestAnimationFrame(draw)

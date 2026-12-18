@@ -56,7 +56,8 @@ Si definís `NEXO_PUBLIC_HOST`, la oficina corre como servicio detrás de un Clo
 | --- | --- |
 | `NEXO_PUBLIC_HOST` | Dominio público, por ejemplo `oficina.ejemplo.com`. Activa el modo servidor. |
 | `NEXO_EQUIPO_PORT` | Puerto local, 4780 por defecto. |
-| `NEXO_INVITE_KEY` | Invitación fija, obligatoria. Enlace: `https://<dominio>/#<clave>`. |
+| `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | Entrada con Google. Solo pueden pasar los correos de `usuarios_habilitados`, y `es_admin` da el constructor. Guarda perfiles, chat, actividad y salones. Tablas en `supabase/schema.sql`. Reemplaza a la invitación y a la clave de admin. |
+| `NEXO_INVITE_KEY` | Sin Supabase: invitación fija, obligatoria. Enlace: `https://<dominio>/#<clave>`. |
 | `NEXO_ADMIN_KEY` | Entrar por `https://<dominio>/#admin=<clave>` da el constructor y muestra la invitación. |
 | `NEXO_DATA_DIR` | Carpeta de `plano.json` (también en Windows). Por defecto, la del servidor. |
 | `CF_TURN_KEY_ID`, `CF_TURN_API_TOKEN` | Opcional. TURN de Cloudflare Realtime. Las credenciales duran 24 h, se renuevan cada 12 h y solo se envían a quien ya entró. |
