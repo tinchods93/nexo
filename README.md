@@ -56,7 +56,7 @@ Si definís `NEXO_PUBLIC_HOST`, la oficina corre como servicio detrás de un Clo
 | --- | --- |
 | `NEXO_PUBLIC_HOST` | Dominio público, por ejemplo `oficina.ejemplo.com`. Activa el modo servidor. |
 | `NEXO_EQUIPO_PORT` | Puerto local, 4780 por defecto. |
-| `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | Entrada con Google. Solo pueden pasar los correos de `usuarios_habilitados`, y `es_admin` da el constructor. Guarda perfiles, chat, actividad y salones. Tablas en `supabase/schema.sql`. Reemplaza a la invitación y a la clave de admin. |
+| `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | Entrada con Google. Solo pueden pasar los correos de `usuarios_habilitados`, y `es_admin` da el constructor. Guarda perfiles, chat, actividad y salones. Las tablas y sus migraciones están en el repo `nexo-backend`. Reemplaza a la invitación y a la clave de admin. |
 | `NEXO_INVITE_KEY` | Sin Supabase: invitación fija, obligatoria. Enlace: `https://<dominio>/#<clave>`. |
 | `NEXO_ADMIN_KEY` | Entrar por `https://<dominio>/#admin=<clave>` da el constructor y muestra la invitación. |
 | `NEXO_DATA_DIR` | Carpeta de `plano.json` (también en Windows). Por defecto, la del servidor. |
@@ -69,10 +69,6 @@ El modo de Windows (Iniciar.cmd, Iniciar Internet.cmd) no cambia.
 Con Supabase, el administrador (correo con `es_admin`) entra a `https://<dominio>/admin` con la misma cuenta de Google. Ahí sube PNG de hasta 512 KB, con lados múltiplos de 32 px y de 1 a 4 casillas por lado (los pisos son de 32 × 32), y les pone nombre, tipo (piso, pared, mueble u objeto), si se puede caminar encima y si es escritorio. También puede editarlos, activarlos o desactivarlos y borrarlos. Los activos aparecen en **Construir → Diseño → Catálogo** de los salones editables y se dibujan sobre el plano. Agregá `https://<dominio>/admin` a las Redirect URLs de Supabase.
 
 Las imágenes se guardan en el bucket privado `sprites` y el servidor las entrega desde `/sprites/<código>.png`. Cada salón guarda dos capas opcionales con los códigos del catálogo: `tiles` (pisos) e `items` (objetos anclados en su esquina superior izquierda). Los planos anteriores no cambian. Si un elemento se desactiva o se borra, deja de dibujarse y su casilla vuelve a ser el suelo de abajo.
-
-### Migraciones de la base
-
-El esquema completo y legible está en `supabase/schema.sql`. Los cambios que se aplican a cada entorno están en `supabase/migrations/`, en orden por fecha. Las migraciones ya aplicadas no se cambian: un cambio de la base es una migración nueva con solo lo que cambia, y el mismo cambio en `schema.sql`. La primera migración es idempotente, así que también sirve en una base donde ya se corrió `schema.sql` a mano. Lo aplicado queda en `supabase_migrations.schema_migrations`, como con la CLI de Supabase. Las herramientas que las suben viven fuera de este repositorio.
 
 ## Desarrollo
 
