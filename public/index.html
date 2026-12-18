@@ -71,6 +71,14 @@
    <div class="row"><b>Editar salón</b><button id="undo">Deshacer</button></div><div id="editorTabs"><button data-tab="mode">Reunión</button><button data-tab="surface">Diseño</button><button data-tab="gate">Puertas</button></div><div id="editorBody">
    <input maxlength="24" aria-label="Nombre del salón" id="roomName">
    <p id="buildGuide">Arrastrá para pintar. Las puertas crean otro salón al publicar.</p>
+   <div id="roomSize">
+    <h3>Tamaño del salón</h3>
+    <div class="dimensions"><label>Ancho<input id="roomWidth" type="number" min="6" max="40" value="18"></label><label>Alto<input id="roomHeight" type="number" min="4" max="24" value="8"></label></div>
+    <button id="grow">Ampliar a la derecha y abajo</button>
+    <h3>Correr todo una casilla</h3>
+    <div id="shift"><button data-x="-1" data-y="0" aria-label="Mover todo hacia izquierda">←</button><button data-x="0" data-y="-1" aria-label="Mover todo hacia arriba">↑</button><button data-x="0" data-y="1" aria-label="Mover todo hacia abajo">↓</button><button data-x="1" data-y="0" aria-label="Mover todo hacia derecha">→</button></div>
+   </div>
+   <div id="doorSize"><h3>Tamaño del nuevo salón</h3><div class="dimensions"><label>Ancho<input id="doorWidth" type="number" min="6" max="40" value="18"></label><label>Alto<input id="doorHeight" type="number" min="4" max="24" value="8"></label></div><small>De 6 × 4 a 40 × 24 casillas. Elegí antes de colocar cada puerta.</small></div>
    <h3 id="meetingHeading">Modo reunión</h3><div id="meetingModes"></div><div id="tools"></div>
    </div><p id="planInfo" role="status"></p>
    <button class="primary" id="publish">Publicar plano</button>

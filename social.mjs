@@ -86,7 +86,7 @@ export function social({users,send,syncChat,planFile,saved,persist,catalog=()=>n
   p.floor??=0
   if(!room(p))Object.assign(p,{floor:0,x:288,y:184})
   p.mic=false;p.cast=false;p.tint??=0
-  if(p.floor&&!walkable(room(p),Plan.index(p.x,p.y,shape(p)))||locks(p)[zone(p)])Object.assign(p,{floor:0,x:288,y:184})
+  if(p.floor&&(!inside(p,p.x,p.y)||!walkable(room(p),Plan.index(p.x,p.y,shape(p))))||locks(p)[zone(p)])Object.assign(p,{floor:0,x:288,y:184})
   if(!isDesk(room(p),p.desk)||here(p).some(u=>u.person.desk===p.desk))p.desk=null
   return layout(p)
  }
@@ -108,7 +108,7 @@ export function social({users,send,syncChat,planFile,saved,persist,catalog=()=>n
   const there=Plan.of(dest)
   const portal=next===r.parent?Number(Object.keys(dest.gates).find(k=>dest.gates[k]===p.floor)??there.start):there.start
   const [x,y]=next===0&&portal===there.start?[288,276]:Plan.center(portal,there)
-  const pos={x,y,floor:next}
+  const pos={x:Math.max(18,Math.min(Plan.pixels(there).W-18,x)),y,floor:next}
   if(locks(pos)[zone(pos)])return notice(p,'La sala está cerrada.')
   leave(p);p.cast=false;p.desk=null
   Object.assign(p,pos);arrived(p);syncChat(p)
@@ -119,7 +119,7 @@ export function social({users,send,syncChat,planFile,saved,persist,catalog=()=>n
   const from=Plan.of(r),dx=m.mover?.dx??0,dy=m.mover?.dy??0
   const w=m.ancho??from.w,h=m.alto??from.h
   if(!r.id)return w===from.w&&h===from.h&&!dx&&!dy?{from,to:from,dx,dy}:null
-  if(!Plan.fits(w,h)||!Number.isInteger(dx)||!Number.isInteger(dy))return null
+  if(w<from.w||h<from.h||!Plan.fits(w,h)||!Number.isInteger(dx)||!Number.isInteger(dy))return null
   const start=Plan.remap(from.start,from,Plan.shape(w,h),dx,dy)
   return start<0?null:{from,to:Plan.shape(w,h,start),dx,dy}
  }
@@ -129,6 +129,7 @@ export function social({users,send,syncChat,planFile,saved,persist,catalog=()=>n
   const s=reshaped(r,m)
   if(!s)return notice(p,'Ese tamaño no entra: va de '+Plan.limits.min.join(' × ')+' a '+Plan.limits.max.join(' × ')+' casillas y la entrada tiene que quedar adentro.')
   const d=s.to
+  if(!Array.isArray(m.cells)||!Array.isArray(m.areas)||m.cells.length!==d.size)return notice(p,'Plano incompleto.')
   const layers=r.id?Plan.cleanLayers(m.cells,m.tiles,m.items,catalog(),d):m.tiles?.some(Boolean)||m.items?.some(Boolean)?null:{}
   if(!layers)return notice(p,'Revisá los elementos del catálogo: no pueden superponerse ni tapar puertas, muebles o la entrada.')
   if(!Plan.valid(m.cells,m.areas,undefined,d)||!Plan.valid(m.cells,m.areas,Plan.cover(layers.items,catalog(),d).blocked,d)||m.cells.some((v,i)=>v>=60&&m.areas[i]||!r.id&&v!==1&&v!==61))return notice(p,'Revisá los accesos, las puertas y los caminos.')
@@ -154,6 +155,7 @@ export function social({users,send,syncChat,planFile,saved,persist,catalog=()=>n
   if([...users.values()].some(u=>removed.has(u.person.floor)))return notice(p,'Todavía hay personas dentro del salón que querés quitar.')
   for(const [i,v] of m.cells.entries())if(v>=60&&!edit.gates[i]){
    const id=copy.next++,size=m.puertas?.[i]
+   if(size!=null&&(!Array.isArray(size)||!Plan.fits(...size)))return notice(p,'Tamaño de salón inválido.')
    edit.gates[i]=id;copy.rooms[id]=newRoom(id,r.id,Array.isArray(size)?size:null)
   }
   if(Object.keys(copy.rooms).length>24)return notice(p,'Máximo de 24 salones.')
@@ -182,6 +184,7 @@ export function social({users,send,syncChat,planFile,saved,persist,catalog=()=>n
    else if(s.dx||s.dy)announce(q)
    if(q.floor&&(!Plan.inside(q.x,q.y,d)||!walkable(edit,Plan.index(q.x,q.y,d)))){
     ;[q.x,q.y]=Plan.center(d.start,d)
+    q.x=Math.max(18,Math.min(Plan.pixels(d).W-18,q.x))
    }
    if(q.floor)local(p,{type:'floor',person:view(q,p.floor)})
    syncChat(q)

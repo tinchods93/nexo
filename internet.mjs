@@ -31,7 +31,7 @@ export async function gateway(port){
  })
  guest.on('upgrade',(req,socket,head)=>{
   if(!valid(req)||req.headers.origin!=='https://'+host||req.url!=='/office'||!WebSocket.isWebSocket(req)||active.size>=30)return socket.destroy()
-  const client=new WebSocket(req,socket,head,null,{maxLength:16384})
+  const client=new WebSocket(req,socket,head,null,{maxLength:65536})
   active.add(client)
   let upstream,auth=false,count=0,tick=Date.now()
   const timeout=setTimeout(()=>client.close(4000,'Tiempo agotado'),10000)

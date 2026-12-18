@@ -205,7 +205,7 @@ export async function office({port=4780,lan=false,invite=secret(),stopKey,planFi
     user.credit=Math.min(60,user.credit+(now-user.lastMove)*.135)
     user.lastMove=now
     if(m.floor!==undefined&&m.floor!==p.floor)return
-    if(m.x<18||m.x>558||m.y<54||m.y>296||distance>user.credit||!space.allowed(p,m.x,m.y)){
+    if(!space.inside(p,m.x,m.y)||distance>user.credit||!space.allowed(p,m.x,m.y)){
      send(ws,{type:'reset',x:p.x,y:p.y});return
     }
     user.credit-=distance
@@ -312,7 +312,7 @@ export async function office({port=4780,lan=false,invite=secret(),stopKey,planFi
   server.on('upgrade',(req,socket,head)=>{
    if(!validHost(req)||req.headers.origin!==scheme+req.headers.host||req.url!=='/office'||
       !WebSocket.isWebSocket(req)||sockets.size>=40){socket.destroy();return}
-   receive(new WebSocket(req,socket,head,null,{maxLength:16384}),local&&!publicHost)
+   receive(new WebSocket(req,socket,head,null,{maxLength:65536}),local&&!publicHost)
   })
   await new Promise((resolve,reject)=>{
    server.once('error',reject)
