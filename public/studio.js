@@ -26,6 +26,41 @@ function meetingSettings(){
 }
 let areas=[],draftAreas=null,roomName='',gates={},exitName='',crossing=false,stand=-1
 let office2=null,activeId=null
+// Catálogo del backoffice: códigos → datos, imágenes cacheadas y capas del salón (tiles = pisos, items = objetos).
+let catalog=new Map(),tiles=null,items=null,draftTiles=null,draftItems=null,blocked=new Set(),repaint=0
+const sprites=new Map(),blank=()=>Array(144).fill(0)
+function spriteOf(c){
+ const item=catalog.get(c)
+ if(!item)return null
+ let s=sprites.get(c)
+ if(!s||s.v!==item.v){
+  const img=new Image();s={img,v:item.v};sprites.set(c,s)
+  img.onload=()=>{cancelAnimationFrame(repaint);repaint=requestAnimationFrame(()=>{paintStudio();renderCatalogTools()})}
+  img.src='/sprites/'+c+'.png?v='+item.v
+ }
+ return s.img.complete&&s.img.naturalWidth?s.img:null
+}
+function setCatalog(list){
+ catalog=new Map((list||[]).map(i=>[i.codigo,i]))
+ renderCatalogTools();paintStudio();if(me)updateGrid()
+}
+function renderCatalogTools(){
+ const list=$('catalogTools')
+ if(!list)return
+ list.replaceChildren(...[...catalog.values()].map(item=>{
+  const b=button(item.nombre+' ('+item.ancho+'×'+item.alto+')',null,()=>pickTool(b,1000+item.codigo))
+  b.setAttribute('aria-pressed',tool===1000+item.codigo)
+  const img=spriteOf(item.codigo)
+  if(img){const icon=el('img','');icon.src=img.src;icon.alt='';icon.style.cssText='width:18px;height:18px;object-fit:contain;image-rendering:pixelated';b.prepend(icon)}
+  return b
+ }))
+ if(tool>=1000&&!catalog.has(tool-1000))tool=1
+}
+function pickTool(b,id){
+ tool=id;source=-1
+ for(const a of $('tools').querySelectorAll('button'))a.setAttribute('aria-pressed',a===b)
+ builderInfo()
+}
 const graphicCache=new Map()
 const cacheTTL=180000
 function ensureBase(){
@@ -120,6 +155,8 @@ function paintStudio(){
    }
    if(!board[i+18])r(x-16,y+13,32,3,'#71485f')
   }else for(let k=-12;k<=12;k+=8)r(x+k,y,1,1,'#454568')
+  const tile=v&&(draftTiles||tiles)?.[i],img=tile&&spriteOf(tile)
+  if(img)g.drawImage(img,x-16,y-16,32,32)
   if(draft){g.strokeStyle='#2920444d';g.strokeRect(x-15.5,y-15.5,31,31)}
  }
  carpet(257,271,30,25,['#58519c','#443979','#c0a6fc'])
@@ -138,20 +175,28 @@ function paintStudio(){
   }else if(obj===4)shelf(x-14,y-15,28)
   else{box(x-16,y-16,32,31,'#655d90',ink,2);r(x-14,y-14,28,6,'#b9b3eb');r(x-12,y-6,24,11,'#80b2dd');r(x-10,y-5,20,2,cream)}
  }
+ for(const [i,c] of ((draftItems||items)||[]).entries()){
+  const item=c&&catalog.get(c),img=item&&spriteOf(c)
+  if(!img)continue
+  const [x,y]=Plan.center(i)
+  g.drawImage(img,x-16,y-16,item.ancho*32,item.alto*32)
+ }
  drawZones(board,draftAreas||areas);g=lastG
 }
 function updateGrid(){
+ blocked=Plan.cover(items,catalog).blocked
  for(let y=0;y<81;y++)for(let x=0;x<144;x++)grid[y*144+x]=canMove(x*4,y*4)
 }
 function studioWelcome(m){
  editor=!!m.editor
+ catalog=new Map((m.catalog||[]).map(i=>[i.codigo,i]));renderCatalogTools()
  if(screen==='builder')show('')
  loadRoom(m)
 }
 function loadRoom(m){
  const hit=switchGraphics(me.floor,m.rev)
- ;({cells,locks,rev,areas,roomName,gates,exitName,meetings}=m)
- draft=null;draftAreas=null;crossing=false;keys={};target=null;lastPos=''
+ ;({cells,locks,rev,areas,roomName,gates,exitName,meetings,tiles,items}=m)
+ draft=null;draftAreas=null;draftTiles=draftItems=null;crossing=false;keys={};target=null;lastPos=''
  me.path=[];stand=Plan.gate(me,cells)
  if(!hit)paintStudio()
  updateGrid();syncFloor()
@@ -182,10 +227,11 @@ function studioEvent(m){
   syncFloor();refresh()
  }
  if(m.type==='plan'){
-  ;({cells,locks,rev,areas,roomName,gates,exitName,meetings}=m)
+  ;({cells,locks,rev,areas,roomName,gates,exitName,meetings,tiles,items}=m)
   if(m.by===me.id){show('');toast('Plano publicado')}
   paintStudio();updateGrid();me.path=[];refresh()
  }
+ if(m.type==='catalog')setCatalog(m.items)
  if(m.type==='locks'){locks=m.locks;updateGrid();me.path=[];toast(locks[roomOf(me)]?'Sala cerrada':'Cambió el acceso a una sala')}
  if(m.type==='presence'&&p){
   const {mic,cast,look,tint,desk}=m
@@ -214,8 +260,9 @@ function customize(){
  const select=el('select');select.setAttribute('aria-label','Escritorio del salón')
  select.append(new Option('Sin escritorio',''))
  let n=0
+ const extraDesks=me.floor?Plan.cover(items,catalog).desks:new Set()
  cells.forEach((v,i)=>{
-  if(Math.floor(v/10)!==1)return
+  if(Math.floor(v/10)!==1&&!extraDesks.has(i))return
   const owner=[...people.values()].find(a=>a.floor===me.floor&&a.desk===i)
   const option=new Option('Puesto '+(++n)+(owner?' · '+owner.name:''),i)
   option.disabled=!!owner&&owner!==me;select.append(option)
@@ -237,14 +284,20 @@ function customize(){
 }
 
 function builderInfo(){
- const valid=Plan.valid(draft,draftAreas)&&!draft.some((v,i)=>v>=60&&draftAreas[i])
- $('planInfo').textContent=valid?(draft.filter(v=>Math.floor(v/10)===1).length+' puestos · '+draft.filter(Boolean).length+' casillas'):'Uní los caminos y las zonas del mismo color. Dejá las puertas fuera de las reuniones.'
+ const layers=me.floor?Plan.cleanLayers(draft,draftTiles,draftItems,catalog):{}
+ const valid=!!layers&&Plan.valid(draft,draftAreas,Plan.cover(draftItems,catalog).blocked)&&!draft.some((v,i)=>v>=60&&draftAreas[i])
+ $('planInfo').textContent=valid?(draft.filter(v=>Math.floor(v/10)===1).length+Plan.cover(draftItems,catalog).desks.size+' puestos · '+draft.filter(Boolean).length+' casillas'):'Uní los caminos y las zonas del mismo color. Dejá las puertas fuera de las reuniones.'
  if(tool===-1&&valid)$('planInfo').textContent=source===-1?'Elegí el mueble para mover.':'Elegí el destino sobre un suelo libre.'
  if(!me.floor&&valid)$('planInfo').textContent=draftMeetings.length+' zonas de reunión · '+(6-draftMeetings.length)+' de proximidad'
  $('publish').disabled=!valid;$('undo').disabled=!undo.length
  paintStudio()
 }
-function remember(){undo.push([[...draft],[...draftAreas]]);if(undo.length>60)undo.shift()}
+function remember(){undo.push([[...draft],[...draftAreas],[...draftTiles],[...draftItems]]);if(undo.length>60)undo.shift()}
+// Índice del objeto del catálogo que ocupa la casilla i, o -1.
+function itemAt(i){
+ for(const [a,c] of draftItems.entries()){const item=c&&catalog.get(c);if(item&&Plan.span(a,item)?.includes(i))return a}
+ return -1
+}
 function tileAt(e){
  const b=world.getBoundingClientRect()
  const x=(e.clientX-b.x)*W/b.width,y=(e.clientY-b.y)*H/b.height
@@ -253,24 +306,33 @@ function tileAt(e){
 function applyTile(i){
  if(tool===-10||i<0||i===Plan.start)return
  const v=draft[i]
- if(tool>=100){
+ if(tool>=1000){
+  const c=tool-1000,item=catalog.get(c)
+  if(!item||!me.floor)return
+  if(item.tipo==='piso'){if(!v)draft[i]=1;draftTiles[i]=c}
+  else{
+   const cells2=Plan.span(i,item)
+   if(cells2&&cells2.every(j=>j!==Plan.start&&draft[j]>0&&draft[j]<10&&itemAt(j)<0))draftItems[i]=c
+   else if(!dragging)toast('No entra ahí: necesita suelo libre sin muebles ni puertas.')
+  }
+ }else if(tool>=100){
   if(v&&v<60)draftAreas[i]=tool-100
  }else if(tool===60){
   const [x,y]=Plan.center(i)
   if(v&&(me.floor||canMove(x,y))){draft[i]=v%10+60;draftAreas[i]=0}
  }else if(tool===-1){
   if(source<0){if(v>=10&&v<60)source=i}
-  else if(Plan.walk(v)&&v<10){remember();draft[i]+=draft[source]-draft[source]%10;draft[source]%=10;source=-1}
- }else if(tool===0){draft[i]=0;draftAreas[i]=0}
- else if(tool===-2)draft[i]%=10
+  else if(Plan.walk(v)&&v<10&&itemAt(i)<0){remember();draft[i]+=draft[source]-draft[source]%10;draft[source]%=10;source=-1}
+ }else if(tool===0){draft[i]=0;draftAreas[i]=0;draftTiles[i]=0;const a=itemAt(i);if(a>=0)draftItems[a]=0}
+ else if(tool===-2){const a=itemAt(i);if(a>=0)draftItems[a]=0;else if(draftTiles[i]&&draft[i]<10)draftTiles[i]=0;else draft[i]%=10}
  else if(tool<10)draft[i]=v-v%10+tool
- else if(v)draft[i]=v%10+tool
+ else if(v&&itemAt(i)<0)draft[i]=v%10+tool
  builderInfo()
 }
 let draftRev,dragging=false
 function endBuild(){
  if(!draft)return
- draft=null;draftAreas=null;dragging=false;source=hover=-1
+ draft=null;draftAreas=null;draftTiles=draftItems=null;dragging=false;source=hover=-1
  document.body.classList.remove('building','baseEdit');paintStudio();syncFloor()
 }
 function editorTab(tab){
@@ -294,7 +356,7 @@ function bindStudio(){
  $('build').onclick=()=>{
   if(!editor||draft)return
   if(me.cast||me.mic){toast('Apagá el micrófono y la pantalla antes de construir.');return}
-  draft=[...cells];draftAreas=[...areas];draftMeetings=[...meetings];meetingSettings();$('roomName').value=roomName
+  draft=[...cells];draftAreas=[...areas];draftMeetings=[...meetings];draftTiles=[...(tiles||blank())];draftItems=[...(items||blank())];meetingSettings();$('roomName').value=roomName
   document.body.classList.toggle('baseEdit',!me.floor)
   draftRev=rev;undo=[];me.path=[];zoom=1
   document.body.classList.add('building');show('builder');syncFloor();editorTab('mode');send({type:'editor'})
@@ -307,28 +369,26 @@ function bindStudio(){
   if(group==='Suelos')list.classList.add('surfaceTools')
   $('tools').append(el('h3','',group),list)
   for(const [id,name] of items){
-   const b=button(name,null,()=>{
-    tool=id;source=-1
-    for(const a of $('tools').querySelectorAll('button'))a.setAttribute('aria-pressed',a===b)
-    builderInfo()
-   })
+   const b=button(name,null,()=>pickTool(b,id))
    b.setAttribute('aria-pressed',tool===id)
    if(id>100){const sw=el('span','dot');sw.style.color=Plan.colors[id-100];b.prepend(sw)}
    if(id>0&&id<10){const sw=el('span','dot');sw.style.color=grounds[id][1];b.prepend(sw)}
    list.append(b)
   }
  }
- $('undo').onclick=()=>{if(undo.length){[draft,draftAreas]=undo.pop();source=-1;builderInfo()}}
- $('restore').onclick=()=>{remember();draft=me.floor===1?Plan.initial():Array(144).fill(1);draftAreas=Plan.initialAreas(me.floor);source=-1;builderInfo()}
+ const extra=el('div','tools extraTools');extra.id='catalogTools'
+ $('tools').append(el('h3','','Catálogo'),extra);renderCatalogTools()
+ $('undo').onclick=()=>{if(undo.length){[draft,draftAreas,draftTiles,draftItems]=undo.pop();source=-1;builderInfo()}}
+ $('restore').onclick=()=>{remember();draft=me.floor===1?Plan.initial():Array(144).fill(1);draftAreas=Plan.initialAreas(me.floor);draftTiles=blank();draftItems=blank();source=-1;builderInfo()}
  $('emptyLot').onclick=()=>{
-  remember();draft=Array(144).fill(0);draft[Plan.start]=1;draftAreas=Array(144).fill(0);source=-1
+  remember();draft=Array(144).fill(0);draft[Plan.start]=1;draftAreas=Array(144).fill(0);draftTiles=blank();draftItems=blank();source=-1
   editorTab('surface')
  }
  $('discard').onclick=()=>show('')
  $('publish').onclick=()=>{
   const removing=Object.keys(gates).some(i=>draft[i]<60)
   if(removing&&!confirm('Al borrar una puerta se elimina ese salón con sus salones interiores. ¿Publicar igual?'))return
-  send({type:'plan',floor:me.floor,rev:draftRev,cells:draft,areas:draftAreas,meetings:draftMeetings,name:$('roomName').value,confirmRemoval:removing})
+  send({type:'plan',floor:me.floor,rev:draftRev,cells:draft,areas:draftAreas,...(me.floor?{tiles:draftTiles,items:draftItems}:{}),meetings:draftMeetings,name:$('roomName').value,confirmRemoval:removing})
  }
  stage.onpointerdown=e=>{
   if(!draft||tool===-10)return

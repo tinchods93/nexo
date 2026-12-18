@@ -213,3 +213,4 @@ body.auth .authOnly{display:block}
 body.login #google{display:flex;justify-content:center}
 body.login #enter label,body.login #name,body.login #enter .row,body.login #looks,body.login #join{display:none}
 #rename .row{gap:8px}#rename input{flex:1}
+#catalogTools:empty,#tools h3:has(+#catalogTools:empty){display:none}

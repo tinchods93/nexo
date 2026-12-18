@@ -6,7 +6,7 @@ function newRoom(id,parent){
  return {id,parent,meetings:Plan.defaults(id),rev:0,name:id===0?'Planta baja':id===1?'Taller':'Salón '+id,
   cells:id===1?Plan.initial():Array(144).fill(1),areas:Plan.initialAreas(id),gates:{}}
 }
-export function social({users,send,syncChat,planFile,saved,persist}){
+export function social({users,send,syncChat,planFile,saved,persist,catalog=()=>new Map()}){
  let world={next:2,rooms:{0:newRoom(0,null),1:newRoom(1,0)}}
  if(!saved&&!persist&&planFile&&existsSync(planFile))saved=JSON.parse(readFileSync(planFile,'utf8'))
  if(saved){
@@ -17,6 +17,10 @@ export function social({users,send,syncChat,planFile,saved,persist}){
  for(const r of Object.values(world.rooms))r.meetings??=Plan.defaults(r.id)
  const links=new Map(),doors=new Map()
  const room=p=>world.rooms[p.floor]
+ // Capas del catálogo: lo que bloquea el paso y los escritorios extra de cada salón.
+ const cover=r=>Plan.cover(r.items,catalog())
+ const walkable=(r,i)=>Plan.walk(r.cells[i])&&!cover(r).blocked.has(i)
+ const isDesk=(r,i)=>Number.isInteger(i)&&(Math.floor(r.cells[i]/10)===1||cover(r).desks.has(i))
  const locks=p=>{if(!doors.has(p.floor))doors.set(p.floor,{});return doors.get(p.floor)}
  const near=(a,b)=>Plan.near(room(a).areas,a,b,room(a).meetings)
  const zone=p=>Plan.zone(room(p).areas,p,room(p).meetings)
@@ -32,7 +36,7 @@ export function social({users,send,syncChat,planFile,saved,persist}){
  function layout(p){
   const r=room(p),gates={}
   for(const [i,id] of Object.entries(r.gates))gates[i]=world.rooms[id].name
-  return {meetings:r.meetings,cells:r.cells,areas:r.areas,rev:r.rev,roomName:r.name,locks:locks(p),gates,
+  return {meetings:r.meetings,cells:r.cells,areas:r.areas,tiles:r.tiles||null,items:r.items||null,rev:r.rev,roomName:r.name,locks:locks(p),gates,
    exitName:world.rooms[r.parent??1].name}
  }
  function arrived(p){
@@ -77,8 +81,8 @@ export function social({users,send,syncChat,planFile,saved,persist}){
   p.floor??=0
   if(!room(p))Object.assign(p,{floor:0,x:288,y:184})
   p.mic=false;p.cast=false;p.tint??=0
-  if(p.floor&&!Plan.walk(room(p).cells[Plan.index(p.x,p.y)])||locks(p)[zone(p)])Object.assign(p,{floor:0,x:288,y:184})
-  if(Math.floor(room(p).cells[p.desk]/10)!==1||here(p).some(u=>u.person.desk===p.desk))p.desk=null
+  if(p.floor&&!walkable(room(p),Plan.index(p.x,p.y))||locks(p)[zone(p)])Object.assign(p,{floor:0,x:288,y:184})
+  if(!isDesk(room(p),p.desk)||here(p).some(u=>u.person.desk===p.desk))p.desk=null
   return layout(p)
  }
  function moved(p,old){
@@ -86,7 +90,7 @@ export function social({users,send,syncChat,planFile,saved,persist}){
   routes()
  }
  function allowed(p,x,y){
-  if(p.floor&&!Plan.walk(room(p).cells[Plan.index(x,y)]))return false
+  if(p.floor&&!walkable(room(p),Plan.index(x,y)))return false
   const dest=zone({floor:p.floor,x,y})
   return !locks(p)[dest]||dest===zone(p)
  }
@@ -106,7 +110,9 @@ export function social({users,send,syncChat,planFile,saved,persist}){
  function publish(p,m){
   const r=room(p)
   if(m.rev!==r.rev||m.floor!==r.id)return notice(p,'Cambió el plano. Volvé a abrir el constructor.')
-  if(!Plan.valid(m.cells,m.areas)||m.cells.some((v,i)=>v>=60&&m.areas[i]||!r.id&&v!==1&&v!==61))return notice(p,'Revisá los accesos, las puertas y los caminos.')
+  const layers=r.id?Plan.cleanLayers(m.cells,m.tiles,m.items,catalog()):m.tiles?.some(Boolean)||m.items?.some(Boolean)?null:{}
+  if(!layers)return notice(p,'Revisá los elementos del catálogo: no pueden superponerse ni tapar puertas, muebles o la entrada.')
+  if(!Plan.valid(m.cells,m.areas)||!Plan.valid(m.cells,m.areas,Plan.cover(layers.items,catalog()).blocked)||m.cells.some((v,i)=>v>=60&&m.areas[i]||!r.id&&v!==1&&v!==61))return notice(p,'Revisá los accesos, las puertas y los caminos.')
   if(here(p).some(u=>u.person.mic||u.person.cast)||Object.keys(locks(p)).length)
    return notice(p,'Apaguen la voz y las pantallas en este salón y abran las salas antes de publicar.')
   const copy=structuredClone(world),edit=copy.rooms[r.id]
@@ -129,6 +135,7 @@ export function social({users,send,syncChat,planFile,saved,persist}){
   if(!Array.isArray(m.meetings)||m.meetings.length>7||!m.meetings.every(i=>Number.isInteger(i)&&i>=1&&i<=(r.id?7:6)))return notice(p,'Configuración de reunión inválida.')
   edit.meetings=[...new Set(m.meetings)]
   edit.cells=m.cells;edit.areas=m.areas;edit.rev++
+  if(layers.items){edit.tiles=layers.tiles;edit.items=layers.items}
   if(typeof m.name==='string'&&m.name.trim())edit.name=m.name.trim().slice(0,24)
   if(persist)persist(copy,p,r.id).catch(e=>{console.warn(e.message);notice(p,'No se pudo guardar el plano en la base. Volvé a publicar.')})
   else if(planFile)try{
@@ -139,8 +146,8 @@ export function social({users,send,syncChat,planFile,saved,persist}){
   for(const i of removed)doors.delete(i)
   local(p,{type:'plan',...layout(p),by:p.id})
   for(const {person:q} of here(p)){
-   if(q.desk!=null&&Math.floor(edit.cells[q.desk]/10)!==1){q.desk=null;announce(q)}
-   if(q.floor&&!Plan.walk(edit.cells[Plan.index(q.x,q.y)])){
+   if(q.desk!=null&&!isDesk(edit,q.desk)){q.desk=null;announce(q)}
+   if(q.floor&&!walkable(edit,Plan.index(q.x,q.y))){
     ;[q.x,q.y]=Plan.center(Plan.start)
     local(p,{type:'floor',person:view(q,p.floor)})
    }
@@ -170,7 +177,7 @@ export function social({users,send,syncChat,planFile,saved,persist}){
    if(Number.isInteger(m.look)&&m.look>=0&&m.look<12)p.look=m.look
    if(Number.isInteger(m.tint)&&m.tint>=0&&m.tint<6)p.tint=m.tint
    if(m.desk===null)p.desk=null
-   else if(Number.isInteger(m.desk)&&cells[m.desk]>=10&&cells[m.desk]<20){
+   else if(isDesk(room(p),m.desk)){
     if(here(p).some(u=>u.person!==p&&u.person.desk===m.desk))notice(p,'Ese escritorio está ocupado.')
     else p.desk=m.desk
    }
