@@ -70,6 +70,21 @@ Con Supabase, el administrador (correo con `es_admin`) entra a `https://<dominio
 
 Las imágenes se guardan en el bucket privado `sprites` y el servidor las entrega desde `/sprites/<código>.png`. Cada salón guarda dos capas opcionales con los códigos del catálogo: `tiles` (pisos) e `items` (objetos anclados en su esquina superior izquierda). Los planos anteriores no cambian. Si un elemento se desactiva o se borra, deja de dibujarse y su casilla vuelve a ser el suelo de abajo.
 
+### Administrar Supabase desde la consola
+
+`herramientas/entorno.mjs` maneja la base y el login de un entorno (`develop` o `prod`) con la API de administración de Supabase, sin pasar por el panel. Lee `.env.develop` o `.env.prod` en la raíz, que no se suben a git. La plantilla es `.env.ejemplo`: el id del proyecto, un token personal (Supabase › Account › Access Tokens), el dominio y, opcionalmente, el cliente OAuth de Google.
+
+| Comando | Qué hace |
+| --- | --- |
+| `node herramientas/entorno.mjs develop estado` | Migraciones aplicadas y pendientes. |
+| `node herramientas/entorno.mjs develop migraciones` | Aplica las pendientes, cada una en su transacción. En prod pide `--si`. |
+| `node herramientas/entorno.mjs develop nueva <qué cambia>` | Crea una migración vacía con la fecha. |
+| `node herramientas/entorno.mjs develop habilitar <email> [admin]` | Habilita un correo, con o sin constructor. `deshabilitar` lo saca y `usuarios` los lista. |
+| `node herramientas/entorno.mjs develop auth [aplicar]` | Site URL y Redirect URLs del dominio, y Google si están sus claves. Sin `aplicar` solo muestra qué cambiaría. |
+| `node herramientas/entorno.mjs develop sql "<consulta>"` | Una consulta suelta. |
+
+Las migraciones de `supabase/migrations/` ya aplicadas no se cambian. Un cambio de la base es una migración nueva con solo lo que cambia, y el mismo cambio en `supabase/schema.sql`, que sigue siendo el esquema completo. Lo aplicado queda en `supabase_migrations.schema_migrations`, como con la CLI de Supabase. La primera migración es idempotente, así que también sirve en una base donde ya se corrió `schema.sql` a mano.
+
 ## Desarrollo
 
 Se requiere Node.js 22 o superior. En una copia nueva del repositorio ejecutá `npm install`. Esta instalación local ya incluye las dependencias.
