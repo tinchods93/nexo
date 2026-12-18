@@ -2,14 +2,34 @@ import {social} from './social.mjs'
 import {groups,allowed} from './emojis.mjs'
 import http from 'node:http'
 import os from 'node:os'
-import {randomBytes, randomUUID} from 'node:crypto'
+import {randomBytes, randomUUID, timingSafeEqual} from 'node:crypto'
 import {readFileSync,writeFileSync,unlinkSync} from 'node:fs'
+import {join} from 'node:path'
 import {pathToFileURL,fileURLToPath} from 'node:url'
 import {spawn} from 'node:child_process'
 import WebSocket from 'faye-websocket'
 
 const secret=()=>randomBytes(24).toString('base64url')
 const maxPeople=15
+const same=(a,b)=>{
+ if(typeof a!=='string'||typeof b!=='string'||!b)return false
+ const x=Buffer.from(a),y=Buffer.from(b)
+ return x.length===y.length&&timingSafeEqual(x,y)
+}
+// Credenciales TURN temporales de Cloudflare Realtime. El token queda en el servidor.
+export function cloudflareTurn(env=process.env,{ttl=86400,request=fetch}={}){
+ const id=env.CF_TURN_KEY_ID,token=env.CF_TURN_API_TOKEN
+ if(!id||!token)return null
+ return async()=>{
+  const r=await request('https://rtc.live.cloudflare.com/v1/turn/keys/'+encodeURIComponent(id)+'/credentials/generate-ice-servers',{
+   method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},
+   body:JSON.stringify({ttl}),redirect:'error',signal:AbortSignal.timeout(10000)})
+  if(!r.ok)throw Error('TURN respondió '+r.status)
+  const list=[(await r.json()).iceServers].flat().filter(s=>s&&s.urls)
+  if(!list.length)throw Error('TURN sin servidores')
+  return list.map(({urls,username,credential})=>({urls,...(username?{username,credential}:{})}))
+ }
+}
 const files=new Map(['index.html','style.css','art.js','rooms.js','plan.js','studio.js','media.js','office.js'].map(name=>[
  name==='index.html'?'/':'/'+name,
  [name.endsWith('.css')?'text/css':name.endsWith('.js')?'text/javascript':'text/html',readFileSync(new URL('public/'+name,import.meta.url))]
@@ -22,9 +42,22 @@ function lanAddress(){
   .sort((a,b)=>score(b.name)-score(a.name))[0]?.address
  function score(name){return /wi-?fi|wlan/i.test(name)?3:/virtual|vethernet|docker|vpn/i.test(name)?0:1}
 }
-export async function office({port=4780,lan=false,invite=secret(),stopKey,planFile}={}){
+export async function office({port=4780,lan=false,invite=secret(),stopKey,planFile,publicHost,adminKey,turn,turnEvery=12*3600*1000}={}){
  const users=new Map(),sessions=new Map(),sockets=new Set(),history=[],servers=[]
- let link='',number=0
+ let link='',number=0,ice=null,iceTimer
+ if(publicHost){
+  publicHost=publicHost.toLowerCase()
+  if(!/^[a-z0-9.-]+(:\d+)?$/.test(publicHost))throw Error('NEXO_PUBLIC_HOST debe ser solo el dominio, por ejemplo oficina.ejemplo.com')
+  if(!invite||invite.length<16)throw Error('Falta NEXO_INVITE_KEY (mínimo 16 caracteres) para el modo servidor.')
+  if(adminKey&&adminKey===invite)throw Error('NEXO_ADMIN_KEY tiene que ser distinta de NEXO_INVITE_KEY.')
+  link='https://'+publicHost+'/#'+invite
+ }
+ async function refreshIce(){
+  try{ice=await turn();broadcast({type:'ice',iceServers:ice});iceTimer=setTimeout(refreshIce,turnEvery)}
+  catch(e){console.warn('No se pudieron renovar las credenciales TURN: '+e.message);iceTimer=setTimeout(refreshIce,5*60*1000)}
+  iceTimer.unref?.()
+ }
+ if(turn)await refreshIce()
  const visible=(entry,id)=>{
   if(!entry.to.includes(id))return false
   const p=users.get(id)?.person
@@ -65,7 +98,8 @@ export async function office({port=4780,lan=false,invite=secret(),stopKey,planFi
    try{m=JSON.parse(event.data)}catch{return}
    if(!m||typeof m!=='object')return
    if(!user){
-    if(m.type!=='join'||(!host&&m.key!==invite))return reject('Pedile al anfitrión un enlace de invitación vigente.')
+    const admin=!!publicHost&&same(m.key,'admin='+adminKey)
+    if(m.type!=='join'||(!host&&!admin&&!same(m.key,invite)))return reject('Pedile al anfitrión un enlace de invitación vigente.')
     for(const [k,u] of sessions)if(!u.ws&&u.expires<now)sessions.delete(k)
     const old=sessions.get(m.session)
     const name=clean(m.name,22).replace(/\s+/g,' ')
@@ -77,11 +111,11 @@ export async function office({port=4780,lan=false,invite=secret(),stopKey,planFi
     user=old&&!old.ws?old:{token:secret(),person:{id:randomUUID(),x,y,dir:'down',status:0}}
     Object.assign(user.person,{name,look:m.look})
     const layout=space.join(user.person)
-    Object.assign(user,{ws,lastMove:now,credit:45,editor:host&&!m.remote})
+    Object.assign(user,{ws,lastMove:now,credit:45,editor:publicHost?admin:host&&!m.remote})
     sessions.set(user.token,user);users.set(user.person.id,user)
     clearTimeout(timeout)
     send(ws,{type:'welcome',id:user.person.id,session:user.token,people:roster().map(p=>space.view(p,user.person.floor)),link:user.editor?link:'',editor:user.editor,...layout,
-     emojis:groups,messages:history.filter(h=>visible(h,user.person.id)).map(h=>h.msg)})
+     emojis:groups,...(ice?{iceServers:ice}:{}),messages:history.filter(h=>visible(h,user.person.id)).map(h=>h.msg)})
     for(const u of users.values())if(u!==user)send(u.ws,{type:'joined',person:space.view(user.person,u.person.floor)})
     space.routes()
     return
@@ -142,22 +176,24 @@ export async function office({port=4780,lan=false,invite=secret(),stopKey,planFi
  }
  async function listen(address){
   const local=address==='127.0.0.1'
-  const validHost=req=>[address,...(local?['localhost']:[])].some(h=>req.headers.host===h+':'+port)
+  const localHost=req=>[address,...(local?['localhost']:[])].some(h=>req.headers.host===h+':'+port)
+  const validHost=publicHost?req=>req.headers.host===publicHost:localHost
+  const scheme=publicHost?'https://':'http://'
   const server=http.createServer((req,res)=>{
-   if(local&&validHost(req)&&req.method==='POST'&&req.url==='/stop'&&stopKey&&req.headers.authorization==='Bearer '+stopKey){
+   if(local&&localHost(req)&&req.method==='POST'&&req.url==='/stop'&&stopKey&&req.headers.authorization==='Bearer '+stopKey){
     res.writeHead(204);res.end();close();return
    }
    const file=files.get(req.url)
    if(!validHost(req)||req.method!=='GET'||!file){res.writeHead(404);res.end();return}
    res.writeHead(200,{'Content-Type':file[0]+'; charset=utf-8','Cache-Control':'no-store',
     'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
-    'Content-Security-Policy':"default-src 'self'; connect-src 'self' ws://"+req.headers.host+"; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"})
+    'Content-Security-Policy':"default-src 'self'; connect-src 'self' "+(publicHost?'wss://':'ws://')+req.headers.host+"; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"})
    res.end(file[1])
   })
   server.on('upgrade',(req,socket,head)=>{
-   if(!validHost(req)||req.headers.origin!=='http://'+req.headers.host||req.url!=='/office'||
+   if(!validHost(req)||req.headers.origin!==scheme+req.headers.host||req.url!=='/office'||
       !WebSocket.isWebSocket(req)||sockets.size>=40){socket.destroy();return}
-   receive(new WebSocket(req,socket,head,null,{maxLength:16384}),local)
+   receive(new WebSocket(req,socket,head,null,{maxLength:16384}),local&&!publicHost)
   })
   await new Promise((resolve,reject)=>{
    server.once('error',reject)
@@ -165,18 +201,20 @@ export async function office({port=4780,lan=false,invite=secret(),stopKey,planFi
   })
  }
  await listen('127.0.0.1')
- const address=lan&&lanAddress()
+ const address=lan&&!publicHost&&lanAddress()
  if(address){
   try{await listen(address);link='http://'+address+':'+port+'/#'+invite}
   catch{console.warn('Solo funciona en esta PC. No se pudo abrir la dirección de red local.')}
  }
- function close(){for(const ws of sockets)ws.close();for(const srv of servers)srv.close()}
+ function close(){clearTimeout(iceTimer);for(const ws of sockets)ws.close();for(const srv of servers)srv.close()}
  return {port,link,close}
 }
 async function main(){
- const port=Number(process.env.NEXO_EQUIPO_PORT||4780)
+ const env=process.env
+ const port=Number(env.NEXO_EQUIPO_PORT||4780)
  const url='http://127.0.0.1:'+port
- const file=new URL('.control-'+port,import.meta.url)
+ const dir=env.NEXO_DATA_DIR||fileURLToPath(new URL('.',import.meta.url))
+ const file=join(dir,'.control-'+port)
  if(process.argv.includes('--stop')){
   try{
    const response=await fetch(url+'/stop',{method:'POST',headers:{authorization:'Bearer '+readFileSync(file,'utf8')},redirect:'error',signal:AbortSignal.timeout(2500)})
@@ -187,14 +225,20 @@ async function main(){
  }
  const stopKey=secret()
  try{
-  const app=await office({port,lan:process.argv.includes('--lan'),stopKey,planFile:fileURLToPath(new URL('plano.json',import.meta.url))})
+  const publicHost=env.NEXO_PUBLIC_HOST
+  if(publicHost&&!env.NEXO_INVITE_KEY){console.error('Modo servidor: falta NEXO_INVITE_KEY. Generá una con: openssl rand -base64 24 | tr "+/" "-_"');process.exit(1)}
+  if(publicHost&&!env.NEXO_ADMIN_KEY)console.warn('Sin NEXO_ADMIN_KEY nadie podrá usar el constructor ni ver la invitación.')
+  const app=await office({port,lan:process.argv.includes('--lan'),stopKey,planFile:join(dir,'plano.json'),
+   ...(publicHost?{publicHost,invite:env.NEXO_INVITE_KEY,adminKey:env.NEXO_ADMIN_KEY}:{}),turn:cloudflareTurn(env)})
   try{writeFileSync(file,stopKey,{mode:0o600})}catch(e){app.close();throw e}
   process.on('exit',()=>{
    try{if(readFileSync(file,'utf8')===stopKey)unlinkSync(file)}catch{}
   })
   console.log('Nexo Equipo   '+url+'   ·   Ctrl+C para cerrar')
-  console.log(app.link?'Invitaciones activas en la red local. Usá Invitar en la oficina.':'Solo en esta PC.')
+  console.log(publicHost?'Modo servidor en https://'+publicHost+'   ·   TURN '+(cloudflareTurn(env)?'activo':'desactivado'):
+   app.link?'Invitaciones activas en la red local. Usá Invitar en la oficina.':'Solo en esta PC.')
   process.on('SIGINT',()=>app.close())
+  process.on('SIGTERM',()=>app.close())
  }catch(e){
   if(e.code!=='EADDRINUSE')throw e
   console.log('El puerto ya está en uso. Revisá '+url)

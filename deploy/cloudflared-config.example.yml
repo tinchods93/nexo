@@ -1,0 +1,7 @@
+# /etc/cloudflared/config.yml
+tunnel: <ID-DEL-TUNEL>
+credentials-file: /etc/cloudflared/<ID-DEL-TUNEL>.json
+ingress:
+  - hostname: oficina.ejemplo.com
+    service: http://127.0.0.1:4780
+  - service: http_status:404

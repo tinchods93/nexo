@@ -106,8 +106,11 @@ function connect(){
     if(msg.id===me.id)contacts.set(msg.channel,msg.recipient)
     else contacts.set(msg.id,msg.name)
    }
-   invitation=m.link
-   if(invitation)document.getElementById('remotePanel').href='http://127.0.0.1:'+(Number(location.port)+1)+'/'
+   invitation=m.link;setIce(m.iceServers)
+   const online=invitation.startsWith('https://')
+   for(const n of $('share').querySelectorAll('.lan,.web'))n.hidden=n.classList.contains('lan')===online
+   $('shareTitle').textContent=online?'Invitar':'Invitar por red local';$('copy').textContent=copyLabel()
+   if(invitation&&!online)document.getElementById('remotePanel').href='http://127.0.0.1:'+(Number(location.port)+1)+'/'
    $('invite').hidden=!invitation;$('url').value=invitation
    $('portrait').src=avatars[me.look];$('myName').textContent=me.name
    document.body.classList.remove('joining')
@@ -117,6 +120,7 @@ function connect(){
   }
   if(!ready)return
   studioEvent(m);mediaEvent(m)
+  if(m.type==='ice')setIce(m.iceServers)
   if(m.type==='joined'){add(m.person,me.id);syncFloor();refresh();toast(m.person.name+' entró a la oficina')}
   if(m.type==='left'){
    const a=people.get(m.id)
@@ -227,9 +231,10 @@ function show(next){
 for(const [id,page] of Object.entries({team:'team',chat:'chat',profile:'account',invite:'share',close:''})){
  $(id).onclick=()=>show(screen===page?'':page)
 }
+const copyLabel=()=>invitation.startsWith('https://')?'Copiar enlace':'Copiar enlace LAN'
 $('url').onclick=()=>$('url').select()
 $('copy').onclick=async()=>{
- try{await navigator.clipboard.writeText(invitation);$('copy').textContent='¡Copiado!';setTimeout(()=>$('copy').textContent='Copiar enlace LAN',2000)}
+ try{await navigator.clipboard.writeText(invitation);$('copy').textContent='¡Copiado!';setTimeout(()=>$('copy').textContent=copyLabel(),2000)}
  catch{$('url').select();$('copy').textContent='Presioná Ctrl + C'}
 }
 function dot(status){const d=el('span','dot');d.style.color=tones[status];return d}
