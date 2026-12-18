@@ -1,0 +1,183 @@
+import Plan from './public/plan.js'
+import {randomUUID} from 'node:crypto'
+import {existsSync,readFileSync,writeFileSync,renameSync} from 'node:fs'
+
+function newRoom(id,parent){
+ return {id,parent,meetings:Plan.defaults(id),rev:0,name:id===0?'Planta baja':id===1?'Taller':'Salón '+id,
+  cells:id===1?Plan.initial():Array(144).fill(1),areas:Plan.initialAreas(id),gates:{}}
+}
+export function social({users,send,syncChat,planFile}){
+ let world={next:2,rooms:{0:newRoom(0,null),1:newRoom(1,0)}}
+ if(planFile&&existsSync(planFile)){
+  const saved=JSON.parse(readFileSync(planFile,'utf8'))
+  if(Array.isArray(saved)&&Plan.valid(saved))world.rooms[1].cells=saved
+  else if(saved?.rooms?.[0]&&saved.rooms[1]&&Object.values(saved.rooms).every(r=>Plan.valid(r.cells,r.areas)))world=saved
+  else throw Error('Plano inválido')
+ }
+ for(const r of Object.values(world.rooms))r.meetings??=Plan.defaults(r.id)
+ const links=new Map(),doors=new Map()
+ const room=p=>world.rooms[p.floor]
+ const locks=p=>{if(!doors.has(p.floor))doors.set(p.floor,{});return doors.get(p.floor)}
+ const near=(a,b)=>Plan.near(room(a).areas,a,b,room(a).meetings)
+ const zone=p=>Plan.zone(room(p).areas,p,room(p).meetings)
+ const tell=(id,data)=>{const u=users.get(id);if(u)send(u.ws,data)}
+ const notice=(p,error)=>tell(p.id,{type:'warning',error})
+ const here=p=>[...users.values()].filter(u=>u.person.floor===p.floor)
+ function local(p,data,except){for(const u of here(p))if(u!==except)send(u.ws,data)}
+ function view(p,floor){
+  if(p.floor===floor)return {...p,roomName:room(p).name}
+  const {id,name,look,status}=p
+  return {id,name,look,status,floor:p.floor,roomName:room(p).name}
+ }
+ function layout(p){
+  const r=room(p),gates={}
+  for(const [i,id] of Object.entries(r.gates))gates[i]=world.rooms[id].name
+  return {meetings:r.meetings,cells:r.cells,areas:r.areas,rev:r.rev,roomName:r.name,locks:locks(p),gates,
+   exitName:world.rooms[r.parent??1].name}
+ }
+ function arrived(p){
+  for(const u of users.values()){
+   if(u.person===p)send(u.ws,{type:'enter',...layout(p),people:here(p).map(v=>view(v.person,p.floor))})
+   else send(u.ws,{type:'floor',person:view(p,u.person.floor)})
+  }
+  routes()
+ }
+ function routes(){
+  const wanted=new Set()
+  for(const {person:a} of users.values()){
+   if(!a.mic&&!a.cast)continue
+   for(const {person:b} of users.values()){
+    if(a===b||!near(a,b))continue
+    for(const kind of ['mic','cast']){
+     if(!a[kind])continue
+     const key=a.id+b.id+kind
+     wanted.add(key)
+     if(links.has(key))continue
+     const pipe={type:'pipe',key:randomUUID(),from:a.id,to:b.id,kind}
+     links.set(key,pipe)
+     tell(b.id,pipe);tell(a.id,pipe)
+    }
+   }
+  }
+  for(const [k,pipe] of links)if(!wanted.has(k)){
+   links.delete(k)
+   for(const id of [pipe.from,pipe.to])tell(id,{type:'cut',key:pipe.key})
+  }
+ }
+ function announce(p){
+  local(p,{type:'presence',id:p.id,mic:p.mic,cast:p.cast,look:p.look,desk:p.desk,tint:p.tint})
+ }
+ function leave(p){
+  const keys=locks(p)
+  for(const [k,id] of Object.entries(keys))if(id===p.id){
+   delete keys[k];local(p,{type:'locks',locks:keys})
+  }
+ }
+ function join(p){
+  p.floor??=0
+  if(!room(p))Object.assign(p,{floor:0,x:288,y:184})
+  p.mic=false;p.cast=false;p.tint??=0
+  if(p.floor&&!Plan.walk(room(p).cells[Plan.index(p.x,p.y)])||locks(p)[zone(p)])Object.assign(p,{floor:0,x:288,y:184})
+  if(Math.floor(room(p).cells[p.desk]/10)!==1||here(p).some(u=>u.person.desk===p.desk))p.desk=null
+  return layout(p)
+ }
+ function moved(p,old){
+  if(zone(p)!==old){leave(p);if(p.cast){p.cast=false;announce(p)}syncChat(p)}
+  routes()
+ }
+ function allowed(p,x,y){
+  if(p.floor&&!Plan.walk(room(p).cells[Plan.index(x,y)]))return false
+  const dest=zone({floor:p.floor,x,y})
+  return !locks(p)[dest]||dest===zone(p)
+ }
+ function cross(p,m){
+  const r=room(p),tile=Plan.gate(p,r.cells)
+  if(m.from!==p.floor||tile<0||tile!==m.tile)return notice(p,'Acercate a la puerta para cruzar.')
+  const next=tile===Plan.start?r.parent??1:r.gates[tile]
+  const dest=world.rooms[next]
+  if(!dest)return
+  const portal=next===r.parent?Number(Object.keys(dest.gates).find(k=>dest.gates[k]===p.floor)??Plan.start):Plan.start
+  const [x,y]=next===0&&portal===Plan.start?[288,276]:Plan.center(portal)
+  const pos={x,y,floor:next}
+  if(locks(pos)[zone(pos)])return notice(p,'La sala está cerrada.')
+  leave(p);p.cast=false;p.desk=null
+  Object.assign(p,pos);arrived(p);syncChat(p)
+ }
+ function publish(p,m){
+  const r=room(p)
+  if(m.rev!==r.rev||m.floor!==r.id)return notice(p,'Cambió el plano. Volvé a abrir el constructor.')
+  if(!Plan.valid(m.cells,m.areas)||m.cells.some((v,i)=>v>=60&&m.areas[i]||!r.id&&v!==1&&v!==61))return notice(p,'Revisá los accesos, las puertas y los caminos.')
+  if(here(p).some(u=>u.person.mic||u.person.cast)||Object.keys(locks(p)).length)
+   return notice(p,'Apaguen la voz y las pantallas en este salón y abran las salas antes de publicar.')
+  const copy=structuredClone(world),edit=copy.rooms[r.id]
+  const removed=new Set()
+  function drop(id){
+   removed.add(id)
+   for(const n of Object.values(copy.rooms[id].gates))drop(n)
+   delete copy.rooms[id]
+  }
+  for(const [i,id] of Object.entries(r.gates))if(m.cells[i]<60){
+   if(!m.confirmRemoval)return notice(p,'Confirmá que querés quitar ese salón.')
+   drop(id);delete edit.gates[i]
+  }
+  if([...users.values()].some(u=>removed.has(u.person.floor)))return notice(p,'Todavía hay personas dentro del salón que querés quitar.')
+  for(const [i,v] of m.cells.entries())if(v>=60&&!edit.gates[i]){
+   const id=copy.next++
+   edit.gates[i]=id;copy.rooms[id]=newRoom(id,r.id)
+  }
+  if(Object.keys(copy.rooms).length>24)return notice(p,'Máximo de 24 salones.')
+  if(!Array.isArray(m.meetings)||m.meetings.length>7||!m.meetings.every(i=>Number.isInteger(i)&&i>=1&&i<=(r.id?7:6)))return notice(p,'Configuración de reunión inválida.')
+  edit.meetings=[...new Set(m.meetings)]
+  edit.cells=m.cells;edit.areas=m.areas;edit.rev++
+  if(typeof m.name==='string'&&m.name.trim())edit.name=m.name.trim().slice(0,24)
+  if(planFile)try{
+   writeFileSync(planFile+'.tmp',JSON.stringify(copy))
+   renameSync(planFile+'.tmp',planFile)
+  }catch{return notice(p,'No se pudo guardar en disco.')}
+  world=copy
+  for(const i of removed)doors.delete(i)
+  local(p,{type:'plan',...layout(p),by:p.id})
+  for(const {person:q} of here(p)){
+   if(q.desk!=null&&Math.floor(edit.cells[q.desk]/10)!==1){q.desk=null;announce(q)}
+   if(q.floor&&!Plan.walk(edit.cells[Plan.index(q.x,q.y)])){
+    ;[q.x,q.y]=Plan.center(Plan.start)
+    local(p,{type:'floor',person:view(q,p.floor)})
+   }
+   syncChat(q)
+  }
+  routes()
+ }
+ function handle(p,m,host){
+  const id=p.id,z=zone(p),locks=keysFor(p),cells=room(p).cells
+  if(m.type==='signal'){
+   const pipe=[...links.values()].find(s=>s.key===m.key)
+   if(!pipe||![pipe.from,pipe.to].includes(id)||typeof m.data!=='object'||!m.data)return
+   const other=id===pipe.from?pipe.to:pipe.from
+   tell(other,{type:'signal',key:pipe.key,data:m.data})
+  }else if(m.type==='floor'){
+   cross(p,m)
+  }else if(m.type==='lock'&&z&&z!==(p.floor?7:5)){
+   if(locks[z]&&locks[z]!==id)return notice(p,'Solo quien cerró la sala puede abrirla.')
+   if(locks[z])delete locks[z];else locks[z]=id
+   local(p,{type:'locks',locks})
+  }else if(m.type==='media'&&['mic','cast'].includes(m.kind)&&typeof m.on==='boolean'){
+   if(m.kind==='cast'&&m.on&&(!z||m.zone!==z)){
+    notice(p,'Compartir pantalla requiere una zona de reunión.');announce(p);return
+   }
+   p[m.kind]=m.on;announce(p);routes()
+  }else if(m.type==='profile'){
+   if(Number.isInteger(m.look)&&m.look>=0&&m.look<12)p.look=m.look
+   if(Number.isInteger(m.tint)&&m.tint>=0&&m.tint<6)p.tint=m.tint
+   if(m.desk===null)p.desk=null
+   else if(Number.isInteger(m.desk)&&cells[m.desk]>=10&&cells[m.desk]<20){
+    if(here(p).some(u=>u.person!==p&&u.person.desk===m.desk))notice(p,'Ese escritorio está ocupado.')
+    else p.desk=m.desk
+   }
+   announce(p)
+  }else if(m.type==='plan'&&host){
+   publish(p,m)
+  }
+ }
+ const keysFor=locks
+ return {near,allowed,join,moved,zone,handle,routes,leave,view,local,locked:(x,y)=>!!locks({floor:0})[zone({x,y,floor:0})]}
+}

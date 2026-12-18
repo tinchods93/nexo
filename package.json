@@ -1,0 +1,19 @@
+{
+  "name": "nexo-equipo",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server.mjs --lan",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "faye-websocket": "0.11.4",
+    "websocket-driver": "0.7.5",
+    "http-parser-js": "0.5.10",
+    "safe-buffer": "5.1.2",
+    "websocket-extensions": "0.1.4"
+  }
+}

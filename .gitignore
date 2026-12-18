@@ -1,0 +1,7 @@
+node_modules/
+*.log
+.env
+.control-*
+.bin/
+plano.json
+plano.json.tmp

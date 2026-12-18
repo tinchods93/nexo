@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="es-AR"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nexo Equipo · Invitar por Internet</title>
+<link rel="stylesheet" href="/style.css"><link rel="icon" href="data:,">
+<style>
+body{display:grid;place-items:center;padding:20px;overflow:auto;background:radial-gradient(ellipse at top,#302259,transparent 65%),#101126}
+article{display:grid;gap:18px;padding:clamp(18px,5vw,36px);width:min(100%,485px);background:var(--panel);border:1px solid #464464;border-radius:22px;box-shadow:0 12px 70px #0004}
+h1{font-size:25px}p{color:#c1c4df}a{color:#bba6ff}button{width:100%}#off{background:#322337;color:#ffc2c2}input{width:100%;min-width:0}#state{width:fit-content}.brand{letter-spacing:-.5px}.brand:before{content:'';width:25px;height:23px;background:linear-gradient(45deg,#8157fa 40%,#b79cff 40% 70%,#65eec1 70%);clip-path:polygon(0 100%,0 0,33% 0,33% 20%,50% 20%,50% 40%,66% 40%,66% 0,100% 0,100% 100%,66% 100%,66% 80%,50% 80%,50% 60%,33% 60%,33% 100%)}small{color:var(--muted)}.row{flex-wrap:wrap;gap:8px}
+</style></head>
+<body><article>
+<div class="row"><div class="brand">Nexo <span>Equipo</span></div><span class="pill wait" id="state" role="status">Conectando…</span></div>
+<h1>Invitar por Internet</h1>
+<p id="info">Estamos preparando un enlace temporal para tu equipo.</p>
+<input id="url" readonly aria-label="Enlace completo" hidden>
+<button class="primary" id="copy" disabled>Copiar invitación</button>
+<a id="office" href="http://127.0.0.1:4780/" target="_blank" rel="noreferrer">Abrir mi oficina ↗</a>
+<small>Cualquiera con el enlace completo puede entrar a la oficina. Compartilo por privado. Dejá la PC encendida y conectada.</small>
+<button id="off">Cerrar acceso por Internet</button>
+</article><script src="/invitacion.js"></script></body></html>

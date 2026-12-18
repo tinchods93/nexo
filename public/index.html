@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2234%22%20height%3D%2234%22%20viewBox%3D%220%200%2032%2032%22%20shape-rendering%3D%22crispEdges%22%3E%3Cpath%20fill%3D%22%23ae94ff%22%20d%3D%22M2%209h4V5h6v4h4v4h4V5h10v19h-4v4h-6v-4h-4v-4h-4v8H2z%22%2F%3E%3Cpath%20fill%3D%22%237451ec%22%20d%3D%22M2%2018h10v10H2zm14-5h4v4h6v7h-6v-4h-4z%22%2F%3E%3Cpath%20fill%3D%22%235cf2c2%22%20d%3D%22M22%203h8v8h-8z%22%2F%3E%3C%2Fsvg%3E">
+<title>Nexo Equipo · Oficina central</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="joining">
+<header>
+ <div class="brand"><svg width="34" height="34" viewBox="0 0 32 32" shape-rendering="crispEdges"><path fill="#ae94ff" d="M2 9h4V5h6v4h4v4h4V5h10v19h-4v4h-6v-4h-4v-4h-4v8H2z"/><path fill="#7451ec" d="M2 18h10v10H2zm14-5h4v4h6v7h-6v-4h-4z"/><path fill="#5cf2c2" d="M22 3h8v8h-8z"/></svg>Nexo <span>Equipo</span></div>
+ <div class="location"><i data-icon="pin"></i><span id="area">Oficina central</span></div>
+ <button class="liveOnly" id="floorSwitch">Ir a la escalera</button>
+ <button class="liveOnly" id="build" hidden>Construir</button>
+ <span class="space"></span>
+ <span class="pill" id="connection" role="status">Red local</span>
+ <button class="liveOnly" id="invite" hidden><i data-icon="link"></i>Invitar</button>
+ <button class="liveOnly" id="profile" title="Mi perfil" aria-label="Mi perfil"><img alt="" id="portrait"><b id="myName"></b><i data-icon="down"></i></button>
+</header>
+<main>
+ <section id="map" aria-label="Mapa de la oficina">
+  <div id="world"><canvas width="576" height="324" id="stage"></canvas></div>
+  <div class="liveOnly" id="roomBar"><button id="door" hidden></button><span id="audience"></span><button id="hear" hidden>Activar sonido</button></div>
+  <div id="screenView" hidden><div class="row"><b id="presenter"></b><button id="nextVideo" hidden>Siguiente</button><button id="expand">Ampliar</button><button id="minimize">Ocultar</button></div><video autoplay muted playsinline></video></div>
+  <div id="toast" role="status" hidden></div>
+  <div id="welcome"><div><b>Oficina central</b><span>Elegí tu personaje para entrar</span></div></div>
+  <footer class="liveOnly">
+   <div class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> o clic para moverte</div>
+   <div id="reactBox" hidden></div>
+   <nav>
+    <button id="mic" aria-label="Activar micrófono" title="Activar micrófono" aria-pressed="false"><i data-icon="mic"></i></button>
+    <button id="cast" aria-label="Compartir pantalla" title="Compartir pantalla dentro de una sala" aria-pressed="false"><i data-icon="cast"></i></button>
+    <button id="team"><i data-icon="people"></i>Equipo <span id="count">0</span></button>
+    <button id="chat"><i data-icon="chat"></i>Chat <span id="unread" hidden></span></button>
+    <button id="react" title="Reacciones" aria-label="Reacciones"><i data-icon="smile"></i></button>
+   </nav>
+   <div id="zoom"><button id="minus" title="Alejar" aria-label="Alejar"><i data-icon="minus"></i></button><button id="center" title="Centrar mapa" aria-label="Centrar mapa"><i data-icon="center"></i></button><button id="plus" title="Acercar" aria-label="Acercar"><i data-icon="plus"></i></button></div>
+  </footer>
+ </section>
+ <section id="lobby">
+  <form id="enter">
+   <div class="preview"><div class="sky"></div><div class="grass"></div><img id="hero" alt="Personaje elegido"><b id="heroName">Vos</b></div>
+   <div class="entry">
+    <h1>Entrá a la oficina</h1>
+    <label for="name">Tu nombre</label>
+    <input id="name" name="name" placeholder="¿Cómo te llaman?" autocomplete="nickname" maxlength="22" required>
+    <div class="row"><label>Tu personaje</label><button type="button" id="shuffle" title="Elegir al azar"><i data-icon="shuffle"></i>Al azar</button></div>
+    <div id="looks" role="group" aria-label="Elegí tu personaje"></div>
+    <p id="error" role="alert" hidden></p>
+    <button class="primary" type="submit" id="join">Entrar <i data-icon="arrow"></i></button>
+   </div>
+  </form>
+ </section>
+ <aside hidden>
+  <div class="panelTitle"><h2 id="title"></h2><button id="close" aria-label="Cerrar"><i data-icon="x"></i></button></div>
+  <div id="members" hidden></div>
+  <section id="talk" hidden>
+   <div id="tabs"><button data-channel="near">Cerca</button><button data-channel="private">Directos</button></div>
+   <div id="chatInfo"></div>
+   <div id="feed" role="log"></div>
+   <section id="emojiPicker" role="dialog" aria-labelledby="pickerTitle" hidden>
+    <div class="row"><b id="pickerTitle"></b><button id="closePicker" aria-label="Cerrar emojis"><i data-icon="x"></i></button></div>
+    <div id="emojiList"></div>
+   </section>
+   <form id="compose"><div class="writing"><textarea rows="2" maxlength="600" placeholder="Escribí un mensaje…" aria-label="Mensaje"></textarea><button id="addEmoji" type="button" title="Insertar emoji" aria-label="Insertar emoji" aria-expanded="false"><i data-icon="smile"></i></button></div><button class="primary" aria-label="Enviar mensaje"><i data-icon="send"></i></button></form>
+  </section>
+  <section id="account" hidden><div class="row" id="identity"></div><h3>Tu personaje</h3><div id="changeLook"></div><h3>Tu escritorio</h3><div id="personal"></div><h3>Tu estado</h3><div id="states"></div><button id="leave"><i data-icon="leave"></i>Salir de la oficina</button></section>
+  <section id="builder" hidden>
+   <div class="row"><b>Editar salón</b><button id="undo">Deshacer</button></div><div id="editorTabs"><button data-tab="mode">Reunión</button><button data-tab="surface">Diseño</button><button data-tab="gate">Puertas</button></div><div id="editorBody">
+   <input maxlength="24" aria-label="Nombre del salón" id="roomName">
+   <p id="buildGuide">Arrastrá para pintar. Las puertas crean otro salón al publicar.</p>
+   <h3 id="meetingHeading">Modo reunión</h3><div id="meetingModes"></div><div id="tools"></div>
+   </div><p id="planInfo" role="status"></p>
+   <button class="primary" id="publish">Publicar plano</button>
+   <div class="row"><button id="emptyLot">Vaciar</button><button id="restore">Plano inicial</button><button id="discard">Cancelar</button></div>
+  </section>
+  <section id="share" hidden><h3>Invitar por red local</h3><p>Compartí el enlace con quienes estén en tu misma red de confianza.</p><input id="url" readonly aria-label="Enlace de invitación"><button class="primary" id="copy">Copiar enlace LAN</button><p class="hint">El enlace cambia cada vez que reiniciás el servidor. Cualquiera que lo tenga y esté en la red puede entrar a la oficina.</p><h3>Por Internet</h3><p>Abrí Iniciar Internet.cmd en esta PC y copiá la invitación desde el panel.</p><a id="remotePanel" style="color:var(--mint)" target="_blank" rel="noreferrer">Abrir panel de Internet ↗</a></section>
+ </aside>
+</main>
+<script src="/art.js"></script><script src="/rooms.js"></script><script src="/plan.js"></script><script src="/studio.js"></script><script src="/media.js"></script><script src="/office.js"></script>
+</body>
+</html>
