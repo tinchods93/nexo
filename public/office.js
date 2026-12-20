@@ -414,11 +414,12 @@ stage.onclick=e=>{
 }
 function draw(now){
  const dt=Math.max(0,Math.min(.05,(now-last)*.001));last=now
- const w=map.clientWidth,h=map.clientHeight-(draft?0:me?80:100)
+ const w=map.clientWidth
  const {W:width,H:height}=Plan.pixels(draft?draftShape:roomShape)
- // En juego conservamos la escala de referencia. El constructor siempre muestra todo el plano.
- const sc=draft?Math.max(.01,Math.min((w-36)/width,(h-20)/height)):
-  Math.max(.3,Math.min((w-36)/Math.min(width,W),(h-20)/Math.min(height,H)))*(me?zoom*(!me.floor&&modular() ? .7:1):1)
+ const view=draft?window.nexoBridge.editorLayout?.(w,map.clientHeight,width,height):null
+ const h=view?.h??(map.clientHeight-(draft?0:me?80:100))
+ const sc=view?.sc??(draft?Math.max(.01,Math.min((w-36)/width,(h-20)/height)):
+  Math.max(.3,Math.min((w-36)/Math.min(width,W),(h-20)/Math.min(height,H)))*(me?zoom*(!me.floor&&modular() ? .7:1):1))
  const offset=(size,limit,center)=>Math.round(size*sc<=limit?(limit-size*sc)/2:Math.min(0,Math.max(limit-size*sc,limit/2-center*sc)))
  if(me&&ready){
   if(!draft&&!crossing)move(me,dt)
@@ -443,7 +444,7 @@ function draw(now){
    refresh()
   }
  }
- const left=offset(width,w,me?.x??288),top=offset(height,h,me?.y??162)
+ const left=view?.left??offset(width,w,me?.x??288),top=view?.top??offset(height,h,me?.y??162)
  const style='width:'+Math.round(width*sc)+'px;height:'+Math.round(height*sc)+'px;left:'+left+'px;top:'+top+'px'
  if(style!==world.dataset.layout){world.style.cssText=style;world.dataset.layout=style}
  const actors=[]

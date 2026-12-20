@@ -54,6 +54,7 @@ interface Bridge{
  openDraft:()=>Draft|undefined;toDraft:(model:Draft)=>void;snapshot:()=>Draft;previewPiece:(code:number)=>string
  action:(msg:object)=>boolean;toast:(msg:string)=>void;show:(panel:string)=>void;visit:(a:Member)=>void;inspect:(a:Member)=>void
  area:(a:Member)=>string;walkTo:(x:number,y:number)=>void;sitAt:(seat:number)=>void;nearestSeat:()=>number;walkExit:()=>void;icon:(name:string)=>string
+ editorLayout?:(w:number,h:number,width:number,height:number)=>{sc:number;left:number;top:number;h:number}
  frame:(time:number)=>any;installRace:(mod:object)=>void;hover:(i:number,valid:boolean,tiles?:number[],ghost?:Ghost)=>void
  select:(tiles:number[],highlight?:Ghost)=>void;ghost:(ghost:Ghost)=>HTMLCanvasElement
 }

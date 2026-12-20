@@ -3,6 +3,7 @@ import {bridge as b,type Draft,type Space,type Portal,type Accessory,type Ghost}
 import {onTable,verifyArea,resize,anchor,editable,validate,key,wall,check,place,erase,stroke} from './design'
 import {AccessPanel} from './access'
 import {campus,equip} from './campus'
+import {ViewControls} from './viewControls'
 import './editor.css'
 const P=b.plan
 const regular=()=>P.modular(d.floor,d.size)
@@ -426,6 +427,7 @@ export function Editor(){
  const valid=validate(d)
  function change(next:Tab){tab=next;choose('pick');render()}
  return <div className="studio">
+ <ViewControls/>
  <div className="modes">{rights.build&&<button aria-pressed={tab==='build'} onClick={()=>change('build')}>Construcción</button>}
  <button aria-pressed={tab==='decorate'} onClick={()=>change('decorate')}>Decoración</button>
  {b.admin&&<button title="Permisos" aria-label="Permisos" aria-pressed={tab==='roles'} onClick={()=>change('roles')}>⚙</button>}</div>
