@@ -28,7 +28,7 @@ const Plan=(()=>{
   ['Mesa redonda'],['Silla'],['Sofá',2],['Planta'],['Cajonera'],['Biblioteca'],['Pizarra',2],
   ['Pared'],['Mampara'],['Ventana',2],['Cuadro'],['Arcade'],['Cafetera'],['Mesada',2],
   ['Heladera'],['Lámpara'],['Monitor'],['Doble monitor'],['Notebook'],['Taza'],['Florero'],
-  ['Macetero',2],['Alfombra',1,1,false,true],['Taburete'],['Teclado'],['Libros']
+  ['Macetero',2],['Alfombra',1,1,false,true],['Taburete'],['Teclado'],['Libros'],['Mate'],['Monitor panorámico'],['Tres monitores'],['Sillón']
  ].map(([nombre,ancho=1,alto=1,escritorio=false,caminable=false],i)=>({key:i+1,nombre,ancho,alto,escritorio,caminable,tipo:caminable?'piso':'mueble'}))]
  const code=(key,color=0,top=0,accent=0)=>-(key*1000+color*100+top*10+accent)
  function part(c,catalog){
@@ -160,7 +160,12 @@ const Plan=(()=>{
   for(const [i,v] of list.entries()){const j=remap(i,from,to,dx,dy);if(j>=0)out[j]=v}
   return out
  }
- return {pieces,code,part,desk,span,cover,cleanLayers,defaults,locationId,baseNames,gate,initial,initialAreas,colors,validAreas,valid,index,center,start,walk,labels,zone,near,
+ function road(x,y,d){
+  const {W,H}=pixels(d)
+  return x>=27&&x<=W-27&&y>=67&&y<=H-51&&
+   (x<=105||x>=W-105||y<=145||y>=H-129)
+ }
+ return {road,pieces,code,part,desk,span,cover,cleanLayers,defaults,locationId,baseNames,gate,initial,initialAreas,colors,validAreas,valid,index,center,start,walk,labels,zone,near,
   base,shape,of,fits,limits,entry,pixels,inside,remap,reshape,width}
 })()
 if(typeof module!=='undefined')module.exports=Plan

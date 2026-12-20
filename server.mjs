@@ -5,7 +5,7 @@ import {groups,allowed} from './emojis.mjs'
 import http from 'node:http'
 import os from 'node:os'
 import {randomBytes, randomUUID, timingSafeEqual} from 'node:crypto'
-import {readFileSync,writeFileSync,unlinkSync} from 'node:fs'
+import {readFileSync,writeFileSync,unlinkSync,readdirSync,existsSync} from 'node:fs'
 import {join} from 'node:path'
 import {pathToFileURL,fileURLToPath} from 'node:url'
 import {spawn} from 'node:child_process'
@@ -32,10 +32,14 @@ export function cloudflareTurn(env=process.env,{ttl=86400,request=fetch}={}){
   return list.map(({urls,username,credential})=>({urls,...(username?{username,credential}:{})}))
  }
 }
-const files=new Map(['index.html','style.css','art.js','rooms.js','plan.js','studio.js','desks.js','media.js','office.js','admin.html','admin.js'].map(name=>[
+const files=new Map(['index.html','style.css','art.js','rooms.js','plan.js','studio.js','desks.js','media.js','media-controls.js','session.js','office.js','admin.html','admin.js'].map(name=>[
  name==='index.html'?'/':name==='admin.html'?'/admin':'/'+name,
  [name.endsWith('.css')?'text/css':name.endsWith('.js')?'text/javascript':'text/html',readFileSync(new URL('public/'+name,import.meta.url))]
 ]))
+const generated=new URL('./dist/assets/',import.meta.url)
+if(existsSync(generated))for(const name of readdirSync(generated)){
+ if(/^[\w.-]+\.(js|css)$/.test(name))files.set('/assets/'+name,[name.endsWith('.css')?'text/css':'text/javascript',readFileSync(new URL(name,generated))])
+}
 const spots=[[288,184],[237,175],[340,175],[140,175],[432,175],[94,112],[483,111],[288,267],[220,113],[356,113],[128,283],[460,263],[245,204],[332,204],[383,174],[47,174],[527,174],[262,245],[315,245],[288,65]]
 const clean=(s,n)=>typeof s==='string'?s.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,' ').trim().slice(0,n):''
 function lanAddress(){
@@ -44,7 +48,8 @@ function lanAddress(){
   .sort((a,b)=>score(b.name)-score(a.name))[0]?.address
  function score(name){return /wi-?fi|wlan/i.test(name)?3:/virtual|vethernet|docker|vpn/i.test(name)?0:1}
 }
-export async function office({port=4780,lan=false,invite=secret(),stopKey,planFile,publicHost,adminKey,turn,turnEvery=12*3600*1000,db}={}){
+export async function office({preview=false,port=4780,lan=false,invite=secret(),stopKey,planFile,publicHost,adminKey,turn,turnEvery=12*3600*1000,db}={}){
+ if(preview&&(lan||publicHost||db||!planFile))throw Error('La prueba con perfiles locales solo admite loopback.')
  const users=new Map(),sessions=new Map(),sockets=new Set(),history=[],servers=[]
  let link='',number=0,ice=null,iceTimer
  if(publicHost){
@@ -72,14 +77,16 @@ export async function office({port=4780,lan=false,invite=secret(),stopKey,planFi
  }
 // Con Supabase, el plano y el chat se cargan de la base y se guardan ahí.
  const warn=what=>e=>console.warn(what+': '+e.message)
- const persist=db&&(async(copy,changes,p,salon)=>{
+ const persist=preview?preview.save:db&&(async(copy,changes,p,salon)=>{
   await db.saveRooms(copy,changes)
   if(copy)db.log(p.id,'editor',{accion:'publicar',salon}).catch(warn('Actividad'))
  })
  // Catálogo de sprites del backoffice (solo con Supabase).
- const catalog=db&&catalogService({db,onChange:items=>broadcast({type:'catalog',items})})
+ const saved=preview?preview.world:db&&await db.rooms()
+ let space
+ const catalog=db&&catalogService({db,inUse:code=>space?space.inUse(code):Object.values(saved?.rooms||{}).some(r=>r.items?.includes(code)||r.tiles?.includes(code)),onChange:items=>broadcast({type:'catalog',items})})
  if(catalog)await catalog.load().catch(e=>console.warn('No se pudo cargar el catálogo: '+e.message))
- const space=social({users,send,syncChat,planFile,saved:db&&await db.rooms(),...(db?await db.desks():{}),persist,catalog:()=>catalog?catalog.map():new Map()})
+ space=social({users,send,syncChat,planFile,saved,...(preview?preview.members():db?await db.desks():{}),persist,catalog:()=>catalog?catalog.map():new Map()})
  if(db)for(const r of await db.messages(120))history.push({to:r.destinatarios,floor:r.piso,zone:r.zona,
   msg:{type:'message',n:++number,channel:r.canal,id:r.autor,name:r.nombre,look:r.look,text:r.texto,at:Date.parse(r.creado),recipient:r.para??undefined}})
  const log=(user,tipo,detalle)=>{if(db&&user.account)db.log(user.person.id,tipo,detalle).catch(warn('Actividad'))}
@@ -122,6 +129,10 @@ export async function office({port=4780,lan=false,invite=secret(),stopKey,planFi
   function enter(m,account){
    const now=Date.now()
    for(const [k,u] of sessions)if(!u.ws&&u.expires<now)sessions.delete(k)
+   if(preview){
+    account=preview.identify(m)
+    if(!account)return reject('Ingresá un nombre y elegí un personaje.')
+   }
    const saved=account.profile
    const name=saved?saved.nickname:validName(m.name),look=saved?saved.look:m.look
    if(db&&!saved&&!name)return reject('',{setup:true})
@@ -141,10 +152,10 @@ export async function office({port=4780,lan=false,invite=secret(),stopKey,planFi
    user=old&&!old.ws?old:{token:secret(),person:{id:id||randomUUID(),x,y,dir:'down',status:0,tint:saved?.tint??0,desk:null}}
    Object.assign(user.person,{name,look})
    const layout=space.join(user.person)
-   Object.assign(user,{ws,lastMove:now,credit:45,account:id?account:null,editor:db?account.admin:publicHost?account.admin:host&&!m.remote})
+   Object.assign(user,{ws,lastMove:now,credit:45,account:id?account:null,editor:preview?account.admin:db?account.admin:publicHost?account.admin:host&&!m.remote})
    sessions.set(user.token,user);users.set(user.person.id,user)
    clearTimeout(timeout)
-   send(ws,{type:'welcome',id:user.person.id,session:user.token,people:roster().map(p=>space.view(p,user.person.floor)),link:user.editor?link:'',editor:user.editor,...layout,
+   send(ws,{type:'welcome',id:user.person.id,session:user.token,people:roster().map(p=>space.view(p,user.person.floor)),link:user.editor?link:'',editor:user.editor,...space.permits(user.person,user.editor),...layout,
     emojis:groups,...(ice?{iceServers:ice}:{}),...(catalog?{catalog:catalog.list()}:{}),messages:history.filter(h=>visible(h,user.person.id)).map(h=>h.msg)})
    for(const u of users.values())if(u!==user)send(u.ws,{type:'joined',person:space.view(user.person,u.person.floor)})
    space.routes()
@@ -177,6 +188,7 @@ export async function office({port=4780,lan=false,invite=secret(),stopKey,planFi
    }
    const p=user.person,id=p.id
    if(m.type==='editor'){if(user.editor)log(user,'editor',{accion:'abrir',salon:p.floor});return}
+   if(preview&&m.type==='profile'&&Number.isInteger(m.look)&&m.look>=0&&m.look<12)preview.look(id,m.look)
    if(m.type==='profile'&&db){
     const before=p.look
     if(m.name!==undefined){
@@ -297,12 +309,12 @@ export async function office({port=4780,lan=false,invite=secret(),stopKey,planFi
    }
    if(req.url==='/config.json'&&req.method==='GET'&&validHost(req)){
     res.writeHead(200,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})
-    res.end(JSON.stringify(db?db.config:{}));return
+    res.end(JSON.stringify(db?db.config:preview?{preview:true}:{}));return
    }
    if(catalog&&validHost(req)&&(req.url.startsWith('/api/')||req.url.startsWith('/sprites/')))return backoffice(req,res)
    const file=files.get(req.url)
    if(!validHost(req)||req.method!=='GET'||!file||!catalog&&/^\/admin/.test(req.url)){res.writeHead(404);res.end();return}
-   res.writeHead(200,{'Content-Type':file[0]+'; charset=utf-8','Cache-Control':'no-store',
+   res.writeHead(200,{'Content-Type':file[0]+'; charset=utf-8','Cache-Control':req.url.startsWith('/assets/')&&!req.url.includes('/main.')?'public, max-age=31536000, immutable':'no-store',
     'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
     'Content-Security-Policy':"default-src 'self'; connect-src 'self' "+(publicHost?'wss://':'ws://')+req.headers.host+(db?' '+db.origin:'')+"; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"})
    res.end(file[1])
@@ -310,7 +322,7 @@ export async function office({port=4780,lan=false,invite=secret(),stopKey,planFi
   server.on('upgrade',(req,socket,head)=>{
    if(!validHost(req)||req.headers.origin!==scheme+req.headers.host||req.url!=='/office'||
       !WebSocket.isWebSocket(req)||sockets.size>=40){socket.destroy();return}
-   receive(new WebSocket(req,socket,head,null,{maxLength:65536}),local&&!publicHost)
+   receive(new WebSocket(req,socket,head,null,{maxLength:262144}),local&&!publicHost)
   })
   await new Promise((resolve,reject)=>{
    server.once('error',reject)

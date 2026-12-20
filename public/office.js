@@ -1,6 +1,5 @@
 'use strict'
 const $=id=>document.getElementById(id),map=$('map'),world=$('world'),stage=$('stage')
-g=stage.getContext('2d')
 const paths={
  mic:'M9 6a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0z M5 11v1a7 7 0 0 0 14 0v-1 M12 19v3 M8 22h8',
  cast:'M3 4h18v13H3z M8 21h8 M12 17v4 M12 14V7 M9 10l3-3 3 3',
@@ -28,28 +27,6 @@ let me=null,ws,ready=false,joining=false,retry,timer,wait=500,invitation='',look
 const initialZoom=()=>innerWidth<731?Math.max(1,Math.min(3.5,990/innerWidth)):1
 let zoom=initialZoom(),keys={},target=null,last=0,lastSent=0,lastPos='',nearby=''
 if(location.protocol==='https:')connection('Internet')
-// Supabase devuelve la sesión de Google en el hash: se guarda en esta pestaña y se borra de la barra.
-const returned=new URLSearchParams(location.hash.slice(1))
-let auth=null,authError=returned.get('error_description')||''
-if(returned.get('access_token'))sessionStorage.setItem('auth',JSON.stringify({token:returned.get('access_token'),
- refresh:returned.get('refresh_token'),expires:Date.now()+Number(returned.get('expires_in')||3600)*1000}))
-const fromAuth=returned.has('access_token')||returned.has('error')
-const access=fromAuth?'':location.hash.slice(1)||sessionStorage.getItem('key')||''
-if(location.hash){if(!fromAuth)sessionStorage.setItem('key',access);history.replaceState(null,'',location.pathname)}
-async function authToken(){
- const s=JSON.parse(sessionStorage.getItem('auth')||'null')
- if(!s)return ''
- if(s.expires-Date.now()>120000||!s.refresh)return s.token
- try{
-  const r=await fetch(auth.supabaseUrl+'/auth/v1/token?grant_type=refresh_token',{method:'POST',
-   headers:{apikey:auth.anonKey,'content-type':'application/json'},body:JSON.stringify({refresh_token:s.refresh})})
-  if(!r.ok)throw Error()
-  const n=await r.json()
-  sessionStorage.setItem('auth',JSON.stringify({token:n.access_token,refresh:n.refresh_token,expires:Date.now()+n.expires_in*1000}))
-  return n.access_token
- }catch{return s.token}
-}
-function signIn(){location.href=auth.supabaseUrl+'/auth/v1/authorize?provider=google&redirect_to='+encodeURIComponent(location.origin+'/')}
 function lobby(mode){document.body.classList.toggle('login',mode==='login');document.body.classList.toggle('setup',mode==='setup')}
 function el(tag,cls,text){
  const node=document.createElement(tag)
@@ -91,116 +68,13 @@ $('name').oninput=()=>{$('heroName').textContent=$('name').value.trim()||'Vos'}
 $('name').value=localStorage.getItem('officeName')||''
 $('name').oninput()
 pick(Number(localStorage.getItem('officeLook'))||0)
-function send(data){
- if(ws?.readyState!==1)return false
- ws.send(JSON.stringify(data));return true
-}
 function fail(error){
  ensureBase();joining=false;ready=false;clearTimeout(retry)
  sessionStorage.removeItem('active')
  document.body.classList.add('joining')
  $('error').textContent=error;$('error').hidden=!error
  $('join').disabled=false;connection(location.protocol==='https:'?'Internet':'Red local')
- show('');clearOffice();me=null
-}
-async function connect(){
- clearTimeout(retry)
- const token=auth?await authToken():undefined
- connection(me?'Reconectando…':'Conectando…',true)
- const socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/office')
- ws=socket
- socket.onopen=()=>socket.send(JSON.stringify({type:'join',key:access,token,session:sessionStorage.getItem('session'),name:$('name').value,look}))
- socket.onmessage=e=>{
-  if(socket!==ws)return
-  const m=JSON.parse(e.data)
-  if(m.type==='denied'){
-   if(m.login){sessionStorage.removeItem('auth');lobby('login')}
-   if(m.setup){lobby('setup');fail(m.error||'Elegí cómo te van a ver en la oficina. Queda guardado en tu cuenta.');return}
-   fail(m.error);return
-  }
-  if(m.type==='welcome'){
-   if(me&&me.id!==m.id){unread.clear();drafts.clear();input.value='';channel='near';badge()}
-   clearOffice();ready=true;wait=500;joining=true;lastPos='';nearby=''
-   sessionStorage.setItem('session',m.session)
-   sessionStorage.setItem('active',JSON.stringify({name:$('name').value,look}))
-   localStorage.setItem('officeName',$('name').value)
-   localStorage.setItem('officeLook',look)
-   for(const p of m.people)add(p,m.id)
-   me=people.get(m.id)
-   hidePicker();emojiGroups=m.emojis||{};messages=m.messages
-   for(const msg of messages)if(msg.channel!=='near'){
-    if(msg.id===me.id)contacts.set(msg.channel,msg.recipient)
-    else contacts.set(msg.id,msg.name)
-   }
-   invitation=m.link;setIce(m.iceServers)
-   const online=invitation.startsWith('https://')
-   for(const n of $('share').querySelectorAll('.lan,.web'))n.hidden=n.classList.contains('lan')===online
-   $('shareTitle').textContent=online?'Invitar':'Invitar por red local';$('copy').textContent=copyLabel()
-   if(invitation&&!online)document.getElementById('remotePanel').href='http://127.0.0.1:'+(Number(location.port)+1)+'/'
-   $('invite').hidden=!invitation;$('url').value=invitation
-   $('portrait').src=avatars[me.look];$('myName').textContent=me.name
-   document.body.classList.remove('joining')
-   $('error').hidden=true;connection('En línea')
-   $('name').blur()
-   studioWelcome(m);refresh();renderChat();return
-  }
-  if(!ready)return
-  studioEvent(m);mediaEvent(m)
-  if(m.type==='ice')setIce(m.iceServers)
-  if(m.type==='joined'){add(m.person,me.id);syncFloor();refresh();toast(m.person.name+' entró a la oficina')}
-  if(m.type==='left'){
-   const a=people.get(m.id)
-   if(a){remove(a);refresh();toast(a.name+' salió de la oficina')}
-  }
-  if(m.type==='move'){
-   const a=people.get(m.id)
-   if(a){a.tx=m.x;a.ty=m.y;a.dir=m.dir}
-  }
-  if(m.type==='reset'){me.x=m.x;me.y=m.y;me.path=[];target=null}
-  if(m.type==='status'){
-   const a=people.get(m.id)
-   if(a){a.status=m.status;a.dot.style.color=tones[m.status];refresh()}
-  }
-  if(m.type==='renamed'){
-   const a=people.get(m.id)
-   if(a){a.name=m.name;a.badge=null;if(a===me)$('myName').textContent=m.name;else contacts.set(a.id,m.name);refresh()}
-  }
-  if(m.type==='reaction')bubble(m.id,reactions[m.icon],true)
-  if(m.type==='context'){
-   messages=m.messages
-   unread.delete('near');badge();drafts.delete('near')
-   for(const p of people.values())p.bubble.hidden=true
-   if(channel==='near'){input.value='';hidePicker();renderChat()}
-  }
-  if(m.type==='react')updateReactions(m)
-  if(m.type==='message'){
-   messages.push(m)
-   if(messages.length>120){
-    const old=messages.shift()
-    if(pickerTarget?.msg===old)hidePicker()
-    $('reactions-'+old.n)?.closest('.line')?.remove()
-   }
-   const key=thread(m)
-   if(m.channel==='near')bubble(m.id,m.text)
-   if(screen==='chat'&&channel===key)appendMessage(m)
-   else if(me.id!==m.id){
-    unread.set(key,(unread.get(key)||0)+1)
-    badge()
-    if(m.channel!=='near')toast(m.name+' te mandó un mensaje')
-   }
-  }
-  if(m.type==='warning'){
-   toast(m.error)
-   if(m.text&&m.channel===channel&&!input.value)input.value=m.text
-  }
- }
- socket.onclose=e=>{
-  if(socket!==ws||!joining)return
-  if(e.code===4009){resetMedia();fail('Entraste desde otra pestaña o dispositivo.');return}
-  ready=false;keys={};resetMedia();refresh()
-  if(!me){fail('No se pudo conectar. Verificá que el servidor siga abierto.');return}
-  connection('Reconectando…',true);retry=setTimeout(connect,wait);wait=Math.min(5000,wait*2)
- }
+ show('');clearOffice();me=null;window.Nexo?.stop();coverLobby()
 }
 $('google').onclick=()=>signIn()
 $('enter').onsubmit=e=>{
@@ -250,7 +124,10 @@ function inspect(a){
  else{setChannel(a.id);show('chat')}
 }
 function show(next){
- if(draft&&next!=='builder')endBuild()
+ if(draft&&next!=='builder'){
+  if(!closingDraft&&ready&&window.Nexo?.dirty&&!confirm('Hay cambios sin publicar. ¿Descartar el borrador?'))return
+  endBuild()
+ }
  hidePicker()
  keys={};screen=next
  $('reactBox').hidden=true
@@ -275,20 +152,7 @@ function dot(status){const d=el('span','dot');d.style.color=tones[status];return
 function refresh(){
  if(!me)return
  $('count').textContent=people.size
- if(screen==='team'){
-  $('members').replaceChildren(el('small','',people.size===1?'Solo vos en línea':people.size+' personas en línea'))
-  for(const a of people.values()){
-   const item=el('div','person'),info=el('div')
-   const name=el('b','',a.name+(a===me?' (vos)':''))
-   info.append(name,el('small','',statuses[a.status]+' · '+area(a)))
-   item.append(image(a.look),dot(a.status),info)
-   if(a!==me)item.append(button('Ir hacia '+a.name,'pin',()=>{
-    visit(a)
-    if(innerWidth<860)show('')
-   }),button('Escribir a '+a.name,'chat',()=>inspect(a)))
-   $('members').append(item)
-  }
- }
+ if(screen==='team')window.Nexo?.people()
  if(screen==='account'){
   customize()
   $('identity').replaceChildren(image(me.look),el('b','',me.name))
@@ -399,58 +263,19 @@ document.addEventListener('pointerdown',e=>{
  if(!picker.hidden&&!picker.contains(e.target)&&!pickerTarget.anchor.contains(e.target))hidePicker()
 })
 window.addEventListener('resize',positionPicker)
-function renderReactions(msg,box){
- const grouped=new Map()
- for(const r of msg.reactions||[]){
-  if(!grouped.has(r.emoji))grouped.set(r.emoji,[])
-  grouped.get(r.emoji).push(r)
- }
- box.replaceChildren()
- for(const [emoji,users] of grouped){
-  const names=users.map(u=>u.id===me.id?'Vos':u.name)
-  const chip=button(emoji+' · '+names.join(', '),null,()=>reactTo(msg,emoji))
-  chip.replaceChildren(el('span','',emoji),el('span','',users.length))
-  chip.setAttribute('aria-pressed',users.some(u=>u.id===me.id))
-  box.append(chip)
- }
-}
 function updateReactions(event){
  const msg=messages.find(m=>m.n===event.n)
  if(!msg)return
  msg.reactions=event.reactions
- if(screen!=='chat'||thread(msg)!==channel)return
- const feed=$('feed'),box=$('reactions-'+event.n)
- if(!box)return
- const bottom=feed.scrollHeight-feed.clientHeight-feed.scrollTop<8
- renderReactions(msg,box)
- if(bottom)feed.scrollTop=feed.scrollHeight
+ if(screen==='chat'&&thread(msg)===channel)window.Nexo?.chat(false)
 }
-function appendMessage(m){
- const feed=$('feed')
- const bottom=feed.scrollHeight-feed.clientHeight-feed.scrollTop<32||m.id===me.id
- feed.querySelector(':scope > small')?.remove()
- const row=el('div','line'),body=el('div','messageBody')
- const heading=el('div','messageHeader')
- const time=el('time','',new Date(m.at).toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'}))
- const add=button('Reaccionar al mensaje de '+m.name,'smile',()=>openPicker(add,m))
- add.className='addReaction';add.setAttribute('aria-expanded','false')
- heading.append(el('b','',m.id===me.id?'Vos':m.name),time,add)
- const box=el('div','reactionChips');box.id='reactions-'+m.n
- renderReactions(m,box)
- body.append(heading,el('p','',m.text),box)
- row.append(image(m.look),body);feed.append(row)
- if(bottom&&!pickerTarget)feed.scrollTop=feed.scrollHeight
-}
+function appendMessage(msg){window.Nexo?.chat(msg.id===me.id)}
 function renderChat(){
  if(!me||screen!=='chat')return
  unread.delete(channel);badge()
  for(const b of $('tabs').children)b.setAttribute('aria-pressed',b.dataset.channel===(isDM(channel)?'private':channel))
  chatInfo()
- const feed=$('feed');feed.replaceChildren()
- const shown=messages.filter(m=>thread(m)===channel)
- if(!shown.length)feed.append(el('small','','Todavía no hay mensajes en este chat.'))
- for(const m of shown)appendMessage(m)
- feed.scrollTop=feed.scrollHeight
+ window.Nexo?.chat(true)
 }
 input.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('compose').requestSubmit()}}
 $('compose').onsubmit=e=>{
@@ -495,6 +320,7 @@ function go(a,x,y){
 }
 
 function move(a,dt){
+ if(a.racing&&raceMode)return raceMode.drive(a,dt,keys,(x,y)=>Plan.road(Math.round(x),Math.round(y),roomShape)&&canMove(x,y))
  let dx=0,dy=0,amt=dt*(105),old=a.x,oy=a.y
  {
   dx=+(!!(keys.d||keys.arrowright))-(!!(keys.a||keys.arrowleft))
@@ -521,6 +347,7 @@ function scale(factor){zoom=factor?Math.min(3.5,Math.max(.8,zoom*factor)):1}
 $('plus').onclick=()=>scale(1.2);$('minus').onclick=()=>scale(1/1.2);$('center').onclick=()=>scale(0)
 window.onkeydown=e=>{
  if(!me)return
+ if(draft)return
  if(e.key==='Escape'){if(pickerTarget)hidePicker(true);else show('');return}
  if(pickerTarget||draft)return
  if(e.target.matches('input,textarea,select')||e.metaKey||e.ctrlKey||e.altKey)return
@@ -532,21 +359,21 @@ window.onkeydown=e=>{
 }
 window.onkeyup=e=>delete keys[e.key.toLowerCase()]
 window.onblur=()=>keys={}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)keys={}})
 stage.onclick=e=>{
  if(!ready||draft)return
  input.blur();$('reactBox').hidden=true
- const bounds=world.getBoundingClientRect(),x=(e.clientX-bounds.x)*stage.width/bounds.width,y=(e.clientY-bounds.y)*stage.height/bounds.height
+ const bounds=world.getBoundingClientRect(),x=(e.clientX-bounds.x)*Plan.pixels(roomShape).W/bounds.width,y=(e.clientY-bounds.y)*Plan.pixels(roomShape).H/bounds.height
  const a=[...people.values()].find(a=>a.floor===me.floor&&Math.abs(a.x-x)<10&&y>a.y-27&&y<=a.y+4)
  const portal=Plan.gate({floor:me.floor,x,y},cells,roomShape)
  if(!me.floor&&y>=285&&Math.abs(x-288)<33)walkTo(288,296)
  else if(portal>=0)walkTo(...Plan.center(portal,roomShape))
- else if(a)inspect(a);else walkTo(x,y)
+ else if(a)inspect(a);else if(!me.racing)walkTo(x,y)
 }
 function draw(now){
  const dt=Math.max(0,Math.min(.05,(now-last)*.001));last=now
  const w=map.clientWidth,h=map.clientHeight-(draft?0:me?80:100)
  const {W:width,H:height}=Plan.pixels(draft?draftShape:roomShape)
- if(stage.width!==width||stage.height!==height){stage.width=width;stage.height=height}
  // En juego conservamos la escala de referencia. El constructor siempre muestra todo el plano.
  const sc=draft?Math.max(.01,Math.min((w-36)/width,(h-20)/height)):
   Math.max(.3,Math.min((w-36)/Math.min(width,W),(h-20)/Math.min(height,H)))*(me?zoom:1)
@@ -556,7 +383,7 @@ function draw(now){
   mediaHUD()
   const x=Math.round(me.x),y=Math.round(me.y),sig=[x,y,me.dir].join()
   if(sig!==lastPos&&now-lastSent>=50){
-   send({type:'move',floor:me.floor,x,y,dir:me.dir});lastSent=now;lastPos=sig
+   window.Nexo?.seat();send({type:'move',floor:me.floor,x,y,dir:me.dir});lastSent=now;lastPos=sig
   }
   if(!draft&&sig===lastPos)checkGate(x,y)
   for(const a of people.values())if(a!==me&&a.floor===me.floor){
@@ -574,35 +401,33 @@ function draw(now){
    refresh()
   }
  }
- world.style.cssText='width:'+Math.round(width*sc)+'px;height:'+Math.round(height*sc)+'px;left:'+offset(width,w,me?.x??288)+'px;top:'+offset(height,h,me?.y??162)+'px'
- g.clearRect(0,0,width,height);g.drawImage(me?.floor?office2:scene,0,0)
- drawOwners()
- if(me&&!me.floor)drawZones(draft||cells,draftAreas||areas)
- if(draft){
-  if(!me.floor)for(const obj of objects)obj.draw()
-  if(hover>=0){const [x,y]=Plan.center(hover,draftShape);g.strokeStyle=cream;g.lineWidth=2;g.strokeRect(x-15,y-15,30,30);g.lineWidth=1}
-  requestAnimationFrame(draw);return
- }
- if(target&&me?.path.length){const [x,y]=target;oval(x,y,5,3,cream);oval(x,y,3,2,'#8256ed')}
- for(const a of [...(me?.floor?[]:objects),...people.values()].sort((a,b)=>a.y-b.y)){
-  if(a.draw){a.draw();continue}
-  if(a.floor!==me?.floor)continue
+ const left=offset(width,w,me?.x??288),top=offset(height,h,me?.y??162)
+ const style='width:'+Math.round(width*sc)+'px;height:'+Math.round(height*sc)+'px;left:'+left+'px;top:'+top+'px'
+ if(style!==world.dataset.layout){world.style.cssText=style;world.dataset.layout=style}
+ const actors=[]
+ if(!draft&&me)for(const a of people.values()){
+  if(a.floor!==me.floor)continue
   const step=a.walk?Math.sign(Math.sin(18*a.walk)):0
-  oval(a.x,a.y,10,3,shade)
-  sprite(a.look,a.x,a.y-(!a.walk&&Math.sin(now/480+a.look)>0?1:0),step,a.dir)
-  a.tag.style.left=a.x/width*100+'%';a.tag.style.top=(a.y-29)/height*100+'%'
+  const [x,y]=a.sitting!=null?Plan.center(a.sitting,roomShape):[a.x,a.y]
+  const frame=[a.look,step,a.dir,a.scarf||0,!!a.racing,a.sitting!=null].join('-')
+  actors.push({id:a.id,x:Math.round(x),y:Math.round(y),frame,art:()=>avatarArt(a,step)})
+  a.tag.style.left=x/width*100+'%';a.tag.style.top=(y-29)/height*100+'%'
   if(!a.bubble.hidden){
    a.bubble.hidden=now>a.until
-   a.bubble.style.left=Math.max(a.bubble.offsetWidth/2+4,Math.min(w-a.bubble.offsetWidth/2-4,world.offsetLeft+a.x*sc)) - world.offsetLeft+'px'
-   a.bubble.style.top=Math.max(a.bubble.offsetHeight+5-world.offsetTop,(a.y-30)*sc-32)+'px'
+   a.bubble.style.left=Math.max(a.bubble.offsetWidth/2+4,Math.min(w-a.bubble.offsetWidth/2-4,left+x*sc))-left+'px'
+   a.bubble.style.top=Math.max(a.bubble.offsetHeight+5-top,(y-30)*sc-32)+'px'
   }
  }
- if(me)shadeMeetings()
- requestAnimationFrame(draw)
+ return {width,height,actors,left,top,sc,w,h,room:me?.floor,stamp:paintVersion,zone:me?roomOf(me):0,
+  aiming:target&&me?.path.length?target:null,hover,valid:previewValid,editing:!!draft,
+  background:sceneArt,shade:()=>bitmap(width,height,shadeMeetings)}
 }
 bindStudio();bindMedia()
 fetch('/config.json').then(r=>r.ok?r.json():null).catch(()=>null).then(config=>{
  if(!config?.supabaseUrl){
+  localPreview=!!config?.preview
+  $('localRole').hidden=!localPreview
+  $('member').checked=sessionStorage.getItem('previewMember')==='true'
   const session=JSON.parse(sessionStorage.getItem('active')||'null')
   if(session){$('name').value=session.name;$('name').oninput();pick(session.look);$('enter').requestSubmit()}
   return
@@ -613,4 +438,28 @@ fetch('/config.json').then(r=>r.ok?r.json():null).catch(()=>null).then(config=>{
  // Con cuenta: se entra directo. Si todavía no hay perfil, el servidor pide nombre y personaje.
  joining=true;$('join').disabled=true;connect()
 })
-requestAnimationFrame(draw)
+// La portada no necesita el motor ni una sesión.
+function coverLobby(){
+ if(me)return
+ draw(performance.now())
+ const picture=sceneArt()
+ world.style.backgroundImage='url('+picture.toDataURL()+')';world.style.backgroundSize='100% 100%'
+}
+coverLobby()
+window.addEventListener('resize',()=>{if(!me)coverLobby()})
+window.addEventListener('beforeunload',e=>{if(draft&&window.Nexo?.dirty){e.preventDefault();e.returnValue=true}})
+
+
+window.nexoBridge={
+ get messages(){return messages.filter(m=>thread(m)===channel)},openPicker,reactTo,
+ get stations(){return stations},get mine(){return mine},get preview(){return localPreview},get user(){return me},get auth(){return accessState},get admin(){return editor},get roster(){return directory},
+ get track(){return track},get library(){return catalog},get names(){return gates},
+ get editing(){return !!draft},get online(){return ready},
+ get team(){return [...people.values()]},get model(){return {cells,items,areas,spaces,roomShape,roomName}},
+ get seat(){return reservation},get controls(){return {avatars,statuses,tones,tints,palette,grounds}},
+ get panel(){return screen},get plan(){return Plan},get kits(){return kits},
+ openDraft,toDraft,snapshot,previewPiece,bitmap,
+ hover(i,valid){hover=i;previewValid=valid},
+ action(...args){return send(...args)},toast,show,visit,inspect,area,walkTo,walkExit,icon,
+ frame:draw, installRace(mod){if(track){raceMode=mod;mod.reset();paintStudio()}},
+}

@@ -31,12 +31,17 @@ $('logout').onclick=()=>{sessionStorage.removeItem('auth');notice('');login()}
 function row(item){
  const tr=document.createElement('tr')
  if(!item.activo)tr.className='off'
- const img=new Image();img.className='sprite';img.alt='';img.src='/sprites/'+item.codigo+'.png?v='+Date.parse(item.actualizado)
- const cells=[img,item.nombre,item.tipo,item.ancho+' × '+item.alto,
+ const img=new Image();img.className='sprite';img.alt='';img.loading='lazy';img.src='/sprites/'+item.codigo+'.png?v='+Date.parse(item.actualizado)
+ img.title='Versión '+new Date(item.actualizado).toLocaleString('es-AR')
+ const cells=[img,item.nombre+' · #'+item.codigo,item.tipo,item.ancho+' × '+item.alto,
   [item.caminable&&'caminable',item.escritorio&&'escritorio',item.activo?'activo':'inactivo'].filter(Boolean).join(' · ')]
  for(const c of cells){const td=document.createElement('td');td.append(c);tr.append(td)}
  const actions=document.createElement('td')
- for(const [label,fn] of [['Editar',()=>edit(item)],[item.activo?'Desactivar':'Activar',()=>change(item,{activo:!item.activo})],['Borrar',()=>drop(item)]]){
+ for(const [label,fn] of [['Editar',()=>edit(item)],['Crear variante',()=>{
+   edit(item);editing=null;$('archivo').required=true;$('nombre').value=(item.nombre+' · variante').slice(0,40)
+   $('formTitle').textContent='Nueva variante · elegí otro PNG'
+   $('preview').hidden=true;notice('Se creará una pieza independiente. Los planos mantienen la original.')
+  }],[item.activo?'Desactivar':'Activar',()=>change(item,{activo:!item.activo})],['Borrar',()=>drop(item)]]){
   const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;actions.append(b)
  }
  tr.append(actions);return tr
@@ -63,7 +68,7 @@ function edit(item){
 }
 async function change(item,body){try{await api('/'+item.id,'PATCH',body);notice('Guardado.');load()}catch(e){notice(e.message)}}
 async function drop(item){
- if(!confirm('¿Borrar '+item.nombre+'? Los salones que lo usan lo dejan de mostrar.'))return
+ if(!confirm('¿Borrar '+item.nombre+'? Solo se puede eliminar si ningún salón lo usa.'))return
  try{await api('/'+item.id,'DELETE');notice('Borrado.');if(editing?.id===item.id)reset();load()}catch(e){notice(e.message)}
 }
 $('archivo').onchange=()=>{

@@ -1,0 +1,50 @@
+export interface Member {
+ id:string; name:string; floor:number; x:number; y:number; look:number;status:number;scarf?:number
+ cast?:boolean;sitting?:number|null;racing?:boolean;lap?:number;checkpoint?:number
+}
+export interface Size {w:number;h:number;size:number;start:number}
+export interface Space {name:string;kind:'office'|'common'|'desk';owner:string|null;ownerName?:string}
+export interface Detail {parts:{slot:number,code:number}[];locked?:boolean;flip?:boolean}
+export interface Draft {
+ operation?:string;lastOperation?:{id:string;actor:string}
+ cells:number[];areas:number[];items:number[];tiles:number[];spaces:Record<number,Space>;meetings:number[]
+ size:Size;zone:number;name:string;floor:number;rev:number;details:Record<number,Detail>
+ puertas:Record<number,number[]>;doorNames:Record<number,string>;trackDoors:number[];mover:{dx:number;dy:number}
+}
+type Rules=Record<string,boolean>
+type Policy={rev:number;audit?:{actor:string;target:string;role:string;at:number;rules:Rules}[];roles:Record<string,Rules>;members:Record<string,{role:string;rules:Rules}>}
+export interface Message {n:number;id:string;at:number;text:string;name:string;look:number;reactions?:{id:string;name:string;emoji:string}[]}
+interface Sprite {nombre:string;tipo:string;ancho:number;alto:number;archived?:boolean}
+interface Piece extends Sprite {key:number;color:number;top:number;accent:number}
+type Catalog=Map<number,Sprite&{codigo:number}>
+interface Plan {
+ pieces:Piece[];labels:string[];baseNames:string[]
+ shape(w:number,h:number,start?:number):Size
+ fits(w:number,h:number):boolean
+ pixels(d:Size):{W:number;H:number}
+ road(x:number,y:number,d:Size):boolean
+ center(i:number,d:Size):[number,number]
+ index(x:number,y:number,d:Size):number
+ code(key:number,color?:number,top?:number,accent?:number):number
+ part(code:number,catalog?:Catalog):Piece|undefined
+ span(i:number,p:Sprite,d:Size):number[]|null
+ cover(items:number[],catalog:Catalog,d:Size):{desks:Set<number>;blocked:Set<number>}
+ valid(cells:number[],areas:number[],blocked:Set<number>,d:Size):boolean
+ cleanLayers(cells:number[],tiles:number[],items:number[],catalog:Catalog,d:Size):{tiles:number[];items:number[]}|null
+ remap(i:number,from:Size,to:Size,dx:number,dy:number):number
+ reshape(a:number[],from:Size,to:Size,dx:number,dy:number,fill:number):number[]
+}
+interface Bridge{
+ messages:Message[];openPicker:(button:HTMLButtonElement,m:Message)=>void;reactTo:(m:Message,emoji:string)=>void
+ stations:{seat:number;style:Record<string,number>}[];preview:boolean;mine:{room:number;roomName:string;zone:number;name:string;door:number}[]
+ user:Member;auth:{rights:Rules;policy?:Policy;labels?:Record<string,string>};admin:boolean;roster:Member[]
+ team:Member[];track:boolean;editing:boolean;online:boolean;panel:string;model:Draft&{roomShape:Size}
+ controls:{avatars:string[];statuses:string[];tones:string[];tints:string[];palette:string[];grounds:string[][]}
+ library:Catalog
+ names:Record<number,string>;plan:Plan;kits:[string,number,number[][]][];seat:{room:number;roomName:string;seat:number}
+ openDraft:()=>Draft|undefined;toDraft:(model:Draft)=>void;snapshot:()=>Draft;previewPiece:(code:number)=>string
+ action:(msg:object)=>boolean;toast:(msg:string)=>void;show:(panel:string)=>void;visit:(a:Member)=>void;inspect:(a:Member)=>void
+ area:(a:Member)=>string;walkTo:(x:number,y:number)=>void;walkExit:()=>void;icon:(name:string)=>string
+ frame:(time:number)=>any;installRace:(mod:object)=>void;hover:(i:number,valid:boolean)=>void
+}
+export const bridge:Bridge=(window as any).nexoBridge

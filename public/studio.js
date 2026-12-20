@@ -10,24 +10,6 @@ const roomOf=p=>Plan.zone(areas,rounded(p),meetings,roomShape)
 function locationName(i){
  return titleOf(i)
 }
-function meetingSettings(){
- const list=$('meetingModes')
- list.replaceChildren()
- const current=Plan.locationId(areas,rounded(me),roomShape)
- for(const i of zoneIds()){
-  const label=el('label'),check=el('input')
-  check.type='checkbox';check.checked=draftMeetings.includes(i)
-  check.onchange=()=>{
-   remember()
-   if(i===selectedZone)$('spaceMeeting').checked=check.checked
-   if(check.checked)draftMeetings.push(i)
-   else draftMeetings=draftMeetings.filter(v=>v!==i)
-   builderInfo()
-  }
-  label.append(check,el('span','',titleOf(i,draftSpaces)+(i===current?' · acá':'')))
-  list.append(label)
- }
-}
 let areas=[],draftAreas=null,roomName='',gates={},exitName='',crossing=false,stand=-1
 let office2=null,activeId=null
 // Catálogo del backoffice: códigos → datos, imágenes cacheadas y capas del salón (tiles = pisos, items = objetos).
@@ -39,7 +21,7 @@ function spriteOf(c){
  let s=sprites.get(c)
  if(!s||s.v!==item.v){
   const img=new Image();s={img,v:item.v};sprites.set(c,s)
-  img.onload=()=>{cancelAnimationFrame(repaint);repaint=requestAnimationFrame(()=>{paintStudio();renderCatalogTools()})}
+  img.onload=()=>{if(sprites.get(c)!==s)return;cancelAnimationFrame(repaint);repaint=requestAnimationFrame(()=>{paintStudio();renderCatalogTools()})}
   img.src='/sprites/'+c+'.png?v='+item.v
  }
  return s.img.complete&&s.img.naturalWidth?s.img:null
@@ -48,23 +30,7 @@ function setCatalog(list){
  catalog=new Map((list||[]).map(i=>[i.codigo,i]))
  renderCatalogTools();paintStudio();if(me)updateGrid()
 }
-function renderCatalogTools(){
- const list=$('catalogTools')
- if(!list)return
- list.replaceChildren(...[...catalog.values()].map(item=>{
-  const b=button(item.nombre+' ('+item.ancho+'×'+item.alto+')',null,()=>pickTool(b,1000+item.codigo))
-  b.setAttribute('aria-pressed',tool===1000+item.codigo)
-  const img=spriteOf(item.codigo)
-  if(img){const icon=el('img','');icon.src=img.src;icon.alt='';icon.style.cssText='width:18px;height:18px;object-fit:contain;image-rendering:pixelated';b.prepend(icon)}
-  return b
- }))
- if(tool>=1000&&!catalog.has(tool-1000))tool=1
-}
-function pickTool(b,id){
- tool=id;source=-1
- for(const a of document.querySelectorAll('#tools button,#kit .tools button'))a.setAttribute('aria-pressed',a===b)
- builderInfo()
-}
+function renderCatalogTools(){if(draft)window.Nexo?.update()}
 const graphicCache=new Map()
 const cacheTTL=180000
 function ensureBase(){
@@ -84,6 +50,11 @@ function switchGraphics(id,revision){
    if(key===0){objects.length=0;walls.length=0}
   },cacheTTL)
   graphicCache.set(key,entry)
+  let bytes=0
+  for(const [id,v] of [...graphicCache].reverse()){
+   bytes+=v.canvas.width*v.canvas.height*4
+   if(bytes>12*1024*1024){clearTimeout(v.timer);graphicCache.delete(id);v.canvas.width=0;if(!id){objects.length=0;walls.length=0}}
+  }
  }
  activeId=id
  if(!id){ensureBase();office2=null;return true}
@@ -124,8 +95,7 @@ function drawOwners(){
  for(const s of stations){
   const [x,y]=Plan.center(s.seat,roomShape),part=Plan.part(items?.[s.seat],catalog)
   const cx=x+16*((part?.ancho||1)-1)
-  if(Object.keys(s.style).length||!part){
-   if(part?.key===2)drawPiece({...part,top:0},x,y)
+  if(!part){
    deskArt(cx,y,s.style,s.name,.85)
   }
   else{
@@ -147,6 +117,7 @@ function walkExit(){
  stand=-1
 }
 function paintStudio(){
+ paintVersion++
  if(!office2||!me?.floor)return
  const lastG=g;g=office2.getContext('2d')
  const board=draft||cells,d=draft?draftShape:roomShape
@@ -198,14 +169,31 @@ function paintStudio(){
   else{box(x-16,y-16,32,31,'#655d90',ink,2);r(x-14,y-14,28,6,'#b9b3eb');r(x-12,y-6,24,11,'#80b2dd');r(x-10,y-5,20,2,cream)}
  }
  for(const [i,c] of ((draftItems||items)||[]).entries()){
-  if(!draft&&c<0&&Plan.part(c).escritorio&&stations.some(s=>s.seat===i&&Object.keys(s.style).length))continue
-  if(c<0){drawPiece(Plan.part(c),...Plan.center(i,d));continue}
+  if(c<0){
+   const part=Plan.part(c),[x,y]=Plan.center(i,d),detail=(draft?draftDetails:details)[i]
+   g.save()
+   if(detail?.flip){g.translate(2*x+(part.ancho-1)*32,0);g.scale(-1,1)}
+   drawPiece(part,x,y)
+   for(const child of detail?.parts||[]){
+    g.save();g.translate(x-8+child.slot*16,y-5);g.scale(.65,.65);drawPiece(Plan.part(child.code),0,0);g.restore()
+   }
+   g.restore()
+   if(draft&&detail?.locked)box(x-14,y+6,7,7,'#ffce63')
+   if(part.key===12)for(const step of [-1,1,-d.w,d.w]){
+    if(Math.abs(step)===1&&Math.floor((i+step)/d.w)!==Math.floor(i/d.w))continue
+    if(Plan.part((draftItems||items)[i+step])?.key===12){
+     if(Math.abs(step)===1)r(step<0?x-16:x,y-8,16,8,palette[part.color])
+     else r(x-5,step<0?y-16:y,10,16,palette[part.color])
+    }
+   }
+   continue
+  }
   const item=c&&catalog.get(c),img=item&&spriteOf(c)
   if(!img)continue
   const [x,y]=Plan.center(i,d)
   g.drawImage(img,x-16,y-16,item.ancho*32,item.alto*32)
  }
- drawZones(board,draftAreas||areas);g=lastG
+ drawZones(board,draftAreas||areas);if(track&&raceMode)raceMode.paint(g,W,H,me.checkpoint);g=lastG
 }
 function updateGrid(){
  blocked=Plan.cover(items,catalog,roomShape).blocked
@@ -214,25 +202,33 @@ function updateGrid(){
  for(let y=0;y<H/4;y++)for(let x=0;x<stride;x++)grid[y*stride+x]=canMove(x*4,y*4)
 }
 function studioWelcome(m){
- directory=[];deskEvent(m)
- editor=!!m.editor
+ mine=m.mine||[];directory=[];deskEvent(m)
+ editor=!!m.editor;Object.assign(accessState,{rights:m.rights,labels:m.labels,policy:m.policy})
  catalog=new Map((m.catalog||[]).map(i=>[i.codigo,i]));renderCatalogTools()
- if(screen==='builder')show('')
+ const resume=screen==='builder'&&draft
+ if(resume){window.Nexo?.rememberDraft();closingDraft=true;show('');closingDraft=false}
  loadRoom(m)
+ if(resume)window.Nexo?.recoverDraft()
 }
 function loadRoom(m){
+ lastOperation=m.operation
+ details=m.details||{};track=!!m.track;paintVersion++;raceMode=null
+ if(track)window.Nexo?.circuit()
  roomShape=shapeOf(m)
  const hit=switchGraphics(me.floor,m.rev)
  ;({cells,locks,rev,areas,roomName,gates,exitName,meetings,tiles,items}=m)
  draft=null;draftAreas=null;draftTiles=draftItems=null;crossing=false;keys={};target=null;lastPos=''
  me.path=[];stand=Plan.gate(me,cells,roomShape)
- if(!hit||stations.length)paintStudio()
+ if(!hit||stations.length||track||items?.some(c=>c>0)||tiles?.some(c=>c>0))paintStudio()
+ for(const code of sprites.keys())if(!items?.includes(code)&&!tiles?.includes(code))sprites.delete(code)
  updateGrid();syncFloor()
 }
 function syncFloor(){
  $('floorSwitch').textContent=(me.floor?'↩ ':'↓ ')+exitName
  $('floorSwitch').title='Caminar a la puerta de '+exitName
- $('build').hidden=!editor
+ $('build').hidden=track||!(accessState.rights.build||accessState.rights.own||accessState.rights.common||accessState.rights.other)
+ $('build').textContent=accessState.rights.build?'Construir':'Decorar'
+ window.Nexo?.update()
  for(const p of people.values()){
   p.tag.hidden=!!draft||p.floor!==me.floor
   if(p.tag.hidden)p.bubble.hidden=true
@@ -242,10 +238,12 @@ function updatePosition(p,data){
  Object.assign(p,{x:undefined,y:undefined,tx:data.x,ty:data.y,path:[],mic:false,cast:false,desk:null},data)
 }
 function studioEvent(m){
+ if(m.mine){mine=m.mine;window.Nexo?.update()}
  deskEvent(m)
  const p=people.get(m.id)
- if(m.type==='desks')paintStudio()
- if(m.type==='warning')crossing=false
+ if(m.type==='desks'){for(const a of people.values())if(a.floor===me.floor)a.scarf=m.scarves?.[a.id]??a.scarf;paintStudio()}
+ if(m.type==='warning'){crossing=false;window.Nexo?.warning(m.error)}
+ if(m.type==='rights'){Object.assign(accessState,m);syncFloor();toast('Permisos actualizados')}
  if(m.type==='enter'){
   for(const a of people.values())if(a!==me)updatePosition(a,{})
   for(const data of m.people)updatePosition(people.get(data.id),data)
@@ -258,16 +256,19 @@ function studioEvent(m){
   syncFloor();refresh()
  }
  if(m.type==='plan'){
+  lastOperation=m.operation
   ;({cells,locks,rev,areas,roomName,gates,exitName,meetings,tiles,items}=m)
-  roomShape=shapeOf(m)
-  if(draft){show('');toast(m.by===me.id?'Plano publicado':'Otra persona publicó cambios. Volvé a abrir el constructor.')}
+  roomShape=shapeOf(m);details=m.details||{}
+  if(draft&&m.by===me.id){closingDraft=true;show('');closingDraft=false;toast('Plano publicado')}
+  else if(draft)window.Nexo?.warning('Cambió el plano. Tu borrador sigue abierto. Revisá los cambios antes de recargar.',true)
   paintStudio();updateGrid();me.path=[];refresh()
  }
  if(m.type==='catalog')setCatalog(m.items)
  if(m.type==='locks'){locks=m.locks;updateGrid();me.path=[];toast(locks[roomOf(me)]?'Sala cerrada':'Cambió el acceso a una sala')}
  if(m.type==='presence'&&p){
   const {mic,cast,look,tint,desk}=m
-  Object.assign(p,{mic,cast,look,tint,desk})
+  if(p===me&&m.racing!==p.racing){raceMode?.reset();me.path=[];keys={}}
+  Object.assign(p,m);window.Nexo?.update()
   if(me===p){
    pick(look);$('portrait').src=avatars[look]
    localStorage.setItem('officeLook',look);sessionStorage.setItem('active',JSON.stringify({look,name:me.name}))
@@ -281,10 +282,10 @@ function visit(a){
  walkTo(a.x+(a.x>Plan.pixels(roomShape).W/2?-23:23),a.y+5)
 }
 function customize(){
- const choices=$('changeLook'),personal=$('personal')
+ const choices=$('changeLook')
  $('newName').value=me.name
  $('saveName').onclick=()=>{const name=$('newName').value.trim();if(name&&name!==me.name)send({type:'profile',name})}
- choices.replaceChildren();personal.replaceChildren()
+ choices.replaceChildren()
  avatars.forEach((src,i)=>{
   const b=button('Personaje '+(i+1),null,()=>send({type:'profile',look:i}))
   b.setAttribute('aria-pressed',me.look===i);b.replaceChildren(image(i));choices.append(b)
@@ -292,160 +293,6 @@ function customize(){
  deskMenu()
 }
 
-function builderInfo(){
- const layers=me.floor?Plan.cleanLayers(draft,draftTiles,draftItems,catalog,draftShape):{}
- const valid=!!layers&&Plan.valid(draft,draftAreas,Plan.cover(draftItems,catalog,draftShape).blocked,draftShape)&&!draft.some((v,i)=>v>=60&&draftAreas[i])
- $('planInfo').textContent=valid?(draft.filter(v=>Math.floor(v/10)===1).length+Plan.cover(draftItems,catalog,draftShape).desks.size+' puestos · '+draft.filter(Boolean).length+' casillas'):'Uní los caminos y las zonas del mismo color. Dejá las puertas fuera de las reuniones.'
- if(tool===-1&&valid)$('planInfo').textContent=source===-1?'Elegí el mueble para mover.':'Elegí el destino sobre un suelo libre.'
- if(!me.floor&&valid)$('planInfo').textContent=draftMeetings.length+' zonas de reunión'
- if(valid&&$('builder').dataset.tab==='mode')$('planInfo').textContent=tool===100?'Borrando zona':tool===-10?'Elegí + Nuevo para dibujar una zona.':'Pintando · '+titleOf(selectedZone,draftSpaces)
- $('publish').disabled=!valid;$('undo').disabled=!undo.length
- paintStudio()
-}
-function remember(){
- undo.push([[...draft],[...draftAreas],[...draftTiles],[...draftItems],draftShape,shift,{...doorSizes},structuredClone(draftSpaces),[...draftMeetings],selectedZone])
- if(undo.length>60)undo.shift()
-}
-function dimensions(prefix){
- const w=$(prefix+'Width').valueAsNumber,h=$(prefix+'Height').valueAsNumber
- if(Plan.fits(w,h))return [w,h]
- toast('Elegí entre 6 y 40 columnas y entre 4 y 24 filas.')
-}
-function syncDimensions(){
- $('roomWidth').value=$('roomWidth').min=draftShape.w
- $('roomHeight').value=$('roomHeight').min=draftShape.h
-}
-function reshapeDraft(w,h,dx=0,dy=0){
- const from=draftShape,to=Plan.shape(w,h)
- if(w<from.w||h<from.h)return toast('Solo se puede agrandar el salón.')
- const dest=i=>Plan.remap(i,from,to,dx,dy)
- to.start=dest(from.start)
- if(to.start<0||draft.some((v,i)=>dest(i)<0&&(v>1||draftAreas[i]||draftTiles[i]||draftItems[i])))
-  return toast('Primero agregá espacio en ese borde para no perder contenido.')
- const move=(list,fill)=>Plan.reshape(list,from,to,dx,dy,fill)
- const nextItems=move(draftItems)
- if(nextItems.some((c,i)=>c&&Plan.part(c,catalog)&&!Plan.span(i,Plan.part(c,catalog),to)))return toast('Un mueble quedaría fuera del salón.')
- remember()
- draft=move(draft,1);draftAreas=move(draftAreas);draftItems=nextItems;draftTiles=move(draftTiles)
- doorSizes=Object.fromEntries(Object.entries(doorSizes).filter(([i])=>draft[dest(+i)]>=60).map(([i,size])=>[dest(+i),size]))
- shift={dx:shift.dx+dx,dy:shift.dy+dy}
- draftShape=to;source=hover=-1;syncDimensions();builderInfo()
-}
-// Índice del objeto del catálogo que ocupa la casilla i, o -1.
-function itemAt(i){
- for(const [a,c] of draftItems.entries()){const item=c&&Plan.part(c,catalog);if(item&&Plan.span(a,item,draftShape)?.includes(i))return a}
- return -1
-}
-function tileAt(e){
- const b=world.getBoundingClientRect()
- const x=(e.clientX-b.x)*stage.width/b.width,y=(e.clientY-b.y)*stage.height/b.height
- return Plan.index(x,y,draftShape)
-}
-function applyTile(i){
- if(tool===-10||i<0||i===draftShape.start)return
- const v=draft[i]
- if(me.floor&&tool<0&&useKit(i)){builderInfo();return}
- if(tool>=1000){
-  const c=tool-1000,item=catalog.get(c)
-  if(!item||!me.floor)return
-  if(item.tipo==='piso'){if(!v)draft[i]=1;draftTiles[i]=c}
-  else{
-   const cells2=Plan.span(i,item,draftShape)
-   if(cells2&&cells2.every(j=>j!==draftShape.start&&draft[j]>0&&draft[j]<10&&itemAt(j)<0))draftItems[i]=c
-   else if(!dragging)toast('No entra ahí: necesita suelo libre sin muebles ni puertas.')
-  }
- }else if(tool>=100){
-  if(v&&v<60)draftAreas[i]=tool-100
- }else if(tool===60){
-  const [x,y]=Plan.center(i,draftShape)
-  if(v&&v<10&&itemAt(i)<0&&(me.floor||canMove(x,y))){
-   const size=dimensions('door')
-   if(!size)return
-   draft[i]=v%10+60;draftAreas[i]=0;doorSizes[i]=size
-  }
- }else if(tool===-1){
-  if(source<0){if(v>=10&&v<60)source=i}
-  else if(Plan.walk(v)&&v<10&&itemAt(i)<0){remember();draft[i]+=draft[source]-draft[source]%10;draft[source]%=10;source=-1}
- }else if(tool===0){draft[i]=0;draftAreas[i]=0;draftTiles[i]=0;const a=itemAt(i);if(a>=0)draftItems[a]=0}
- else if(tool===-2){const a=itemAt(i);if(a>=0)draftItems[a]=0;else if(draftTiles[i]&&draft[i]<10)draftTiles[i]=0;else draft[i]%=10}
- else if(tool<10)draft[i]=v-v%10+tool
- else if(v&&itemAt(i)<0)draft[i]=v%10+tool
- builderInfo()
-}
-let draftRev,dragging=false
-function endBuild(){
- if(!draft)return
- draft=null;draftAreas=null;draftTiles=draftItems=null;dragging=false;source=hover=-1
- document.body.classList.remove('building','baseEdit');paintStudio();syncFloor()
-}
-function editorTab(tab){
- $('builder').dataset.tab=tab
- for(const b of $('editorTabs').children)b.setAttribute('aria-pressed',b.dataset.tab===tab)
- $('editorBody').scrollTop=0
- $('buildGuide').textContent=tab==='gate'?'Una puerta crea un salón al publicar. Entrá para diseñarlo. Borrar la puerta elimina su salón.':
-  tab==='surface'?'Elegí una herramienta y pintá sobre el plano. La estrella indica la salida.':
-  'Creá o elegí un espacio. Pintá sus casillas y publicá para guardar la asignación.'
- source=-1
- if(tab==='mode')loadSpace()
- else document.querySelector(tab==='mode'?'#tools button':tab==='gate'?'.gateTools button':'.surfaceTools button').click()
-}
-function bindStudio(){
- $('grow').onclick=()=>{const size=dimensions('room');if(size)reshapeDraft(...size)}
- for(const b of $('shift').querySelectorAll('button'))b.onclick=()=>reshapeDraft(draftShape.w,draftShape.h,+b.dataset.x,+b.dataset.y)
- for(const b of $('editorTabs').children)b.onclick=()=>editorTab(b.dataset.tab)
- $('floorSwitch').onclick=()=>{if(!draft&&ready)walkExit()}
- bindSpaces();bindKit()
- $('door').onclick=()=>send({type:'lock'})
- $('build').onclick=()=>{
-  if(!editor||draft)return
-  if(me.cast||me.mic){toast('Apagá el micrófono y la pantalla antes de construir.');return}
-  draftSpaces=structuredClone(spaces);selectedZone=1;send({type:'directory'})
-  draftShape=roomShape;shift={dx:0,dy:0};doorSizes={};syncDimensions()
-  draft=[...cells];draftAreas=[...areas];draftMeetings=[...meetings];draftTiles=[...(tiles||blank())];draftItems=[...(items||blank())];meetingSettings();$('roomName').value=roomName
-  document.body.classList.toggle('baseEdit',!me.floor)
-  draftRev=rev;undo=[];me.path=[];zoom=1
-  document.body.classList.add('building');show('builder');syncFloor();editorTab('mode');send({type:'editor'})
- }
- for(const [group,items] of [['Conexiones',[[60,'Nueva puerta'],[-2,'Borrar objeto']]],['Suelos',[[1,'Madera'],[2,'Alfombra'],[3,'Menta'],[4,'Cielo'],[5,'Lila'],[0,'Quitar piso']]],['Plano clásico',[[10,'Puesto equipado'],[30,'Sillón']]]]){
-  const list=el('div','tools')
-  if(group==='Conexiones')list.classList.add('gateTools')
-  else list.classList.add('extraTools')
-  if(group==='Zonas de reunión')list.classList.add('zoneTools')
-  if(group==='Suelos')list.classList.add('surfaceTools')
-  $('tools').append(el('h3','',group),list)
-  for(const [id,name] of items){
-   const b=button(name,null,()=>pickTool(b,id))
-   b.setAttribute('aria-pressed',tool===id)
-   if(id>100){const sw=el('span','dot');sw.style.color=Plan.colors[id-100];b.prepend(sw)}
-   if(id>0&&id<10){const sw=el('span','dot');sw.style.color=grounds[id][1];b.prepend(sw)}
-   list.append(b)
-  }
- }
- const extra=el('div','tools extraTools');extra.id='catalogTools'
- $('tools').append(el('h3','','Catálogo'),extra);renderCatalogTools()
- $('undo').onclick=()=>{if(undo.length){[draft,draftAreas,draftTiles,draftItems,draftShape,shift,doorSizes,draftSpaces,draftMeetings,selectedZone]=undo.pop();syncDimensions();meetingSettings();if($('builder').dataset.tab==='mode')loadSpace();source=hover=-1;builderInfo()}}
- $('restore').onclick=()=>{remember();const original=me.floor===1&&draftShape.w===18&&draftShape.h===8&&draftShape.start===Plan.start
-  draft=original?Plan.initial():Array(draftShape.size).fill(1);draftAreas=original?Plan.initialAreas(1):blank();doorSizes={};draftTiles=blank();draftItems=blank();source=-1;builderInfo()}
- $('emptyLot').onclick=()=>{
-  remember();draft=blank();draft[draftShape.start]=1;draftAreas=blank();doorSizes={};draftTiles=blank();draftItems=blank();source=-1
-  editorTab('surface')
- }
- $('discard').onclick=()=>show('')
- $('publish').onclick=()=>{
-  const removing=Object.keys(gates).some(i=>!(draft[Plan.remap(Number(i),roomShape,draftShape,shift.dx,shift.dy)]>=60))
-  if(removing&&!confirm('Al borrar una puerta se elimina ese salón con sus salones interiores. ¿Publicar igual?'))return
-  send({type:'plan',floor:me.floor,rev:draftRev,ancho:draftShape.w,alto:draftShape.h,mover:shift,puertas:doorSizes,cells:draft,areas:draftAreas,...(me.floor?{tiles:draftTiles,items:draftItems}:{}),spaces:draftSpaces,meetings:draftMeetings,name:$('roomName').value,confirmRemoval:removing})
- }
- stage.onpointerdown=e=>{
-  if(!draft||tool===-10)return
-  stage.setPointerCapture(e.pointerId);dragging=tool!==-1&&tool!==-5&&tool!==60&&tool>-100
-  if(tool!==-1&&tool!==-5)remember()
-  hover=tileAt(e);applyTile(hover)
- }
- stage.onpointermove=e=>{if(draft){const i=tileAt(e);if(hover!==i&&dragging)applyTile(i);hover=i}}
- stage.onpointerleave=()=>hover=-1
- stage.onpointerup=stage.onpointercancel=()=>dragging=false
-}
 // La máscara sigue los mismos límites que la voz y el chat. Se calcula al cambiar de plano o zona.
 let shadeCache
 function shadeMeetings(){
@@ -462,4 +309,68 @@ function shadeMeetings(){
   shadeCache={areas,meetings,zone,path}
  }
  g.save();g.fillStyle='rgba(0,0,0,0.10)';g.fill(shadeCache.path);g.restore()
+}
+
+let mine=[],lastOperation
+let paintVersion=0,details={},draftDetails={},track=false,raceMode=null,previewValid=true,closingDraft=false
+const accessState={rights:{}}
+function bitmap(w,h,fn){
+ const result=document.createElement('canvas'),old=g,orig=seed
+ result.width=w;result.height=h;g=result.getContext('2d');g.imageSmoothingEnabled=false
+ try{fn()}finally{g=old;seed=orig}
+ return result
+}
+function sceneArt(){
+ const {W:w,H:h}=Plan.pixels(draft?draftShape:roomShape)
+ return bitmap(w,h,()=>{
+  g.drawImage(me?.floor?office2:scene,0,0)
+  drawOwners()
+  if(!me?.floor){
+   if(me)drawZones(draft||cells,draftAreas||areas)
+   for(const o of objects)o.draw()
+  }
+ })
+}
+function avatarArt(a,step){
+ return bitmap(48,48,()=>{
+  oval(24,40,10,3,shade)
+  if(a.racing&&raceMode)return raceMode.car(g,a.dir,tints[a.look%6])
+  const y=a.sitting!=null?36:40
+  sprite(a.look,24,y,step,a.dir)
+  if(a.scarf){box(18,y-13,12,4,tints[a.scarf-1]);r(27,y-10,3,4,tints[a.scarf-1])}
+ })
+}
+function bindStudio(){
+ $('floorSwitch').onclick=()=>{if(me?.racing)toast('Bajá del auto antes de salir.');else if(!draft&&ready)walkExit()}
+ $('door').onclick=()=>send({type:'lock'})
+ $('build').onclick=()=>window.Nexo?.edit()
+}
+function endBuild(){
+ if(!draft)return
+ draft=draftAreas=draftTiles=draftItems=null
+ hover=-1;draftDetails={};window.Nexo?.close()
+ document.body.classList.remove('building');paintStudio();syncFloor()
+}
+function toDraft(model){
+ draft=model.cells;draftItems=model.items;draftAreas=model.areas;draftTiles=model.tiles
+ draftMeetings=model.meetings;draftDetails=model.details;draftShape=model.size
+ selectedZone=model.zone
+ document.body.classList.add('building');me.path=[]
+ if(screen!=='builder')show('builder')
+ paintStudio();syncFloor()
+}
+function snapshot(){
+ const pad=()=>Array(roomShape.size).fill(0)
+ return structuredClone({lastOperation,floor:me.floor,rev,size:roomShape,zone:1,cells,areas,spaces,meetings,name:roomName,
+   tiles:tiles||pad(),items:items||pad(),details,puertas:{},trackDoors:[],doorNames:{},mover:{dx:0,dy:0}})
+}
+function previewPiece(code){
+ const part=Plan.part(code,catalog)
+ if(code>0)return '/sprites/'+code+'.png?v='+part.v
+ return bitmap(part.ancho*32+6,48,()=>drawPiece(part,19,29)).toDataURL()
+}
+function openDraft(){
+ if(track||!ready||me.mic||me.cast){toast('Salí de la pista o apagá tu micrófono y pantalla antes de editar.');return}
+ zoom=1;send({type:'directory'});send({type:'editor'})
+ return snapshot()
 }

@@ -1,0 +1,144 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {mkdtempSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {randomUUID} from 'node:crypto'
+import {social,demoWorld} from '../social.mjs'
+import {previewData} from '../local.mjs'
+import Plan from '../public/plan.js'
+import {office} from '../server.mjs'
+const fresh=()=>join(mkdtempSync(join(tmpdir(),'nexo-plan-')),'estado.json')
+function setup(file=fresh()){
+ const state=previewData(file),users=new Map(),events=[]
+ const space=social({users,saved:state.world??demoWorld(),persist:state.save,...state.members(),send:(to,data)=>events.push({to,...structuredClone(data)}),syncChat(){}})
+ function person(name,editor=false,floor=2,device=randomUUID()){
+  const {id}=state.identify({name,device,look:1,member:!editor})
+  const p={id,name,floor,x:150,y:184,look:1}
+  users.set(id,{person:p,editor,ws:id})
+  space.join(p)
+  return p
+ }
+ const last=(type,to)=>events.findLast(e=>e.type===type&&e.to===to.id)
+ const run=(p,m)=>space.handle(p,m,users.get(p.id).editor)
+ function plan(p){
+  const {cells,areas,rev,spaces,meetings,items,details}=space.join(p)
+  return structuredClone({type:'plan',format:2,floor:p.floor,rev,cells,areas,spaces,meetings,items:items||cells.map(()=>0),details})
+ }
+ return {space,person,events,last,run,plan}
+}
+test('Prueba local restringida a loopback',async()=>{
+ for(const extra of [{lan:true},{publicHost:'example.invalid'},{db:{}}])await assert.rejects(office({preview:previewData(fresh()),planFile:fresh(),...extra}),/loopback/)
+})
+test('Un escritorio vacío conserva titular y estilo al reiniciar. Se rechazan revisiones viejas y huellas ajenas',async()=>{
+ const file=fresh(),device=randomUUID()
+ const {person,run,last,plan}=setup(file)
+ const ana=person('Ana',true),flor=person('Flor',false,2,device),tom=person('Tomi')
+ const initial=plan(ana)
+ initial.areas[2]=8
+ initial.spaces[8]={kind:'desk',name:'Diseño',owner:flor.id}
+ await run(ana,initial)
+ const uid=plan(flor).spaces[8].uid
+ assert.ok(uid)
+ const before=plan(tom)
+ before.items[0]=Plan.code(2)
+ await run(tom,before)
+ assert.match(last('warning',tom).error,/reservado/)
+ const edit=plan(flor)
+ edit.items[2]=Plan.code(1)
+ await run(flor,edit)
+ assert.equal(last('desks',flor).reservation.seat,2)
+ await run(ana,initial)
+ assert.match(last('warning',ana).error,/Cambió el plano/)
+ const clear=plan(flor)
+ clear.items[2]=0
+ await run(flor,clear)
+ await run(flor,{type:'profile',style:{scarf:4}})
+ const again=setup(file)
+ const p=again.person('Flor',false,2,device)
+ const current=again.space.join(p)
+ assert.equal(current.spaces[8].uid,uid)
+ assert.equal(current.mine[0].zone,8)
+ assert.equal(current.reservation.seat,null)
+ assert.equal(current.reservation.style.scarf,4)
+})
+test('Permisos por rol, excepción, revocación inmediata y bloqueo de piezas',async()=>{
+ const {person,run,plan,space,last}=setup()
+ const ana=person('Ana',true),flor=person('Flor')
+ const grant=(rev,member,rules)=>run(ana,{type:'rights',rev,role:'Miembro',member,rules})
+ await grant(0,null,{common:false})
+ assert.equal(space.permits(flor,false).rights.common,false)
+ await grant(1,flor.id,{common:true})
+ const edit=plan(flor)
+ edit.items[3]=Plan.code(8)
+ await run(flor,edit)
+ assert.equal(plan(flor).items[3],Plan.code(8))
+ const locked=plan(ana)
+ locked.details[3]={locked:true}
+ await run(ana,locked)
+ const overwrite=plan(flor)
+ overwrite.items[3]=0;overwrite.details={}
+ await run(flor,overwrite)
+ assert.match(last('warning',flor).error,/bloqueado/)
+ const pending=plan(flor)
+ pending.items[6]=Plan.code(6)
+ await grant(2,flor.id,{})
+ await run(flor,pending)
+ assert.match(last('warning',flor).error,/reservado/)
+ assert.equal(plan(flor).items[6],0)
+})
+test('Silla y taburete admiten un ocupante y se liberan al editar',async()=>{
+ const {person,plan,run}=setup()
+ const a=person('Ana',true),b=person('Flor')
+ for(const key of [6,28]){
+  const edit=plan(a)
+  edit.items[123]=Plan.code(key)
+  await run(a,edit)
+  await run(a,{type:'sit',seat:123})
+  assert.equal(a.sitting,123)
+  await run(b,{type:'sit',seat:123})
+  assert.equal(b.sitting,null)
+  const clear=plan(a);clear.items[123]=0
+  await run(a,clear)
+  assert.equal(a.sitting,null)
+ }
+})
+test('30 cruces, sin posiciones del otro salón. Una vuelta en orden con espectador',async()=>{
+ const {person,run,space,last}=setup()
+ const a=person('Ana',true,1),b=person('Tomi',false,1)
+ function cross(i,d){
+  ;[a.x,a.y]=Plan.center(i,d)
+  return run(a,{type:'floor',from:a.floor,tile:i})
+ }
+ for(let n=0;n<15;n++){
+  await cross(115,Plan.base)
+  assert.equal(a.floor,2)
+  assert.equal(last('floor',b).person.x,undefined)
+  await cross(Plan.entry(30,14),Plan.shape(30,14))
+  assert.equal(a.floor,1)
+ }
+ await cross(117,Plan.base)
+ const c=person('Flor',false,3)
+ a.x=352;a.y=361
+ await run(a,{type:'race'})
+ assert.equal(last('presence',c).racing,true)
+ assert.equal(space.allowed(a,352,200),false)
+ a.started-=1000
+ for(const [x,y] of [[352,361],[65,361],[65,106],[639,106],[639,361],[352,361]]){
+  assert.equal(a.racing,true);a.x=x;a.y=y;space.moved(a,0)
+ }
+ assert.equal(a.racing,false)
+ assert.ok(last('presence',c).lap>=1000)
+ assert.equal(last('presence',b),undefined)
+})
+test('Conversión en copia, revisión de ambigüedades y repetición sin duplicados',async()=>{
+ const {reconcile}=await import('../reservas.mjs')
+ const base=demoWorld(),rows=[{user_id:'a',salon:1,casilla:56,diseno:{wood:2}},{user_id:'b',salon:1,casilla:1}]
+ const report=reconcile(base,rows)
+ assert.equal(report.total,2)
+ assert.equal(report.mapped.length,1)
+ assert.equal(report.review.length,1)
+ assert.deepEqual(reconcile(report.world,rows),report)
+ assert.equal(base.rooms[1].areas[56],0)
+ assert.equal(rows[0].diseno.wood,2)
+})

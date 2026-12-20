@@ -7,13 +7,28 @@
   },
   "scripts": {
     "start": "node server.mjs --lan",
-    "test": "node --test"
+    "test": "node --test",
+    "build": "tsc && vite build",
+    "prepreview": "npm run build",
+    "preview": "node local.mjs",
+    "prestart": "npm run build",
+    "test:browser": "node smoke-phaser.cjs && node smoke-social.cjs && node smoke.cjs"
   },
   "dependencies": {
     "faye-websocket": "0.11.4",
-    "websocket-driver": "0.7.5",
     "http-parser-js": "0.5.10",
+    "phaser": "4.3.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "safe-buffer": "5.1.2",
+    "websocket-driver": "0.7.5",
     "websocket-extensions": "0.1.4"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "playwright": "1.66.1",
+    "typescript": "5.9.3",
+    "vite": "7.3.8"
   }
 }
