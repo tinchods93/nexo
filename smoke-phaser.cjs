@@ -56,6 +56,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path')
    await p.mouse.click(x,y)
   }
   await a.screenshot({path:path.join(shots,'build.png')})
+  await a.getByText('Espacios y asignaciones',{exact:true}).click()
   await a.getByLabel('Uso',{exact:true}).selectOption('office')
   await a.getByLabel('Titular').selectOption({label:'Flor'})
   await click(a,'Publicar plano')

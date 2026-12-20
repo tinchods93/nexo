@@ -19,7 +19,7 @@ function mediaHUD(){
   $('audience').textContent=label
   $('cast').disabled=!z&&!streams.cast
   $('cast').title=!z?'Disponible solo en reunión':streams.cast?'Dejar de compartir':'Compartir pantalla en '+locationName(z)
-  $('door').hidden=!z||z===(me.floor?7:5)
+  $('door').hidden=!z||z===(modular()?7:5)
   $('door').disabled=!!locked&&locked!==me.id
   $('door').textContent=locked?(locked===me.id?'Abrir sala':'Cerrada'):'Cerrar sala'
   $('roomBar').hidden=!!draft

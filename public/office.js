@@ -294,7 +294,7 @@ function canMove(x,y){
   const z=roomOf({x:Math.round(x),y:Math.round(y),floor:up})
   if(locks[z]&&z!==roomOf(me))return false
  }
- return up?Plan.walk(cells[Plan.index(Math.round(x),Math.round(y),roomShape)])&&!blocked.has(Plan.index(Math.round(x),Math.round(y),roomShape)):!walls.some(([l,t,a,b])=>x>l-7&&x<a+7&&y>t-2&&y<b+5)
+ return Plan.modular(up,roomShape)?Plan.walk(cells[Plan.index(Math.round(x),Math.round(y),roomShape)])&&!blocked.has(Plan.index(Math.round(x),Math.round(y),roomShape)):!walls.some(([l,t,a,b])=>x>l-7&&x<a+7&&y>t-2&&y<b+5)
 }
 const grid=[]
 let stride=0
@@ -343,7 +343,7 @@ function move(a,dt){
 }
 
 function walkTo(x,y){updateGrid();go(me,x,y);target=me.path[0]}
-function scale(factor){zoom=factor?Math.min(3.5,Math.max(.8,zoom*factor)):1}
+function scale(factor){zoom=factor?Math.min(3.5,Math.max(modular()&&!me.floor ? .55:.8,zoom*factor)):1}
 $('plus').onclick=()=>scale(1.2);$('minus').onclick=()=>scale(1/1.2);$('center').onclick=()=>scale(0)
 window.onkeydown=e=>{
  if(!me)return
@@ -365,8 +365,8 @@ stage.onclick=e=>{
  input.blur();$('reactBox').hidden=true
  const bounds=world.getBoundingClientRect(),x=(e.clientX-bounds.x)*Plan.pixels(roomShape).W/bounds.width,y=(e.clientY-bounds.y)*Plan.pixels(roomShape).H/bounds.height
  const a=[...people.values()].find(a=>a.floor===me.floor&&Math.abs(a.x-x)<10&&y>a.y-27&&y<=a.y+4)
- const portal=Plan.gate({floor:me.floor,x,y},cells,roomShape)
- if(!me.floor&&y>=285&&Math.abs(x-288)<33)walkTo(288,296)
+ const portal=gateAt(x,y)
+ if(!modular()&&y>=285&&Math.abs(x-288)<33)walkTo(288,296)
  else if(portal>=0){stand=-1;walkTo(...Plan.center(portal,roomShape))}
  else if(a)inspect(a);else if(!me.racing)walkTo(x,y)
 }
@@ -376,7 +376,7 @@ function draw(now){
  const {W:width,H:height}=Plan.pixels(draft?draftShape:roomShape)
  // En juego conservamos la escala de referencia. El constructor siempre muestra todo el plano.
  const sc=draft?Math.max(.01,Math.min((w-36)/width,(h-20)/height)):
-  Math.max(.3,Math.min((w-36)/Math.min(width,W),(h-20)/Math.min(height,H)))*(me?zoom:1)
+  Math.max(.3,Math.min((w-36)/Math.min(width,W),(h-20)/Math.min(height,H)))*(me?zoom*(!me.floor&&modular() ? .7:1):1)
  const offset=(size,limit,center)=>Math.round(size*sc<=limit?(limit-size*sc)/2:Math.min(0,Math.max(limit-size*sc,limit/2-center*sc)))
  if(me&&ready){
   if(!draft&&!crossing)move(me,dt)
@@ -419,7 +419,7 @@ function draw(now){
   }
  }
  return {width,height,actors,left,top,sc,w,h,room:me?.floor,stamp:paintVersion,zone:me?roomOf(me):0,
-  aiming:target&&me?.path.length?target:null,hover,valid:previewValid,editing:!!draft,
+  aiming:target&&me?.path.length?target:null,hover,selected,footprint,ghost,valid:previewValid,editing:!!draft,
   background:sceneArt,shade:()=>bitmap(width,height,shadeMeetings)}
 }
 bindStudio();bindMedia()
@@ -439,6 +439,7 @@ fetch('/config.json').then(r=>r.ok?r.json():null).catch(()=>null).then(config=>{
  joining=true;$('join').disabled=true;connect()
 })
 // La portada no necesita el motor ni una sesión.
+let selected=[],footprint=[],ghost
 function coverLobby(){
  if(me)return
  draw(performance.now())
@@ -459,7 +460,12 @@ window.nexoBridge={
  get seat(){return reservation},get controls(){return {avatars,statuses,tones,tints,palette,grounds}},
  get panel(){return screen},get plan(){return Plan},get kits(){return kits},
  openDraft,toDraft,snapshot,previewPiece,bitmap,
- hover(i,valid){hover=i;previewValid=valid},
+ hover(i,valid,tiles=[],preview){hover=i;previewValid=valid;footprint=tiles;ghost=preview},
+ select(tiles){selected=tiles},
+ ghost(v){
+  const p=Plan.part(v.code,catalog)
+  return bitmap(p.ancho*32+32,p.alto*32+48,()=>drawFurniture(v.code,v.detail,32,48))
+ },
  action(...args){return send(...args)},toast,show,visit,inspect,area,walkTo,walkExit,icon,
  frame:draw, installRace(mod){if(track){raceMode=mod;mod.reset();paintStudio()}},
 }

@@ -41,8 +41,15 @@ body.building aside{width:380px}
 #personal>button{width:100%;margin-top:9px}
 #world{image-rendering:pixelated}#stage{outline:none}.building #world{filter:none}
 @media(max-width:730px){body.building aside{width:100%;height:60%}.studio .modes,.studio .changes{padding:6px 10px}.studio .inspector{padding:8px 10px}.studio .inline{margin-bottom:4px}.race-note{display:none}#builder .studio button{min-height:30px;padding:6px 8px}}
-.studio .accessDoor,.studio .roomRemoval{margin-top:12px;padding-top:10px;border-top:1px solid #42415c;overflow-wrap:anywhere}
-.studio .accessDoor .inline{margin:7px 0 0}
-#builder .studio .accessDoor button{padding:7px;font-size:12px}
+.studio .roomRemoval{margin-top:12px;padding-top:10px;border-top:1px solid #42415c;overflow-wrap:anywhere}
 #builder .studio .roomRemoval button{color:#ffb6b1;border-color:#945361;margin-bottom:8px}
 .studio .roomRemoval small,.studio .inner>small{display:block;margin-top:7px;line-height:1.4}
+.studio .objectPanel{display:grid;gap:12px}
+.studio .objectPanel h4,.studio .objectPanel p,.studio .objectPanel .selection{margin:0}
+.studio .objectPanel .selname{margin-bottom:6px}
+.studio .objectPanel .selname img{height:66px;image-rendering:pixelated}
+.studio .objectPanel small{line-height:1.5;color:#bebfda}
+.studio .objectPanel .check{display:flex;align-items:center;gap:8px}
+.studio .objectPanel fieldset{border:1px solid #424462;border-radius:10px;display:grid;gap:8px;padding:12px}
+.studio .objectPanel .danger{color:#ffaca6!important}
+.studio .objectPanel .coord{display:grid;grid-template-columns:1fr 1fr;gap:8px}

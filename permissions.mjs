@@ -30,7 +30,6 @@ export function updateRights(policy,m,known){
  next.rev++
  return next
 }
-const supports=[8,20,21,22,23,24,25,29,30,31,32,33]
 export function metadata(raw,edit,catalog){
  const out={}
  if(!raw)return out
@@ -38,13 +37,16 @@ export function metadata(raw,edit,catalog){
   const i=Number(key),code=edit.items?.[i],item=Plan.part(code,catalog)
   if(!Number.isInteger(i)||i<0||String(i)!==key||!item||!code)throw Error('Hay accesorios sin soporte.')
   const parts=value?.parts||[]
-  if(!Array.isArray(parts)||parts.length>item.ancho*2||parts.length&&!(item.key<=5))throw Error('Revisá la superficie de la mesa.')
-  const slots=new Set()
-  const valid=parts.map(({slot,code})=>{
-   if(!Number.isInteger(slot)||slot<0||slot>=item.ancho*2||slots.has(slot)||!Number.isSafeInteger(code)||!supports.includes(Plan.part(code)?.key))throw Error('Revisá los accesorios de la mesa.')
+  if(!Array.isArray(parts)||parts.length>32||parts.length&&![1,2,3,4,5,45,46].includes(item.key))throw Error('Revisá la superficie de la mesa.')
+  const slots=new Set(),valid=[]
+  for(const child of parts){
+   const {slot,code:piece,x,y}=child
+   if(!Number.isInteger(slot)||slot<0||slot>=32||slots.has(slot)||!Number.isSafeInteger(piece)||!Plan.support(piece))throw Error('Revisá los accesorios de la mesa.')
    slots.add(slot)
-   return {slot,code}
-  })
+   if(x==null&&y==null&&slot<item.ancho*2)valid.push({slot,code:piece})
+   else if(Plan.fitsTop(code,valid,piece,x,y))valid.push({slot,code:piece,x,y})
+   else throw Error('Un accesorio se superpone o no entra en la mesa.')
+  }
   if(valid.length||value?.locked||value?.flip)out[i]={parts:valid,locked:!!value.locked,flip:!!value.flip}
  }
  return out

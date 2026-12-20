@@ -1,7 +1,7 @@
 import {bridge as b,type Draft} from './bridge'
 const P=b.plan
 export const key=(code:number)=>P.part(code,b.library)?.key??0
-export const wall=(code:number)=>[12,13].includes(key(code))||b.library.get(code)?.tipo==='pared'
+export const wall=(code:number)=>[12,13,47,50,56].includes(key(code))||b.library.get(code)?.tipo==='pared'
 export function anchor(d:Draft,i:number){
  if(d.items[i])return i
  return d.items.findIndex((c,n)=>c&&P.span(n,P.part(c,b.library)!,d.size)?.includes(i))
@@ -28,10 +28,21 @@ export function resize(d:Draft,w:number,h:number,dx=0,dy=0){
  assert(to.start>=0&&!d.cells.some((c,i)=>dest(i)<0&&(c>1||d.items[i]||d.tiles[i]||d.areas[i])),'El desplazamiento recortaría el plano.')
  for(const k of ['cells','areas','items','tiles'] as const)d[k]=P.reshape(d[k],a,to,dx,dy,k==='cells'?1:0)
  for(const k of ['puertas','details','doorNames','doorTargets'] as const)d[k]=Object.fromEntries(Object.entries(d[k]).map(([i,v])=>[dest(+i),v]))
+ for(const a of d.portals){
+  a.tiles=a.tiles.map(dest)
+  assert(!a.tiles.includes(-1),'El desplazamiento recortaría un acceso.')
+ }
  d.closedDoors=d.closedDoors.map(dest)
  d.trackDoors=d.trackDoors.map(dest)
  d.mover.dx+=dx;d.mover.dy+=dy;d.size=to
  assert(d.items.every((c,i)=>!c||P.span(i,P.part(c,b.library)!,to)),'Un mueble quedaría afuera.')
+}
+export function verifyArea(d:Draft,tiles:number[],exclude=-1){
+ const blocked=P.cover(d.items,b.library,d.size).blocked
+ for(const i of tiles){
+  assert(i>=0&&i!==d.size.start&&d.cells[i]>0&&d.cells[i]<10&&!blocked.has(i),'Pintá sobre piso transitable y fuera de la entrada.')
+  assert(!d.portals.some((a,n)=>n!==exclude&&a.tiles.includes(i)),'Ya hay otro acceso en ese lugar.')
+ }
 }
 export function erase(d:Draft,i:number){
  const a=anchor(d,i)
@@ -47,21 +58,23 @@ export function erase(d:Draft,i:number){
   else d.tiles[i]=0
  }
 }
-export function place(d:Draft,i:number,c:number,source=-1,copy=false){
+export function onTable(d:Draft,a:number,point:{x:number;y:number}){
+ const [x,y]=P.center(a,d.size)
+ const px=point.x-x+16
+ return {x:d.details[a]?.flip?P.part(d.items[a])!.ancho*32-px:px,y:point.y-y}
+}
+export function place(d:Draft,i:number,c:number,source=-1,copy=false,point?:{x:number;y:number}){
  const a=anchor(d,i),obj=P.part(c,b.library)
  check(d,i)
  assert(obj,'La pieza ya no está disponible.')
  if(obj.tipo==='piso'){assert(b.auth.rights.finishes,'No podés cambiar este piso.');d.tiles[i]=c;return i}
- if(source<0&&a>=0&&d.items[a]<0&&key(d.items[a])<=5&&[8,20,21,22,23,24,25,29,30,31,32,33].includes(obj.key)){
+ if(source<0&&a>=0&&d.items[a]<0&&[1,2,3,4,5,45,46].includes(key(d.items[a]))&&P.support(c)){
   const detail=d.details[a]??={parts:[]}
   assert(!detail.locked,'La mesa está bloqueada.')
   for(const j of P.span(a,P.part(d.items[a])!,d.size)||[])check(d,j)
-  const slots=P.part(d.items[a])!.ancho*2
-  for(let n=0;n<slots;n++){
-   const slot=(n+(i-a)*2)%slots
-   if(!detail.parts.some(p=>p.slot===slot)){detail.parts.push({slot,code:c});return a}
-  }
-  throw Error('Ya no queda lugar sobre la mesa.')
+  const pos=point?onTable(d,a,point):{x:(i-a)*32+16,y:0}
+  detail.parts.push(P.accessory(d.items[a],detail.parts,c,pos.x,pos.y))
+  return a
  }
  const prev=source<0?undefined:d.details[source]
  if(source>=0&&!copy)erase(d,source)
@@ -69,6 +82,7 @@ export function place(d:Draft,i:number,c:number,source=-1,copy=false){
  assert(span,'No entra en este borde.')
  for(const n of span){
   check(d,n)
+  assert(obj.caminable||!d.portals.some(a=>a.tiles.includes(n)),'El área de traslado debe quedar transitable.')
   assert(d.cells[n]<10&&anchor(d,n)<0,'Necesita suelo libre.')
  }
  d.items[i]=c

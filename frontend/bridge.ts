@@ -4,21 +4,28 @@ export interface Member {
 }
 export interface Size {w:number;h:number;size:number;start:number}
 export interface Space {name:string;kind:'office'|'common'|'desk';owner:string|null;ownerName?:string}
-export interface Detail {parts:{slot:number,code:number}[];locked?:boolean;flip?:boolean}
+export type Accessory={slot:number;code:number;x?:number;y?:number}
+export type Portal={tiles:number[];target:number|null;arrival:number|null;mode:'in'|'out'|'both';roles:string[];enabled:boolean;name?:string;w?:number;h?:number;track?:boolean}
+export type Ghost={code:number;x:number;y:number;detail?:Detail}
+export interface Detail {parts:Accessory[];locked?:boolean;flip?:boolean}
 export interface Draft {
- operation?:string;lastOperation?:{id:string;actor:string}
+ campus?:boolean;operation?:string;lastOperation?:{id:string;actor:string}
  cells:number[];areas:number[];items:number[];tiles:number[];spaces:Record<number,Space>;meetings:number[]
  size:Size;zone:number;name:string;floor:number;rev:number;details:Record<number,Detail>
- doorTargets:Record<number,number>;closedDoors:number[];deleteRoom?:{id:number;name:string;rev:number}
+ portals:Portal[];doorTargets:Record<number,number>;closedDoors:number[];deleteRoom?:{id:number;name:string;rev:number}
  puertas:Record<number,number[]>;doorNames:Record<number,string>;trackDoors:number[];mover:{dx:number;dy:number}
 }
 type Rules=Record<string,boolean>
 type Policy={rev:number;audit?:{actor:string;target:string;role:string;at:number;rules:Rules}[];roles:Record<string,Rules>;members:Record<string,{role:string;rules:Rules}>}
 export interface Message {n:number;id:string;at:number;text:string;name:string;look:number;reactions?:{id:string;name:string;emoji:string}[]}
 interface Sprite {nombre:string;tipo:string;ancho:number;alto:number;archived?:boolean}
-interface Piece extends Sprite {key:number;color:number;top:number;accent:number}
+interface Piece extends Sprite {caminable:boolean;key:number;color:number;top:number;accent:number}
 type Catalog=Map<number,Sprite&{codigo:number}>
 interface Plan {
+ modular:(floor:number,d:Size)=>boolean
+ support:(code:number)=>[number,number]|undefined
+ accessory:(base:number,parts:Accessory[],code:number,x:number,y:number)=>Accessory
+ position:(child:Accessory)=>{x:number;y:number}
  pieces:Piece[];labels:string[];baseNames:string[]
  shape(w:number,h:number,start?:number):Size
  fits(w:number,h:number):boolean
@@ -42,11 +49,12 @@ interface Bridge{
  team:Member[];track:boolean;editing:boolean;online:boolean;panel:string;model:Draft&{roomShape:Size}
  controls:{avatars:string[];statuses:string[];tones:string[];tints:string[];palette:string[];grounds:string[][]}
  library:Catalog
- destinations:{id:number;name:string;rev:number}[]
+ destinations:{id:number;name:string;rev:number;w:number;h:number}[]
  names:Record<number,string>;plan:Plan;kits:[string,number,number[][]][];seat:{room:number;roomName:string;seat:number}
  openDraft:()=>Draft|undefined;toDraft:(model:Draft)=>void;snapshot:()=>Draft;previewPiece:(code:number)=>string
  action:(msg:object)=>boolean;toast:(msg:string)=>void;show:(panel:string)=>void;visit:(a:Member)=>void;inspect:(a:Member)=>void
  area:(a:Member)=>string;walkTo:(x:number,y:number)=>void;walkExit:()=>void;icon:(name:string)=>string
- frame:(time:number)=>any;installRace:(mod:object)=>void;hover:(i:number,valid:boolean)=>void
+ frame:(time:number)=>any;installRace:(mod:object)=>void;hover:(i:number,valid:boolean,tiles?:number[],ghost?:Ghost)=>void
+ select:(tiles:number[])=>void;ghost:(ghost:Ghost)=>HTMLCanvasElement
 }
 export const bridge:Bridge=(window as any).nexoBridge

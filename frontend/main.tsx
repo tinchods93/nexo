@@ -126,11 +126,14 @@ const api={
  seat(){
   if(!b.user||b.editing)return
   const {items,roomShape}=b.model
-  const i=items?.findIndex((c,i)=>{
-   if(![6,28].includes(b.plan.part(c)?.key??0))return false
-   const [x,y]=b.plan.center(i,roomShape)
-   return Math.hypot(x-b.user.x,y-b.user.y)<=48
-  })??-1
+  let i=-1,distance=48
+  const taken=new Set(b.team.filter(a=>a.floor===b.user.floor&&a!==b.user).map(a=>a.sitting))
+  items?.forEach((code,n)=>{
+   if(!code||taken.has(n)||![6,28].includes(b.plan.part(code)?.key??0))return
+   const [x,y]=b.plan.center(n,roomShape)
+   const delta=Math.hypot(x-b.user.x,y-b.user.y)
+   if(delta<=distance){i=n;distance=delta}
+  })
   if(i!==lastSeat){lastSeat=i;api.update()}
  }
 }

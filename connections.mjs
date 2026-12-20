@@ -3,17 +3,18 @@ import Plan from './public/plan.js'
 export const enabled=(r,i)=>Object.hasOwn(r.gates,i)&&!r.closedDoors?.includes(+i)
 
 // La escalera es fija. Las otras puertas se identifican por salón y casilla.
-export function navigation(getWorld){
+export function navigation(getWorld,canReturn){
  const trails=new WeakMap()
  function back(p){
   const {rooms}=getWorld(),last=trails.get(p)?.at(-1)
   if(last&&last.to===p.floor){
    const origin=rooms[last.from]
-   if(origin&&enabled(origin,last.tile)&&origin.gates[last.tile]===p.floor)return last
+   if(origin&&canReturn(p,origin,last.tile)&&enabled(origin,last.tile)&&origin.gates[last.tile]===p.floor)return last
   }
   return {from:p.floor===0?1:0,tile:null}
  }
- function travel(p,tile,to){
+ function travel(p,tile,to,remember=true){
+  if(!remember){trails.delete(p);return}
   const trail=trails.get(p)||[]
   if(tile===Plan.of(getWorld().rooms[p.floor]).start){
    if(back(p).tile===null)trail.length=0
@@ -47,7 +48,7 @@ export function navigation(getWorld){
    if(id===target)return first??null
    const r=rooms[id]
    for(const [tile,to] of Object.entries(r.gates)){
-    if(enabled(r,tile))queue.push({id:to,first:first??+tile})
+    if(enabled(r,tile)&&canReturn(p,r,+tile))queue.push({id:to,first:first??+tile})
    }
    if(returns.has(id))queue.push({id:returns.get(id),first:first??Plan.of(r).start})
   }
@@ -66,6 +67,7 @@ export function deleteRoom(copy,edit,request,removed,affected){
  delete copy.rooms[id]
  for(const r of Object.values(copy.rooms)){
   if(r.parent===id)r.parent=null
+  if(r.portals)r.portals=r.portals.filter(a=>a.target!==id)
   for(const [tile,to] of Object.entries(r.gates)){
    if(to!==id)continue
    delete r.gates[tile]

@@ -148,12 +148,12 @@ export async function office({preview=false,port=4780,lan=false,invite=secret(),
     const prev=old.ws;old.ws=null;users.delete(id);space.leave(old.person);broadcast({type:'left',id})
     prev.close(4009,'Entraste desde otra pestaña')
    }
-   const [x,y]=spots.find(([x,y])=>!space.locked(x,y)&&!roster().some(p=>!p.floor&&Math.hypot(p.x-x,p.y-y)<28))||spots[0]
+   const [x,y]=space.spawn()||spots.find(([x,y])=>!space.locked(x,y)&&!roster().some(p=>!p.floor&&Math.hypot(p.x-x,p.y-y)<28))||spots[0]
    user=old&&!old.ws?old:{token:secret(),person:{id:id||randomUUID(),x,y,dir:'down',status:0,tint:saved?.tint??0,desk:null}}
    Object.assign(user.person,{name,look})
-   const layout=space.join(user.person)
    Object.assign(user,{ws,lastMove:now,credit:45,account:id?account:null,editor:preview?account.admin:db?account.admin:publicHost?account.admin:host&&!m.remote})
    sessions.set(user.token,user);users.set(user.person.id,user)
+   const layout=space.join(user.person)
    clearTimeout(timeout)
    send(ws,{type:'welcome',id:user.person.id,session:user.token,people:roster().map(p=>space.view(p,user.person.floor)),link:user.editor?link:'',editor:user.editor,...space.permits(user.person,user.editor),...layout,
     emojis:groups,...(ice?{iceServers:ice}:{}),...(catalog?{catalog:catalog.list()}:{}),messages:history.filter(h=>visible(h,user.person.id)).map(h=>h.msg)})

@@ -1,10 +1,10 @@
 import * as Phaser from 'phaser'
-import {bridge as ui} from './bridge'
+import {bridge as ui,type Ghost} from './bridge'
 
 type Art = () => HTMLCanvasElement
 type Actor = {id:string,x:number,y:number,frame:string,art:Art}
 type Frame = {width:number,height:number,left:number,top:number,sc:number,w:number,h:number,
- editing:boolean,stamp:number,zone:number,actors:Actor[],hover:number,valid:boolean,background:Art,shade:Art,aiming:number[]|null}
+ editing:boolean,selected:number[],footprint:number[],ghost?:Ghost,stamp:number,zone:number,actors:Actor[],hover:number,valid:boolean,background:Art,shade:Art,aiming:number[]|null}
 
 class Office extends Phaser.Scene {
  private actors=new Map<string,Phaser.GameObjects.Image>()
@@ -12,6 +12,8 @@ class Office extends Phaser.Scene {
  private ground?: Phaser.GameObjects.Image
  private shade?: Phaser.GameObjects.Image
  private cursor!:Phaser.GameObjects.Graphics
+ private preview?:Phaser.GameObjects.Image
+ private previewKey=''
  private stamp=-1
  private zone=-1
  private layout=''
@@ -72,10 +74,26 @@ class Office extends Phaser.Scene {
   }
   const c=this.cursor.clear()
   if(f.aiming&&!f.editing)c.lineStyle(2,0xfff5d5).strokeCircle(f.aiming[0],f.aiming[1],5)
-  if(f.editing&&f.hover>=0){
-   const hx=(f.hover%(width/32))*32,hy=44+Math.floor(f.hover/(width/32))*32
-   const color=f.valid?0x55ffbb:0xff637c
-   c.fillStyle(color,.25).fillRect(hx,hy,32,32).lineStyle(2,color).strokeRect(hx+1,hy+1,30,30)
+  if(f.editing){
+   const mark=(i:number,color:number,alpha:number)=>{
+    const hx=i%(width/32)*32,hy=44+Math.floor(i/(width/32))*32
+    c.fillStyle(color,alpha).fillRect(hx,hy,32,32).lineStyle(2,color).strokeRect(hx+1,hy+1,30,30)
+   }
+   for(const i of f.selected)mark(i,0xffdc74,.13)
+   for(const i of f.footprint)mark(i,f.valid?0x55ffbb:0xff637c,.2)
+  }
+  const v=f.editing&&f.ghost
+  if(v){
+   const id=JSON.stringify([v.code,v.detail])
+   if(id!==this.previewKey){
+    this.preview=this.layer('placement',()=>ui.ghost(v),1999,this.preview)
+    this.previewKey=id
+   }
+   this.preview?.setVisible(true).setPosition(v.x-32,v.y-48).setAlpha(.78)
+   if(f.valid)this.preview?.clearTint()
+   else this.preview?.setTint(0xff8888)
+  }else if(this.preview){
+   this.preview.destroy();this.preview=undefined;this.previewKey='';this.textures.remove('placement')
   }
  }
 }
