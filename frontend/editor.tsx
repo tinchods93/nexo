@@ -261,7 +261,7 @@ function bind(){
   if(e.key==='Escape'){choose('pick')}
   else if(e.ctrlKey&&e.key.toLowerCase()==='z')history(!e.shiftKey)
   else if(e.ctrlKey&&e.key.toLowerCase()==='y')history(false)
-  else if((focus>=0||portal>=0)&&e.key==='Delete')remove()
+  else if((focus>=0||portal>=0)&&e.key==='Delete'){if(!e.repeat)remove()}
   else if(focus>=0&&e.key.toLowerCase()==='r')flip()
   else if(focus>=0&&e.ctrlKey&&e.key.toLowerCase()==='d')duplicate()
   else return
@@ -278,7 +278,9 @@ function remove(){
   if(portal>=0){if(!b.auth.rights.doors)throw Error('Sin permiso para editar accesos.');m.portals.splice(portal,1)}
   else if(child>=0){check(m,focus);if(m.details[focus].locked)throw Error('Objeto bloqueado.');m.details[focus].parts.splice(child,1)}
   else erase(m,focus)
-  focus=portal=child=-1;copy=false
+  if(child<0)focus=-1
+  portal=child=-1;copy=false
+  b.hover(-1,true)
  })
 }
 function flip(){mutate(m=>{const f=m.details[focus]??={parts:[]};if(f.locked)throw Error('Objeto bloqueado.');f.flip=!f.flip})}
