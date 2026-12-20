@@ -1,5 +1,5 @@
 import React,{useEffect,useState,useSyncExternalStore} from 'react'
-import {bridge as b,type Draft,type Space,type Portal} from './bridge'
+import {bridge as b,type Draft,type Space,type Portal,type Accessory,type Ghost} from './bridge'
 import {onTable,verifyArea,resize,anchor,editable,validate,key,wall,check,place,erase,stroke} from './design'
 import {AccessPanel} from './access'
 import {campus,equip} from './campus'
@@ -13,7 +13,17 @@ let past:Draft[]=[],future:Draft[]=[],pending=false,conflict=false,message='',ve
 let portal=-1,child=-1,own=false
 const chosen=()=>portal>=0?d.portals[portal]?.tiles||[]:focus>=0&&d.items[focus]?P.span(focus,P.part(d.items[focus],b.library)!,d.size)||[]:[]
 const listeners=new Set<()=>void>()
-function refresh(){b.select(chosen());version++;listeners.forEach(f=>f())}
+function accessoryGhost(m:Draft,index:number,item:Accessory):Ghost{
+ const [x,y]=P.center(index,m.size),pos=P.position(item),flip=m.details[index]?.flip
+ const dx=flip?P.part(m.items[index])!.ancho*32-pos.x:pos.x
+ return {code:item.code,x:x-16+dx,y:y+pos.y,detail:flip?{parts:[],flip}:undefined}
+}
+function refresh(){
+ const item=child>=0&&d.details[focus]?.parts[child]
+ if(item)b.select([],accessoryGhost(d,focus,item))
+ else b.select(chosen())
+ version++;listeners.forEach(f=>f())
+}
 function subscribe(f:()=>void){listeners.add(f);return ()=>{listeners.delete(f)}}
 export function saved(){return structuredClone(d)}
 export function recovered(base:Draft){
@@ -218,27 +228,24 @@ function bind(){
   const code=tool==='paint'?part:src>=0?d.items[src]:0
   if(child>=0&&focus>=0&&anchor(d,i)===focus){
    const det=d.details[focus],code=det.parts[child].code
-   const at=onTable(d,focus,point(e)),[x,y]=P.center(focus,d.size)
-   const flip=det.flip
+   const at=onTable(d,focus,point(e))
    try{
     const a=P.accessory(d.items[focus],det.parts.filter((_,i)=>i!==child),code,at.x,at.y)
-    const pos=P.position(a)
-    b.hover(i,!det.locked&&editable(d,focus),[i],{code,x:x-16+(flip?P.part(d.items[focus])!.ancho*32-pos.x:pos.x),y:y+pos.y})
+    b.hover(i,!det.locked&&editable(d,focus),[i],accessoryGhost(d,focus,a))
    }catch{b.hover(i,false,[i])}
    return
   }
   if(code&&child<0){
    const obj=P.part(code,b.library)!
    const [x,y]=P.center(i,d.size)
-   let ghost={x,y,code,detail:src>=0?d.details[src]:undefined},valid=true
+   let ghost:Ghost={x,y,code,detail:src>=0?d.details[src]:undefined},valid=true
    let tiles=P.span(i,obj,d.size)||[i]
    try{
     const m=structuredClone(d)
     const dest=place(m,i,code,src,copy,point(e))
     if(dest!==i||src<0&&m.details[dest]?.parts.length>(d.details[dest]?.parts.length||0)){
      const a=m.details[dest].parts.at(-1)!
-     const [cx,cy]=P.center(dest,d.size),pos=P.position(a)
-     ghost={x:cx-16+(m.details[dest].flip?P.part(m.items[dest])!.ancho*32-pos.x:pos.x),y:cy+pos.y,code,detail:undefined}
+     ghost=accessoryGhost(m,dest,a)
      tiles=[i]
     }
    }catch{valid=false}

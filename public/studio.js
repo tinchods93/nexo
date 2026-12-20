@@ -110,6 +110,7 @@ function drawOwners(){
 let portals=[],draftPortals=[],triggers={}
 function gateAt(x,y){
  const i=Plan.index(x,y,roomShape)
+ if(triggers[i]?.open===false||closedDoors.includes(i))return -1
  return triggers[i]?i:Plan.gate({floor:me.floor,x,y},cells,roomShape)
 }
 function checkGate(x,y){
@@ -117,7 +118,6 @@ function checkGate(x,y){
  if(i<0){stand=-1;return}
  if(crossing||stand===i||triggers[i]&&triggers[stand]?.anchor===triggers[i].anchor)return
  stand=i
- if(triggers[i]?.open===false||closedDoors.includes(i)){toast('Acceso deshabilitado o restringido para tu rol.');return}
  crossing=true;keys={};me.path=[]
  send({type:'floor',from:me.floor,tile:i})
 }

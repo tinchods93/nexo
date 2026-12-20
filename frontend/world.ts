@@ -4,7 +4,26 @@ import {bridge as ui,type Ghost} from './bridge'
 type Art = () => HTMLCanvasElement
 type Actor = {id:string,x:number,y:number,frame:string,art:Art}
 type Frame = {width:number,height:number,left:number,top:number,sc:number,w:number,h:number,
- editing:boolean,selected:number[],footprint:number[],ghost?:Ghost,stamp:number,zone:number,actors:Actor[],hover:number,valid:boolean,background:Art,shade:Art,aiming:number[]|null}
+ editing:boolean,highlight?:Ghost,selected:number[],footprint:number[],ghost?:Ghost,stamp:number,zone:number,actors:Actor[],hover:number,valid:boolean,background:Art,shade:Art,aiming:number[]|null}
+
+// La máscara conserva los huecos y el contorno del sprite, incluso sobre mesas giradas.
+function selectionArt(item:Ghost){
+ const sprite=ui.ghost(item)
+ const art=document.createElement('canvas')
+ art.width=sprite.width;art.height=sprite.height
+ const ctx=art.getContext('2d')!
+ for(const [x,y] of [[-2,0],[2,0],[0,-2],[0,2],[-1,-1],[1,1],[-1,1],[1,-1]])ctx.drawImage(sprite,x,y)
+ ctx.globalCompositeOperation='source-in'
+ ctx.fillStyle='#75ffff'
+ ctx.fillRect(0,0,art.width,art.height)
+ const tint=sprite.getContext('2d')!
+ tint.globalCompositeOperation='source-atop'
+ tint.fillStyle='rgba(0,222,255,.52)'
+ tint.fillRect(0,0,art.width,art.height)
+ ctx.globalCompositeOperation='source-over'
+ ctx.drawImage(sprite,0,0)
+ return art
+}
 
 class Office extends Phaser.Scene {
  private actors=new Map<string,Phaser.GameObjects.Image>()
@@ -14,6 +33,8 @@ class Office extends Phaser.Scene {
  private cursor!:Phaser.GameObjects.Graphics
  private preview?:Phaser.GameObjects.Image
  private previewKey=''
+ private selection?:Phaser.GameObjects.Image
+ private selectionKey=''
  private stamp=-1
  private zone=-1
  private layout=''
@@ -81,6 +102,18 @@ class Office extends Phaser.Scene {
    }
    for(const i of f.selected)mark(i,0xffdc74,.13)
    for(const i of f.footprint)mark(i,f.valid?0x55ffbb:0xff637c,.2)
+  }
+  const item=f.editing&&f.highlight
+  if(item){
+   const id=item.code+':'+!!item.detail?.flip
+   if(this.selectionKey!==id){
+    this.selection=this.layer('accessory',()=>selectionArt(item),1998,this.selection)
+    this.selectionKey=id
+   }
+   this.selection?.setPosition(item.x-32,item.y-48)
+  }else if(this.selection){
+   this.selection.destroy();this.selection=undefined;this.selectionKey=''
+   this.textures.remove('accessory')
   }
   const v=f.editing&&f.ghost
   if(v){

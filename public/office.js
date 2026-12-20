@@ -461,7 +461,7 @@ function draw(now){
   }
  }
  return {width,height,actors,left,top,sc,w,h,room:me?.floor,stamp:paintVersion,zone:me?roomOf(me):0,
-  aiming:target&&me?.path.length?target:null,hover,selected,footprint,ghost,valid:previewValid,editing:!!draft,
+  aiming:target&&me?.path.length?target:null,hover,selected,highlight,footprint,ghost,valid:previewValid,editing:!!draft,
   background:sceneArt,shade:()=>bitmap(width,height,shadeMeetings)}
 }
 bindStudio();bindMedia()
@@ -481,7 +481,7 @@ fetch('/config.json').then(r=>r.ok?r.json():null).catch(()=>null).then(config=>{
  joining=true;$('join').disabled=true;connect()
 })
 // La portada no necesita el motor ni una sesión.
-let selected=[],footprint=[],ghost
+let selected=[],footprint=[],ghost,highlight
 function coverLobby(){
  if(me)return
  draw(performance.now())
@@ -503,7 +503,7 @@ window.nexoBridge={
  get panel(){return screen},get plan(){return Plan},get kits(){return kits},
  openDraft,toDraft,snapshot,previewPiece,bitmap,
  hover(i,valid,tiles=[],preview){hover=i;previewValid=valid;footprint=tiles;ghost=preview},
- select(tiles){selected=tiles},
+ select(tiles,item){selected=tiles;highlight=item},
  ghost(v){
   const p=Plan.part(v.code,catalog)
   return bitmap(p.ancho*32+32,p.alto*32+48,()=>drawFurniture(v.code,v.detail,32,48))

@@ -55,6 +55,6 @@ interface Bridge{
  action:(msg:object)=>boolean;toast:(msg:string)=>void;show:(panel:string)=>void;visit:(a:Member)=>void;inspect:(a:Member)=>void
  area:(a:Member)=>string;walkTo:(x:number,y:number)=>void;sitAt:(seat:number)=>void;nearestSeat:()=>number;walkExit:()=>void;icon:(name:string)=>string
  frame:(time:number)=>any;installRace:(mod:object)=>void;hover:(i:number,valid:boolean,tiles?:number[],ghost?:Ghost)=>void
- select:(tiles:number[])=>void;ghost:(ghost:Ghost)=>HTMLCanvasElement
+ select:(tiles:number[],highlight?:Ghost)=>void;ghost:(ghost:Ghost)=>HTMLCanvasElement
 }
 export const bridge:Bridge=(window as any).nexoBridge
