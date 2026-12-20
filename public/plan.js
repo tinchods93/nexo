@@ -32,8 +32,13 @@ const Plan=(()=>{
   ['Mouse'],['Planta de escritorio'],['Sofá de tres cuerpos',3],
   ['Puerta de madera'],['Puerta de vidrio'],['Puerta doble',2],['Puerta corrediza',2],['Ascensor',2],['Escalera ascendente',2],['Escalera descendente',2],
   ['Mesa de equipo',6],['Barra de cocina',4],['Panel de pared'],['Lámina de sol'],['Lámina de código'],['Panel de vidrio'],
-  ['Gabinete con cajones'],['Ventana amplia',3],['Planta de interior'],['Bandeja de café'],['Cartelera de equipo',2],['Divisor vertical'],['Carpeta'],['Baldosa de cerámica',1,1,false,true]
- ].map(([nombre,ancho=1,alto=1,escritorio=false,caminable=false],i)=>({key:i+1,nombre,ancho,alto,escritorio,caminable:caminable||(i+1>=38&&i+1<=44),tipo:caminable?'piso':[47,50,56].includes(i+1)?'pared':'mueble'}))]
+  ['Gabinete con cajones'],['Ventana amplia',3],['Planta de interior'],['Bandeja de café'],['Cartelera de equipo',2],['Divisor vertical'],['Carpeta'],['Baldosa de cerámica',1,1,false,true],
+  ['Árbol con banco circular',4,3],['Jardín vertical Nexo',5],['Listones con enredadera'],['Librero empotrado'],
+  ['Reloj de pared'],['Mural de montañas',3],['Ventanal de estudio',2],['Lámpara colgante'],
+  ['Macetero de madera',2],['Puf'],['Barra de café',3],['Señal de colores',1,1,false,true],
+  ['Mampara lateral'],['Alfombra tejida',1,1,false,true],['Lámpara de pie'],['Panel de notas',2],
+  ['Rincón de lectura',2],['Cuadro botánico'],['Mural de formas',3],['Banco de roble',2],['Alfombra de bienvenida',4,2]
+ ].map(([nombre,ancho=1,alto=1,escritorio=false,caminable=false],i)=>({key:i+1,nombre,ancho,alto,escritorio,caminable:caminable||i+1===79||(i+1>=38&&i+1<=44),tipo:caminable?'piso':[47,50,56,71].includes(i+1)?'pared':'mueble'}))]
  const code=(key,color=0,top=0,accent=0)=>-(key*1000+color*100+top*10+accent)
  function part(c,catalog){
   if(c>=0)return catalog?.get(c)

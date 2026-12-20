@@ -328,7 +328,7 @@ function Build(){
  {regular()&&rights.structure&&<details className="block"><summary>Estructura y pisos</summary>
  <Floors/><div className="inline">{toolButton('Trazar pared','wall')}<button aria-pressed={tool==='paint'&&key(part)===13} onClick={()=>choose('paint',P.code(13,color))}>Mampara</button>{toolButton('Borrar','erase')}</div>
  <div className="swatches">{b.controls.palette.map((c,i)=><button key={c} aria-label={'Acabado '+(i+1)} aria-pressed={color===i} style={{background:c}} onClick={()=>selectColor(i)}/>)}</div>
- <div className="gallery">{[47,50,56].map(i=><button key={i} onClick={()=>choose('paint',P.code(i,color))}><img src={thumb(P.code(i,color))} alt=""/>{P.pieces[i].nombre}</button>)}{[...b.library.values()].filter(i=>!i.archived&&i.tipo==='pared').map(i=><button key={i.codigo} onClick={()=>choose('paint',i.codigo)}><img loading="lazy" src={thumb(i.codigo)} alt=""/>{i.nombre}</button>)}</div>
+ <div className="gallery">{[47,50,56,71].map(i=><button key={i} onClick={()=>choose('paint',P.code(i,color))}><img src={thumb(P.code(i,color))} alt=""/>{P.pieces[i].nombre}</button>)}{[...b.library.values()].filter(i=>!i.archived&&i.tipo==='pared').map(i=><button key={i.codigo} onClick={()=>choose('paint',i.codigo)}><img loading="lazy" src={thumb(i.codigo)} alt=""/>{i.nombre}</button>)}</div>
  <small>Arrastrá entre dos casillas. Las paredes se unen automáticamente.</small>
  <button onClick={()=>{if(confirm('¿Vaciar muebles y acabados sin borrar puertas ni zonas?'))mutate(m=>{
   for(let i=0;i<m.size.size;i++)if(m.cells[i]&&m.cells[i]<60&&!m.details[anchor(m,i)]?.locked){m.cells[i]=1;m.tiles[i]=0;m.items[i]=0;delete m.details[i]}
@@ -348,7 +348,7 @@ function Build(){
  </details>
  </>
 }
-const groups:Record<string,number[]>={'Todo':[],'Muebles':[1,2,3,4,5,6,7,9,10,28,34,37,45,51],'Tecnología':[21,22,23,29,16,32,33,35],'Deco':[8,11,14,15,20,24,25,26,27,30,36,48,49,52,53,55,57],'Cocina':[17,18,19,31,46,54],'Accesos':[38,39,40,41,42,43,44],'Pisos':[],'Conjuntos':[]}
+const groups:Record<string,number[]>={'Todo':[],'Muebles':[1,2,3,4,5,6,7,9,10,28,34,37,45,51,59,62,68,75,78],'Tecnología':[21,22,23,29,16,32,33,35],'Deco':[8,11,14,15,20,24,25,26,27,30,36,48,49,52,53,55,57,60,61,63,64,65,66,67,70,73,74,76,77,79],'Cocina':[17,18,19,31,46,54,69],'Accesos':[38,39,40,41,42,43,44],'Pisos':[27,58,70,72],'Conjuntos':[]}
 const images=new Map<number,string>()
 function thumb(code:number){
  if(code>0)return b.previewPiece(code)
@@ -358,7 +358,7 @@ function thumb(code:number){
 function Decorate(){
  const [query,search]=useState(''),[group,category]=useState('Todo')
  const rights=b.auth.rights
- const options=[...P.pieces.slice(1).filter(p=>!!p&&![12,13,47,50,56].includes(p.key)).map(p=>({code:P.code(p.key,color),name:p.nombre})),
+ const options=[...P.pieces.slice(1).filter(p=>!!p&&![12,13,47,50,56,71].includes(p.key)).map(p=>({code:P.code(p.key,color),name:p.nombre})),
  ...[...b.library.values()].filter(i=>!i.archived&&i.tipo!=='pared').map(i=>({code:i.codigo,name:i.nombre}))]
  const list=options.filter(o=>o.name.toLowerCase().includes(query.toLowerCase())&&(group==='Todo'||groups[group]?.includes(key(o.code))))
  if(!regular())return <div className="tip">La planta baja conserva su dibujo original. Un administrador puede preparar las 15 oficinas en Construcción → Salón.</div>
@@ -377,7 +377,8 @@ function Decorate(){
 
  <input placeholder="Buscar objetos…" value={query} onChange={e=>{search(e.target.value);category('Todo')}}/>
  <div className="filters">{Object.keys(groups).map(g=><button key={g} aria-pressed={g===group} onClick={()=>{category(g);search('')}}>{g}</button>)}</div>
- {group==='Pisos'?<Floors/>:group==='Conjuntos'?<div className="gallery">{b.kits.map(([name],i)=><button key={i} aria-pressed={tool==='kit'&&kit===i} onClick={()=>{kit=i;choose('kit')}}>{name}</button>)}</div>:
+ {group==='Pisos'&&<Floors/>}
+ {group==='Conjuntos'?<div className="gallery">{b.kits.map(([name],i)=><button key={i} aria-pressed={tool==='kit'&&kit===i} onClick={()=>{kit=i;choose('kit')}}>{name}</button>)}</div>:
  <div className="gallery">{list.map(({code,name})=><button draggable key={code} onDragStart={e=>{e.dataTransfer.setData('application/x-nexo',String(code));choose('paint',code)}} aria-pressed={part===code&&tool==='paint'} onClick={()=>choose('paint',code)}>
  <img draggable={false} loading="lazy" src={thumb(code)} alt=""/><span>{name}</span></button>)}</div>}
  {!list.length&&query&&<small>No encontramos ese objeto.</small>}

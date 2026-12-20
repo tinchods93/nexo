@@ -1,7 +1,7 @@
 import {bridge as b,type Draft} from './bridge'
 const P=b.plan
 export const key=(code:number)=>P.part(code,b.library)?.key??0
-export const wall=(code:number)=>[12,13,47,50,56].includes(key(code))||b.library.get(code)?.tipo==='pared'
+export const wall=(code:number)=>[12,13,47,50,56,71].includes(key(code))||b.library.get(code)?.tipo==='pared'
 export function anchor(d:Draft,i:number){
  if(d.items[i])return i
  return d.items.findIndex((c,n)=>c&&P.span(n,P.part(c,b.library)!,d.size)?.includes(i))

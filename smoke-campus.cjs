@@ -67,12 +67,28 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path')
   }
   if(process.env.CAMPUS_COPY)fs.writeFileSync('.preview/planta.png',Buffer.from(await a.evaluate(()=>sceneArt().toDataURL().split(',')[1]),'base64'))
   await shot('entrada')
+  const spawn=await a.evaluate(()=>[me.x,me.y])
+  const visit=async (x,y)=>{
+   await a.evaluate(([x,y])=>walkTo(x,y),[x,y])
+   await a.waitForFunction(([x,y])=>Math.hypot(me.x-x,me.y-y)<6&&!me.path.length,[x,y],{timeout:10000})
+  }
+  await visit(...Plan.center(11*40+19,size))
+  await shot('patio')
+  await visit(...spawn)
   await a.click('#build')
   await btn('Decoración').click()
   const tile=async(x,y,hover=false)=>{
    const rect=await a.locator('#world').boundingBox()
    await a.mouse[hover?'move':'click'](rect.x+(x*32+16)*rect.width/1280,rect.y+(y*32+60)*rect.height/836)
   }
+  const tree=room.items.findIndex(c=>Plan.part(c)?.key===59)
+  assert.ok(tree>=0)
+  await tile(tree%40+1,Math.floor(tree/40)+1)
+  await a.getByText('Árbol con banco circular',{exact:true}).waitFor()
+  await btn('Eliminar objeto').click()
+  await a.waitForFunction(i=>!draftItems[i],tree)
+  await btn('↶ Deshacer').click()
+  await a.waitForFunction(i=>Plan.part(draftItems[i])?.key===59,tree)
   await tile(3,1)
   await btn('Monitor · 1').click()
   await a.keyboard.press('Delete')

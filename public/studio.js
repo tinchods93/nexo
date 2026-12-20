@@ -153,6 +153,9 @@ function paintStudio(){
  const {W,H}=Plan.pixels(d)
  resizeStudio(d)
  const wallCount=walls.length
+ // Mantener estable la textura cuando se mueve una pieza o cambia la presencia.
+ const prevSeed=seed
+ seed=5321
  g.clearRect(0,0,W,H)
  panel(0,0,W,H-13)
  if(!me.floor){
@@ -165,11 +168,11 @@ function paintStudio(){
   poster(99+x*190,11,tints[x%3+2],'#453666')
  }
  walls.length=wallCount
- r(0,44,W,d.h*32,'#17182f')
+ floor(0,44,W,d.h*32,['#cf9166','#f1bd86','#f8cd95','#f3c68e'])
  for(const [i,v] of board.entries()){
   const [x,y]=Plan.center(i,d),kind=v%10
   if(v){
-   floor(x-16,y-16,32,32,grounds[kind],kind!==1)
+   if(kind!==1)floor(x-16,y-16,32,32,grounds[kind],true)
    const edge=grounds[kind][0]
    if(kind>=3){
     if(board[i-d.w]%10!==kind)r(x-16,y-16,32,2,edge)
@@ -178,11 +181,26 @@ function paintStudio(){
     if(i%d.w===d.w-1||board[i+1]%10!==kind)r(x+14,y-16,2,32,edge)
    }
    if(!board[i+d.w])r(x-16,y+13,32,3,'#71485f')
-  }else for(let k=-12;k<=12;k+=8)r(x+k,y,1,1,'#454568')
+  }else{r(x-16,y-16,32,32,'#17182f');for(let k=-12;k<=12;k+=8)r(x+k,y,1,1,'#454568')}
   const tile=v&&(draftTiles||tiles)?.[i],img=tile&&spriteOf(tile)
-  if(tile<0&&Plan.part(tile).key===58)drawPiece(Plan.part(tile),x,y)
+  if(tile<0&&[58,70].includes(Plan.part(tile).key))drawPiece(Plan.part(tile),x,y)
   else if(tile<0)drawRug(x,y,i,d,draftTiles||tiles,tile)
   else if(img)g.drawImage(img,x-16,y-16,32,32)
+ }
+ const furniture=draftItems||items||[]
+ // Luz de los ventanales y sombras de contacto sobre los materiales del piso.
+ for(const [i,c] of furniture.entries()){
+  if(c>=0)continue
+  const part=Plan.part(c),[x,y]=Plan.center(i,d),k=part.key
+  if([14,52,65].includes(k)){
+   for(let j=0;j<62;j++){
+    const offset=Math.floor(j/3),width=part.ancho*32-18
+    for(let t=0;t<3;t++)r(x-9+offset+t*Math.floor(width/3),y+16+j,Math.floor(width/3)-2,1,j<29?'#ffedb152':'#ffedb128')
+   }
+  }
+  if([47,48,49,52,55,60,61,62,63,64,65,66,69,74,76,77].includes(k)){
+   r(x-16,y+16,part.ancho*32,4,'#44212f2e')
+  }
  }
  const [ex,ey]=Plan.center(d.start,d)
  carpet(ex-15,ey-13,30,25,['#58519c','#443979','#c0a6fc'])
@@ -204,6 +222,7 @@ function paintStudio(){
  for(const [i,c] of ((draftItems||items)||[]).entries()){
   if(c<0){
    const part=Plan.part(c),[x,y]=Plan.center(i,d),detail=(draft?draftDetails:details)[i]
+   seed=2000+i*13
    drawFurniture(c,detail,x,y)
    if(draft&&detail?.locked)box(x-14,y+6,7,7,'#ffce63')
    if(part.key===12)for(const step of [-1,1,-d.w,d.w]){
@@ -220,7 +239,7 @@ function paintStudio(){
   const [x,y]=Plan.center(i,d)
   g.drawImage(img,x-16,y-16,item.ancho*32,item.alto*32)
  }
- drawZones(board,draftAreas||areas);if(track&&raceMode)raceMode.paint(g,W,H,me.checkpoint);g=lastG
+ drawZones(board,draftAreas||areas);if(track&&raceMode)raceMode.paint(g,W,H,me.checkpoint);g=lastG;seed=prevSeed
 }
 function updateGrid(){
  blocked=Plan.cover(items,catalog,roomShape).blocked
@@ -397,7 +416,7 @@ function snapshot(){
 function previewPiece(code){
  const part=Plan.part(code,catalog)
  if(code>0)return '/sprites/'+code+'.png?v='+part.v
- return bitmap(part.ancho*32+8,60,()=>drawPiece(part,20,42)).toDataURL()
+ return bitmap(part.ancho*32+8,60+(part.alto-1)*32,()=>drawPiece(part,20,42)).toDataURL()
 }
 function openDraft(){
  if(track||!ready||me.mic||me.cast){toast('Salí de la pista o apagá tu micrófono y pantalla antes de editar.');return}
