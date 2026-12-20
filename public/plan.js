@@ -38,7 +38,7 @@ const Plan=(()=>{
   ['Macetero de madera',2],['Puf'],['Barra de café',3],['Señal de colores',1,1,false,true],
   ['Mampara lateral'],['Alfombra tejida',1,1,false,true],['Lámpara de pie'],['Panel de notas',2],
   ['Rincón de lectura',2],['Cuadro botánico'],['Mural de formas',3],['Banco de roble',2],['Alfombra de bienvenida',4,2]
- ].map(([nombre,ancho=1,alto=1,escritorio=false,caminable=false],i)=>({key:i+1,nombre,ancho,alto,escritorio,caminable:caminable||i+1===79||(i+1>=38&&i+1<=44),tipo:caminable?'piso':[47,50,56,71].includes(i+1)?'pared':'mueble'}))]
+ ].map(([nombre,ancho=1,alto=1,escritorio=false,caminable=false],i)=>({key:i+1,nombre,ancho,alto,escritorio,caminable:caminable||i+1===6||i+1===28||i+1===79||(i+1>=38&&i+1<=44),tipo:caminable?'piso':[47,50,56,71].includes(i+1)?'pared':'mueble'}))]
  const code=(key,color=0,top=0,accent=0)=>-(key*1000+color*100+top*10+accent)
  function part(c,catalog){
   if(c>=0)return catalog?.get(c)
@@ -164,8 +164,10 @@ const Plan=(()=>{
   return out
  }
  // catalog: Map código → {tipo,ancho,alto,caminable,escritorio}. Devuelve celdas bloqueadas y escritorios.
+ // Cada plaza se identifica por una casilla. La posición visual sigue al cojín.
+ const seatsFor=new Set([6,7,28,34,37,59,68,75,78])
  function cover(items,catalog,d=base){
-  const blocked=new Set(),desks=new Set()
+  const blocked=new Set(),desks=new Set(),seats=new Map()
   for(const [i,c] of (items||[]).entries()){
    const item=c&&part(c,catalog)
    if(!item||item.tipo==='piso')continue
@@ -173,8 +175,16 @@ const Plan=(()=>{
    if(!cells)continue
    if(!item.caminable)for(const j of cells)blocked.add(j)
    if(item.escritorio)desks.add(i)
+   if(c<0&&seatsFor.has(item.key)){
+    // El banco del árbol sólo tiene plazas en el borde frontal.
+    for(const j of cells.slice(-item.ancho)){
+     const [x,y]=center(j,d),offset=(j-i)%item.ancho-(item.ancho-1)/2
+     const spacing=item.key===37?22:item.key===7?26:item.key===59?27:32
+     seats.set(j,{key:item.key,color:item.color,x:x+offset*(spacing-32),y:y+(item.key===59?-4:0)})
+    }
+   }
   }
-  return {blocked,desks}
+  return {blocked,desks,seats}
  }
  const layer=(a,d)=>a==null||Array.isArray(a)&&a.length===d.size&&a.every(c=>Number.isSafeInteger(c)&&(c>=0||!!part(c)))
  // Revisa las capas del catálogo de un plano y quita los códigos que ya no existen.

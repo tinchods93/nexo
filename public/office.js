@@ -327,7 +327,7 @@ function move(a,dt){
   dy=+(!!(keys.s||keys.arrowdown))-(!!(keys.w||keys.arrowup))
  }
  if(dx||dy){
-  a.path=[];let step=amt/Math.hypot(dx,dy)
+  pendingSeat=-1;a.path=[];let step=amt/Math.hypot(dx,dy)
   if(canMove(a.x+dx*step,a.y))a.x+=dx*step
   if(canMove(a.x,a.y+dy*step))a.y+=dy*step
  }else if(a.path.length){
@@ -342,7 +342,45 @@ function move(a,dt){
  a.walk=old!==a.x||oy!==a.y?a.walk+dt:0
 }
 
-function walkTo(x,y){updateGrid();go(me,x,y);target=me.path[0]}
+let pendingSeat=-1
+function walkTo(x,y){
+ pendingSeat=-1
+ updateGrid();go(me,x,y);target=me.path[0]
+}
+function inSeatRange(seat,x,y){
+ return Math.hypot(x-seat.x,y-seat.y)<=48&&roomOf(me)===roomOf({floor:me.floor,x:seat.x,y:seat.y})
+}
+function occupied(i){
+ return [...people.values()].some(p=>p.floor===me.floor&&p.sitting===i)
+}
+function nearestSeat(){
+ let best=-1,distance=Infinity
+ for(const [i,s] of seatSpots){
+  const delta=Math.hypot(s.x-me.x,s.y-me.y)
+  if(delta<distance&&inSeatRange(s,me.x,me.y)&&!occupied(i)){best=i;distance=delta}
+ }
+ return best
+}
+function sitAt(i){
+ if(!ready||draft||me.racing||crossing)return
+ if(me.sitting!=null){
+  pendingSeat=-1;send({type:'sit',seat:me.sitting});return
+ }
+ const seat=seatSpots.get(i)
+ if(!seat)return
+ if(occupied(i))return toast('Este asiento está ocupado.')
+ keys={}
+ if(inSeatRange(seat,me.x,me.y)){me.path=[];target=null}
+ else walkTo(seat.x,seat.y)
+ pendingSeat=i
+}
+function finishSeating(x,y){
+ if(pendingSeat<0||me.path.length)return
+ const i=pendingSeat,seat=seatSpots.get(i)
+ pendingSeat=-1
+ if(!seat||!inSeatRange(seat,x,y))return toast('Acercate al asiento desde el mismo espacio.')
+ send({type:'sit',seat:i})
+}
 function scale(factor){zoom=factor?Math.min(3.5,Math.max(modular()&&!me.floor ? .55:.8,zoom*factor)):1}
 $('plus').onclick=()=>scale(1.2);$('minus').onclick=()=>scale(1/1.2);$('center').onclick=()=>scale(0)
 window.onkeydown=e=>{
@@ -350,8 +388,11 @@ window.onkeydown=e=>{
  if(draft)return
  if(e.key==='Escape'){if(pickerTarget)hidePicker(true);else show('');return}
  if(pickerTarget||draft)return
- if(e.target.matches('input,textarea,select')||e.metaKey||e.ctrlKey||e.altKey)return
+ if(e.target.isContentEditable||e.target.matches('input,textarea,select')||e.metaKey||e.ctrlKey||e.altKey)return
  const k=e.key.toLowerCase()
+ if(k==='e'&&!e.repeat&&ready&&!me.racing){
+  e.preventDefault();sitAt(me.sitting??nearestSeat());return
+ }
  if(['a','d','s','w','arrowup','arrowright','arrowdown','arrowleft'].includes(k)){keys[k]=true;e.preventDefault()}
  if(k==='enter'&&!e.target.matches('button')){e.preventDefault();show('chat')}
  if(k==='+'||k==='=')scale(1.2)
@@ -365,9 +406,10 @@ stage.onclick=e=>{
  input.blur();$('reactBox').hidden=true
  const bounds=world.getBoundingClientRect(),x=(e.clientX-bounds.x)*Plan.pixels(roomShape).W/bounds.width,y=(e.clientY-bounds.y)*Plan.pixels(roomShape).H/bounds.height
  const a=[...people.values()].find(a=>a.floor===me.floor&&Math.abs(a.x-x)<10&&y>a.y-27&&y<=a.y+4)
- const portal=gateAt(x,y)
+ const portal=gateAt(x,y),i=Plan.index(x,y,roomShape)
  if(!modular()&&y>=285&&Math.abs(x-288)<33)walkTo(288,296)
  else if(portal>=0){stand=-1;walkTo(...Plan.center(portal,roomShape))}
+ else if(!me.racing&&seatSpots.has(i))sitAt(i)
  else if(a)inspect(a);else if(!me.racing)walkTo(x,y)
 }
 function draw(now){
@@ -385,7 +427,7 @@ function draw(now){
   if(sig!==lastPos&&now-lastSent>=50){
    window.Nexo?.seat();send({type:'move',floor:me.floor,x,y,dir:me.dir});lastSent=now;lastPos=sig
   }
-  if(!draft&&sig===lastPos)checkGate(x,y)
+  if(!draft&&sig===lastPos){checkGate(x,y);if(!crossing)finishSeating(x,y)}
   for(const a of people.values())if(a!==me&&a.floor===me.floor){
    const dx=a.tx-a.x,dy=a.ty-a.y,d=Math.hypot(dx,dy)
    a.walk=d>.4?a.walk+dt:0
@@ -408,8 +450,8 @@ function draw(now){
  if(!draft&&me)for(const a of people.values()){
   if(a.floor!==me.floor)continue
   const step=a.walk?Math.sign(Math.sin(18*a.walk)):0
-  const [x,y]=a.sitting!=null?Plan.center(a.sitting,roomShape):[a.x,a.y]
-  const frame=[a.look,step,a.dir,a.scarf||0,!!a.racing,a.sitting!=null].join('-')
+  const seat=seatSpots.get(a.sitting),{x,y}=seat||a
+  const frame=[a.look,step,a.dir,a.scarf||0,!!a.racing,seat?.key,seat?.color,seat&&blocked.has(a.sitting-roomShape.w)].join('-')
   actors.push({id:a.id,x:Math.round(x),y:Math.round(y),frame,art:()=>avatarArt(a,step)})
   a.tag.style.left=x/width*100+'%';a.tag.style.top=(y-29)/height*100+'%'
   if(!a.bubble.hidden){
@@ -466,6 +508,6 @@ window.nexoBridge={
   const p=Plan.part(v.code,catalog)
   return bitmap(p.ancho*32+32,p.alto*32+48,()=>drawFurniture(v.code,v.detail,32,48))
  },
- action(...args){return send(...args)},toast,show,visit,inspect,area,walkTo,walkExit,icon,
+ action(...args){return send(...args)},toast,show,visit,inspect,area,walkTo,sitAt,nearestSeat,walkExit,icon,
  frame:draw, installRace(mod){if(track){raceMode=mod;mod.reset();paintStudio()}},
 }

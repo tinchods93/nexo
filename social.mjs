@@ -409,9 +409,10 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
    const r=room(p),i=m.seat
    if(p.sitting!=null)p.sitting=null
    else{
-    if(!Number.isInteger(i)||![6,28].includes(Plan.part(r.items?.[i])?.key))return notice(p,'Acercate a una silla libre.')
-    const [x,y]=Plan.center(i,shape(p))
-    if(Math.hypot(p.x-x,p.y-y)>48||here(p).some(u=>u.person.sitting===i)||zone({...p,x,y})!==z)return notice(p,'La silla está ocupada o fuera de tu espacio.')
+    const seat=cover(r).seats.get(i)
+    if(!seat)return notice(p,'Acercate a un asiento libre.')
+    const {x,y}=seat
+    if(Math.hypot(p.x-x,p.y-y)>48||here(p).some(u=>u.person.sitting===i)||zone({...p,x,y})!==z)return notice(p,'El asiento está ocupado o fuera de tu espacio.')
     p.sitting=i
    }
    announce(p);return

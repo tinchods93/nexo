@@ -14,7 +14,7 @@ function locationName(i){
 let areas=[],draftAreas=null,roomName='',gates={},exitName='',crossing=false,stand=-1
 let office2=null,activeId=null
 // Catálogo del backoffice: códigos → datos, imágenes cacheadas y capas del salón (tiles = pisos, items = objetos).
-let catalog=new Map(),tiles=null,items=null,draftTiles=null,draftItems=null,blocked=new Set(),repaint=0
+let catalog=new Map(),tiles=null,items=null,draftTiles=null,draftItems=null,blocked=new Set(),seatSpots=new Map(),repaint=0
 const sprites=new Map(),blank=()=>Array(draftShape.size).fill(0)
 function spriteOf(c){
  const item=catalog.get(c)
@@ -242,7 +242,7 @@ function paintStudio(){
  drawZones(board,draftAreas||areas);if(track&&raceMode)raceMode.paint(g,W,H,me.checkpoint);g=lastG;seed=prevSeed
 }
 function updateGrid(){
- blocked=Plan.cover(items,catalog,roomShape).blocked
+ ;({blocked,seats:seatSpots}=Plan.cover(items,catalog,roomShape))
  const {W,H}=Plan.pixels(roomShape)
  stride=W/4;grid.length=stride*H/4
  for(let y=0;y<H/4;y++)for(let x=0;x<stride;x++)grid[y*stride+x]=canMove(x*4,y*4)
@@ -257,6 +257,7 @@ function studioWelcome(m){
  if(resume)window.Nexo?.recoverDraft()
 }
 function loadRoom(m){
+ pendingSeat=-1
  lastOperation=m.operation
  details=m.details||{};track=!!m.track;paintVersion++;raceMode=null
  if(track)window.Nexo?.circuit()
@@ -270,6 +271,7 @@ function loadRoom(m){
  updateGrid();syncFloor()
 }
 function syncFloor(){
+ window.Nexo?.seat()
  $('floorSwitch').textContent=(me.floor?'↩ ':'↓ ')+exitName
  $('floorSwitch').title='Caminar a la puerta de '+exitName
  $('build').hidden=track||!(accessState.rights.build||accessState.rights.own||accessState.rights.common||accessState.rights.other)
@@ -305,6 +307,7 @@ function studioEvent(m){
   syncFloor();refresh()
  }
  if(m.type==='plan'){
+  pendingSeat=-1
   lastOperation=m.operation
   ;({cells,locks,rev,areas,roomName,gates,exitName,meetings,tiles,items,closedDoors=[],doorTargets={},triggers={},accessAreas:portals=[]}=m)
   roomShape=shapeOf(m);details=m.details||{}
@@ -317,7 +320,7 @@ function studioEvent(m){
  if(m.type==='presence'&&p){
   const {mic,cast,look,tint,desk}=m
   if(p===me&&m.racing!==p.racing){raceMode?.reset();me.path=[];keys={}}
-  Object.assign(p,m);window.Nexo?.update()
+  Object.assign(p,m);window.Nexo?.seat();window.Nexo?.update()
   if(me===p){
    pick(look);$('portrait').src=avatars[look]
    localStorage.setItem('officeLook',look);sessionStorage.setItem('active',JSON.stringify({look,name:me.name}))
@@ -384,8 +387,14 @@ function avatarArt(a,step){
  return bitmap(48,48,()=>{
   oval(24,40,10,3,shade)
   if(a.racing&&raceMode)return raceMode.car(g,a.dir,tints[a.look%6])
-  const y=a.sitting!=null?36:40
-  sprite(a.look,24,y,step,a.dir)
+  const chair=seatSpots.get(a.sitting)
+  const y=chair?chair.key===7?42:38:40
+  const atDesk=chair?.key===6&&a.sitting>=roomShape.w&&blocked.has(a.sitting-roomShape.w)
+  sprite(a.look,24,y,chair?0:step,atDesk?'up':chair?'down':a.dir)
+  if(atDesk){
+   box(14,32,21,12,palette[chair.color],ink,2)
+   r(17,34,15,2,'#ffffff58');r(22,41,5,5,ink)
+  }
   if(a.scarf){box(18,y-13,12,4,tints[a.scarf-1]);r(27,y-10,3,4,tints[a.scarf-1])}
  })
 }
@@ -401,6 +410,7 @@ function endBuild(){
  document.body.classList.remove('building');paintStudio();syncFloor()
 }
 function toDraft(model){
+ pendingSeat=-1
  draft=model.cells;draftItems=model.items;draftAreas=model.areas;draftTiles=model.tiles
  draftPortals=model.portals;draftClosed=model.closedDoors;draftMeetings=model.meetings;draftDetails=model.details;draftShape=model.size
  selectedZone=model.zone

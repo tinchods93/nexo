@@ -62,7 +62,7 @@ function Actions(){
   if(!b.preview||!me.floor)return null
   return <>{Object.entries(b.names).slice(0,2).map(([i,name])=><button key={i} onClick={()=>b.walkTo(...(b.plan.center(+i,b.model.roomShape) as [number,number]))}>{name} →</button>)}</>
  }
- return <button onClick={()=>b.action({type:'sit',seat:lastSeat})}>{me.sitting!=null?'Levantarme':'Sentarme'}</button>
+ return <button aria-keyshortcuts="E" onClick={()=>b.sitAt(me.sitting??lastSeat)}>{me.sitting!=null?'Levantarme':'Sentarme'} <kbd aria-hidden="true">E</kbd></button>
 }
 const api={
  get dirty(){return !!editor?.dirty()},
@@ -125,15 +125,7 @@ const api={
  },
  seat(){
   if(!b.user||b.editing)return
-  const {items,roomShape}=b.model
-  let i=-1,distance=48
-  const taken=new Set(b.team.filter(a=>a.floor===b.user.floor&&a!==b.user).map(a=>a.sitting))
-  items?.forEach((code,n)=>{
-   if(!code||taken.has(n)||![6,28].includes(b.plan.part(code)?.key??0))return
-   const [x,y]=b.plan.center(n,roomShape)
-   const delta=Math.hypot(x-b.user.x,y-b.user.y)
-   if(delta<=distance){i=n;distance=delta}
-  })
+  const i=b.nearestSeat()
   if(i!==lastSeat){lastSeat=i;api.update()}
  }
 }
