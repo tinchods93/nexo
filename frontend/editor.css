@@ -73,3 +73,6 @@ body.building aside{width:380px}
 .studio .permissions details{margin-top:12px}
 .studio .permissions small{display:block;color:#c1c3db;line-height:1.5}
 @media(max-width:370px){#builder .studio .modes button{font-size:11px;padding:5px 2px}}
+.surfaceSelection{position:absolute;pointer-events:none;z-index:2;color:#63ffda;background:#2fffc02e;box-shadow:inset 0 0 0 2px currentColor,0 0 0 1px #14213ca6}
+.surfaceSelection.invalid{color:#ff8292;background:#ff455438}
+.surfaceSelection span{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;background:#17182f;border:1px solid currentColor;border-radius:7px;box-shadow:0 2px 5px #16152560;padding:3px 8px;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}

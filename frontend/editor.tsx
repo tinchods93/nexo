@@ -121,6 +121,24 @@ function convert(m:Draft,i:number){
  }
  return i
 }
+function surfaceTool(){
+ return tool==='floor'||tool==='paint'&&P.part(part,b.library)?.tipo==='piso'
+}
+function paintSurface(m:Draft,start:number,end:number){
+ for(const n of stroke(m,start,end,true)){
+  if(tool==='paint'){place(m,n,part);continue}
+  if(n===m.size.start)continue
+  if(!brush){
+   if(!m.cells[n])continue
+   if(m.portals.some(a=>a.tiles.includes(n)))throw Error('Retirá el acceso antes de quitar el piso.')
+   if(m.cells[n]>=60)throw Error('Retirá primero la puerta.')
+   erase(m,n);m.cells[n]=m.tiles[n]=m.areas[n]=0
+  }else{
+   if(!b.auth.rights.structure||!b.auth.rights.build)check(m,n)
+   m.cells[n]=m.cells[n]-m.cells[n]%10+brush;m.tiles[n]=0
+  }
+ }
+}
 function apply(start:number,i:number,point:{x:number;y:number}){
  if(start<0||i<0||tab==='roles'||tab==='manage')return
  if(tool==='pick'){
@@ -149,6 +167,7 @@ function apply(start:number,i:number,point:{x:number;y:number}){
   return
  }
  mutate(m=>{
+  if(surfaceTool())return paintSurface(m,start,i)
   if(tool==='paint'){
    place(m,i,part,-1,false,point)
    focus=child=-1;tool='pick';return
@@ -172,24 +191,13 @@ function apply(start:number,i:number,point:{x:number;y:number}){
    m.portals.push({tiles,target:null,arrival:null,mode:'both',roles:['Admin','Miembro','Constructor','Invitado'],enabled:true,w:18,h:8,name:''})
    tool='pick';return
   }
-  for(const n of stroke(m,start,i,['zone','clear','floor'].includes(tool))){
+  for(const n of stroke(m,start,i,['zone','clear'].includes(tool))){
    if(n===m.size.start)continue
    if(tool==='zone'||tool==='clear'){
     if(m.cells[n]&&m.cells[n]<60)m.areas[n]=tool==='zone'?m.zone:0
    }else if(tool==='wall'){
     if(key(m.items[n])!==12)place(m,n,P.code(12,color))
    }else if(tool==='erase')erase(m,n)
-   else if(tool==='floor'){
-    if(!brush){
-     if(!m.cells[n])continue
-     if(m.portals.some(a=>a.tiles.includes(n)))throw Error('Retirá el acceso antes de quitar el piso.')
-     if(m.cells[n]>=60)throw Error('Retirá primero la puerta.')
-     erase(m,n);m.cells[n]=m.tiles[n]=m.areas[n]=0
-    }else{
-     if(!b.auth.rights.structure||!b.auth.rights.build)check(m,n)
-     m.cells[n]=m.cells[n]-m.cells[n]%10+brush;m.tiles[n]=0
-    }
-   }
   }
  })
 }
@@ -240,12 +248,45 @@ function selectColor(c:number){
 }
 function bind(){
  const canvas=document.getElementById('stage')!
- let start=-1
- const down=(e:PointerEvent)=>{if(e.button!==0)return;(document.activeElement as HTMLElement)?.blur();start=tile(e);canvas.setPointerCapture(e.pointerId)}
+ const world=document.getElementById('world')!
+ const selection=document.createElement('div')
+ selection.className='surfaceSelection';selection.hidden=true
+ const label=document.createElement('span')
+ selection.append(label);world.append(selection)
+ let start=-1,lastTile=-1
+ function previewArea(i:number){
+  if(i===lastTile)return
+  lastTile=i
+  const [x,y]=P.center(start,d.size),[endX,endY]=P.center(i,d.size)
+  const width=Math.abs(endX-x)+32,height=Math.abs(endY-y)+32,{W,H}=P.pixels(d.size)
+  Object.assign(selection.style,{left:(Math.min(x,endX)-16)*100/W+'%',top:(Math.min(y,endY)-16)*100/H+'%',
+   width:width*100/W+'%',height:height*100/H+'%'})
+  let valid=true
+  // Sólo Vacío puede retirar mobiliario y zonas además del revestimiento.
+  const preview=tool==='floor'&&!brush?structuredClone(d):{...d,cells:d.cells.slice(),tiles:d.tiles.slice()}
+  try{paintSurface(preview,start,i)}catch{valid=false}
+  selection.classList.toggle('invalid',!valid)
+  label.textContent=(valid?'':'×  ')+width/32+' × '+height/32
+  selection.hidden=false
+  const box=selection.getBoundingClientRect(),map=world.parentElement!.getBoundingClientRect()
+  const right=endX>=x,bottom=endY>=y
+  const clamp=(v:number,min:number,max:number)=>Math.max(min,Math.min(v,max))
+  label.style.left=clamp(right?box.width:0,map.left+35-box.left,map.right-35-box.left)+'px'
+  label.style.top=clamp(bottom?box.height:0,map.top+15-box.top,map.bottom-15-box.top)+'px'
+  b.hover(-1,true)
+ }
+ const down=(e:PointerEvent)=>{
+  if(e.button!==0||!e.isPrimary)return
+  ;(document.activeElement as HTMLElement)?.blur()
+  start=tile(e);canvas.setPointerCapture(e.pointerId)
+  if(start>=0&&surfaceTool())previewArea(start)
+ }
  const move=(e:PointerEvent|DragEvent)=>{
   e.preventDefault()
+  if('isPrimary' in e&&!e.isPrimary)return
   const i=tile(e)
-  if(i<0){b.hover(-1,true);return}
+  if(i<0){leave();return}
+  if(start>=0&&surfaceTool()){previewArea(i);return}
   if(tool==='door'&&start>=0){
    const tiles=stroke(d,start,i,true)
    try{verifyArea(d,tiles);b.hover(i,true,tiles)}catch{b.hover(i,false,tiles)}
@@ -279,13 +320,17 @@ function bind(){
    b.hover(i,valid,tiles,ghost)
   }else b.hover(i,i!==d.size.start,tool==='pick'?[]:[i])
  }
- const up=(e:PointerEvent)=>{if(start>=0)apply(start,tile(e),point(e));start=-1;b.hover(-1,true)}
- const leave=()=>b.hover(-1,true)
+ const leave=()=>{lastTile=-1;selection.hidden=true;b.hover(-1,true)}
  const cancel=()=>{start=-1;leave()}
+ const up=(e:PointerEvent)=>{
+  if(!e.isPrimary||e.button!==0)return
+  if(start>=0)apply(start,tile(e),point(e))
+  cancel()
+ }
  const drop=(e:DragEvent)=>{e.preventDefault();const i=tile(e);if(e.dataTransfer?.types.includes('application/x-nexo'))apply(i,i,point(e));cancel()}
  const keyboard=(e:KeyboardEvent)=>{
   if((e.target as HTMLElement)?.matches('input,select,textarea')||!b.editing)return
-  if(e.key==='Escape'){choose('pick')}
+  if(e.key==='Escape'){cancel();choose('pick')}
   else if(e.ctrlKey&&e.key.toLowerCase()==='z')history(!e.shiftKey)
   else if(e.ctrlKey&&e.key.toLowerCase()==='y')history(false)
   else if((focus>=0||portal>=0)&&e.key==='Delete'){if(!e.repeat)remove()}
@@ -298,7 +343,8 @@ function bind(){
  const handlers=Object.entries(events) as [string,EventListener][]
  handlers.forEach(([name,handler])=>canvas.addEventListener(name,handler))
  window.addEventListener('keydown',keyboard)
- return ()=>{handlers.forEach(([name,handler])=>canvas.removeEventListener(name,handler));window.removeEventListener('keydown',keyboard)}
+ window.addEventListener('blur',cancel)
+ return ()=>{selection.remove();window.removeEventListener('blur',cancel);handlers.forEach(([name,handler])=>canvas.removeEventListener(name,handler));window.removeEventListener('keydown',keyboard)}
 }
 function remove(){
  mutate(m=>{
@@ -520,7 +566,7 @@ export function Editor(){
  </div>
  <div className="changes">
  {tab!=='roles'&&<div className="inline"><button disabled={!past.length} onClick={()=>history()}>↶ Deshacer</button><button disabled={!future.length} onClick={()=>history(false)}>↷ Rehacer</button><small>{past.length} {past.length===1?'cambio':'cambios'}</small></div>}
- <div role="status" className={!valid||message?'issue':''}>{message||(!valid?'Revisá las zonas y los caminos a la salida.':tab==='roles'?'Los cambios de acceso se aplican al guardar.':tab==='manage'?'Al publicar se guardan todos los cambios del plano.':hints[tool])}</div>
+ <div role="status" className={!valid||message?'issue':''}>{message||(!valid?'Revisá las zonas y los caminos a la salida.':tab==='roles'?'Los cambios de acceso se aplican al guardar.':tab==='manage'?'Al publicar se guardan todos los cambios del plano.':surfaceTool()?'Arrastrá para cubrir un área. Esc para salir del pincel.':hints[tool])}</div>
  {tab!=='roles'&&<button className="primary" id="publish" disabled={!valid||!allowed||pending||conflict||!dirty()} onClick={save}>{pending?'Guardando…':tab==='build'||tab==='manage'?'Publicar plano':'Guardar cambios'}</button>}
  {conflict&&<button onClick={()=>{if(confirm('¿Descartar tu borrador y volver al plano vigente?'))begin(b.snapshot(),tab)}}>Recargar plano</button>}
  </div></div>

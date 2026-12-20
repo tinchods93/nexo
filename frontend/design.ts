@@ -64,10 +64,11 @@ export function onTable(d:Draft,a:number,point:{x:number;y:number}){
  return {x:d.details[a]?.flip?P.part(d.items[a])!.ancho*32-px:px,y:point.y-y}
 }
 export function place(d:Draft,i:number,c:number,source=-1,copy=false,point?:{x:number;y:number}){
- const a=anchor(d,i),obj=P.part(c,b.library)
+ const obj=P.part(c,b.library)
  check(d,i)
  assert(obj,'La pieza ya no está disponible.')
  if(obj.tipo==='piso'){assert(b.auth.rights.finishes,'No podés cambiar este piso.');d.tiles[i]=c;return i}
+ const a=anchor(d,i)
  if(source<0&&a>=0&&d.items[a]<0&&[1,2,3,4,5,45,46].includes(key(d.items[a]))&&P.support(c)){
   const detail=d.details[a]??={parts:[]}
   assert(!detail.locked,'La mesa está bloqueada.')
