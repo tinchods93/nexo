@@ -47,11 +47,13 @@ export function campus(d:Draft){
   [7,12,6,1,1,6,[62,65,76,63,61]],
   [27,12,6,2,2,3,[61,64,66,62]],
   [34,13,6,1,1,1,[62,52,49,61]],
-  [0,19,6,1,2,5,[61,74,65,62]],
-  [34,19,6,2,1,2,[61,63,65,76,62]]
+  [0,19,6,1,2,5,[61,65,0,0,62]],
+  [34,19,6,2,2,2,[61,0,0,65,62]]
  ] as const
  function row(x:number,y:number,keys:readonly number[],tone:number){
   for(const key of keys){
+   // Cero deja libre un casillero del frente para entrar desde el pasillo.
+   if(!key){x++;continue}
    item(x,y,key,[61,62,65,52,76].includes(key)?0:tone)
    x+=P.pieces[key].ancho
   }
@@ -77,7 +79,7 @@ export function campus(d:Draft){
  })
  for(const x of [7,15,24,32])for(let y=0;y<5;y++)item(x,y,y<3?56:71)
  for(const x of [6,33])for(const start of [7,13,19]){
-  for(let j=0;j<(start===19?2:4);j++)item(x,start+j,j===0?61:j===1?56:71)
+  for(let j=0;j<(start===19?5:4);j++)item(x,start+j,j===0?61:j===1?56:71)
  }
  for(const x of [13,26]){
   for(const y of [6,7,8,12,13,14])item(x,y,71)

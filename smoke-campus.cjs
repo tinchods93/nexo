@@ -70,11 +70,24 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path')
   const spawn=await a.evaluate(()=>[me.x,me.y])
   const visit=async (x,y)=>{
    await a.evaluate(([x,y])=>walkTo(x,y),[x,y])
-   await a.waitForFunction(([x,y])=>Math.hypot(me.x-x,me.y-y)<6&&!me.path.length,[x,y],{timeout:10000})
+   await a.waitForFunction(([x,y])=>Math.hypot(me.x-x,me.y-y)<6&&!me.path.length,[x,y],{timeout:16000})
   }
   await visit(...Plan.center(11*40+19,size))
   await shot('patio')
   await visit(...spawn)
+  for(const [column,divider,zone] of [[4,6,19],[35,33,20]]){
+   for(let y=21;y<=23;y++)assert.equal(Plan.part(room.items[y*size.w+divider])?.key,71)
+   const dest=Plan.center(size.w*21+column,size)
+   const route=await a.evaluate(([x,y])=>{
+    walkTo(x,y)
+    return [...new Set(me.path.map(([x,y])=>areas[Plan.index(x,y,roomShape)]))]
+   },dest)
+   assert.ok(route.includes(zone)&&!route.includes(1)&&!route.includes(3),'Recorrido por zonas '+route)
+   await a.waitForFunction(([x,y])=>Math.hypot(me.x-x,me.y-y)<6&&!me.path.length,dest,{timeout:16000})
+   await shot('acceso-'+zone)
+   await visit(...spawn)
+  }
+  console.log('Accesos desde el pasillo a Sol y Turquesa sin cruzar living ni cocina')
   await a.click('#build')
   await btn('Decoración').click()
   const tile=async(x,y,hover=false)=>{
