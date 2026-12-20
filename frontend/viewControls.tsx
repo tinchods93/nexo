@@ -36,6 +36,13 @@ class View {
   this.y=(h/2-top)/(height*sc)
   return {sc,left:Math.round(left),top:Math.round(top),h}
  }
+ focus(){
+  const a=b.focusArea
+  this.hand=false
+  this.x=a?.x??.5;this.y=a?.y??.5
+  this.zoom=a?Math.max(1,Math.min(2.25,.83/a.w,.82/a.h)):1
+  this.sync()
+ }
  scale(factor:number,e?:WheelEvent){
   const next=Math.max(1,Math.min(limit,this.zoom*factor))
   if(next===this.zoom&&factor)return
@@ -109,10 +116,11 @@ class View {
   }
  }
 }
-export function ViewControls(){
+export function ViewControls({zone,clear}:{zone:number;clear:()=>void}){
  const [,refresh]=useState(0)
  const [view]=useState(()=>new View(document.getElementById('map')!,()=>refresh(n=>n+1)))
  useLayoutEffect(()=>view.bind(),[view])
+ useLayoutEffect(()=>view.focus(),[view,zone])
  return createPortal(<div className="mapTools" onMouseDown={e=>e.preventDefault()} role="group" aria-label="Vista del plano">
   <button aria-label="Mover plano" title="Mover plano · También podés mantener Espacio y arrastrar" aria-pressed={view.hand||view.space} onClick={()=>{view.hand=!view.hand;view.sync()}}><Icon name="hand"/></button>
   <span/>
@@ -120,6 +128,6 @@ export function ViewControls(){
   <output>{Math.round(view.zoom*100)}%</output>
   <button aria-label="Acercar plano" title="Acercar" disabled={view.zoom===limit} onClick={()=>view.scale(1.25)}><Icon name="plus"/></button>
   <span/>
-  <button aria-label="Ver plano completo" title="Ver plano completo" onClick={()=>{view.scale(0)}}><Icon name="fit"/></button>
+  <button aria-label="Ver plano completo" title="Ver plano completo" onClick={()=>{view.scale(0);clear()}}><Icon name="fit"/></button>
  </div>,view.map)
 }

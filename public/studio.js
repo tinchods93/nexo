@@ -93,17 +93,51 @@ function drawZones(board,zones){
   g.fillText(!a.enabled?'×':a.mode==='both'?'↔':a.mode==='in'?'↓':'↑',x,y+5)
  }
 }
+// Usar la misma zona que el chat y la voz, incluso en la planta de dibujo fijo.
+function spaceArea(z,layout,shape){
+ const {W,H}=Plan.pixels(shape),path=new Path2D()
+ let left=W,top=H,right=0,bottom=0
+ for(let i=0;i<shape.size;i++){
+  const [x,y]=Plan.center(i,shape)
+  if(Plan.locationId(layout,{floor:me.floor,x,y},shape)!==z)continue
+  left=Math.min(left,x-16);top=Math.min(top,y-16)
+  right=Math.max(right,x+16);bottom=Math.max(bottom,y+16)
+  path.rect(x-16,y-16,32,32)
+ }
+ if(!right)return
+ return {path,x:(left+right)/2/W,y:(top+bottom)/2/H,w:(right-left)/W,h:(bottom-top)/H}
+}
+function spaceLabels(){
+ const layer=$('spaceOwners')
+ layer.replaceChildren()
+ if(!me||track)return
+ const shape=draft?draftShape:roomShape
+ for(const [key,s] of Object.entries(draft?draftSpaces:spaces)){
+  if(!s.owner||s.kind==='common')continue
+  const name=people.get(s.owner)?.name||directory.find(a=>a.id===s.owner)?.name||s.ownerName
+  if(!name)continue
+  const area=spaceArea(+key,draft?draftAreas:areas,shape)
+  if(!area)continue
+  const label=document.createElement('span')
+  label.textContent=name
+  label.style.left=area.x*100+'%'
+  label.style.top=(area.y-area.h/2)*100+'%'
+  label.style.maxWidth=area.w*100+'%'
+  if(draft&&focusedZone&&focusedZone!==+key)label.style.opacity='.55'
+  layer.append(label)
+ }
+}
 function drawOwners(){
  if(!modular()||draft)return
- for(const s of stations){
-  const [x,y]=Plan.center(s.seat,roomShape),part=Plan.part(items?.[s.seat],catalog)
+ for(const station of stations){
+  const [x,y]=Plan.center(station.seat,roomShape),part=Plan.part(items?.[station.seat],catalog)
   const cx=x+16*((part?.ancho||1)-1)
   if(!part){
-   deskArt(cx,y,s.style,s.name,.85)
+   deskArt(cx,y,station.style,station.name,.85)
   }
-  else{
+  else if(!Object.values(spaces).some(s=>s.owner===station.id)){
    box(cx-14,y-28,29,10,ink);g.fillStyle=cream;g.font='bold 7px monospace';g.textAlign='center'
-   g.fillText(s.name.slice(0,6),cx,y-21,26)
+   g.fillText(station.name.slice(0,6),cx,y-21,26)
   }
  }
 }
@@ -294,7 +328,7 @@ function studioEvent(m){
  const p=people.get(m.id)
  if(m.type==='desks'){for(const a of people.values())if(a.floor===me.floor)a.scarf=m.scarves?.[a.id]??a.scarf;paintStudio()}
  if(m.type==='warning'){crossing=false;window.Nexo?.warning(m.error)}
- if(m.type==='rights'){Object.assign(accessState,m);syncFloor();toast('Permisos actualizados')}
+ if(m.type==='rights'){Object.assign(accessState,m);syncFloor();window.Nexo?.update();toast('Permisos actualizados')}
  if(m.type==='enter'){
   for(const a of people.values())if(a!==me)updatePosition(a,{})
   for(const data of m.people)updatePosition(people.get(data.id),data)
@@ -376,10 +410,15 @@ function sceneArt(){
  const {W:w,H:h}=Plan.pixels(draft?draftShape:roomShape)
  return bitmap(w,h,()=>{
   g.drawImage(modular()?office2:scene,0,0)
-  drawOwners()
+  drawOwners();spaceLabels()
   if(!modular()){
    if(me)drawZones(draft||cells,draftAreas||areas)
    for(const o of objects)o.draw()
+  }
+  const area=draft&&window.nexoBridge.focusArea
+  if(area){
+   const outside=new Path2D(area.path);outside.rect(0,0,w,h)
+   g.fillStyle="rgba(13,12,39,.23)";g.fill(outside,"evenodd")
   }
  })
 }
@@ -406,14 +445,16 @@ function bindStudio(){
 function endBuild(){
  if(!draft)return
  draft=draftAreas=draftTiles=draftItems=null
- hover=-1;draftDetails={};window.Nexo?.close()
+ hover=-1;draftDetails={};draftSpaces={};window.nexoBridge.focusArea=undefined;window.Nexo?.close()
  document.body.classList.remove('building');paintStudio();syncFloor()
 }
-function toDraft(model){
+let focusedZone=0
+function toDraft(model,focus=0){
  pendingSeat=-1
  draft=model.cells;draftItems=model.items;draftAreas=model.areas;draftTiles=model.tiles
  draftPortals=model.portals;draftClosed=model.closedDoors;draftMeetings=model.meetings;draftDetails=model.details;draftShape=model.size
- selectedZone=model.zone
+ selectedZone=model.zone;draftSpaces=model.spaces;focusedZone=focus
+ window.nexoBridge.focusArea=focus?spaceArea(focus,draftAreas,draftShape):undefined
  document.body.classList.add('building');me.path=[]
  if(screen!=='builder')show('builder')
  paintStudio();syncFloor()

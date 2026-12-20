@@ -7,11 +7,11 @@ import {ViewControls} from './viewControls'
 import './editor.css'
 const P=b.plan
 const regular=()=>P.modular(d.floor,d.size)
-type Tab='build'|'decorate'|'roles'
+type Tab='build'|'decorate'|'manage'|'roles'
 type Tool='pick'|'paint'|'erase'|'zone'|'clear'|'door'|'floor'|'wall'|'kit'
 let d:Draft,tab:Tab,tool:Tool,part=0,color=0,focus=-1,copy=false,brush=1,kit=0
 let past:Draft[]=[],future:Draft[]=[],pending=false,conflict=false,message='',version=0
-let portal=-1,child=-1,own=false
+let portal=-1,child=-1,spotlight=0
 const chosen=()=>portal>=0?d.portals[portal]?.tiles||[]:focus>=0&&d.items[focus]?P.span(focus,P.part(d.items[focus],b.library)!,d.size)||[]:[]
 const listeners=new Set<()=>void>()
 function accessoryGhost(m:Draft,index:number,item:Accessory):Ghost{
@@ -33,9 +33,13 @@ export function recovered(base:Draft){
 }
 export function dirty(){return !!past.length}
 export function warn(text:string,block=false){message=text;pending=false;conflict||=block;refresh()}
-function render(){b.toDraft(tab==='decorate'&&!own?{...d,zone:-1}:d);refresh()}
+function render(){
+ if(spotlight!==d.zone)spotlight=0
+ b.toDraft(tab==='build'?d:{...d,zone:-1},spotlight)
+ refresh()
+}
 export function begin(model:Draft,mode:string){
- own=mode==='own';d=model;tab=mode==='own'?'decorate':mode as Tab;tool='pick'
+ spotlight=mode==='own'?model.zone:0;d=model;tab=mode==='own'?'decorate':mode as Tab;tool='pick'
  focus=-1;part=color=0;copy=conflict=pending=false;past=[];future=[];message=''
  portal=child=-1
  if(mode==='own')message='Tu espacio está resaltado. Elegí una pieza para empezar.'
@@ -58,7 +62,23 @@ function history(back=true){
  dst.push(d);d=src.pop()!;focus=portal=child=-1;tool='pick';message='';render()
 }
 function choose(t:Tool,code=0){tool=t;part=code;copy=false;focus=portal=child=-1;b.hover(-1,true);message='';refresh()}
-function zone(z:number){d.zone=z;choose('pick');render()}
+function zone(z:number){
+ spotlight=z
+ if(z)d.zone=z
+ choose('pick');render()
+}
+function ownerName(i:number){
+ const s=d.spaces[i]
+ if(!s?.owner)return ''
+ return b.roster.find(a=>a.id===s.owner)?.name||s.ownerName||'Asignado'
+}
+function spaceName(i:number){
+ return d.spaces[i]?.name||(regular()?i===7?'Resto del salón':P.labels[i]:P.baseNames[i])||'Espacio '+i
+}
+function spaceLabel(i:number){return [spaceName(i),ownerName(i)].filter(Boolean).join(' · ')}
+function namedZones(){
+ return regular()?[...new Set([...d.areas.filter(Boolean),7])]:[1,2,3,4,5,6,...new Set(d.areas.filter(i=>i>=8))]
+}
 function changeSpace(diff:Partial<Space>){
  mutate(m=>{const prev=m.spaces[m.zone]||{name:'',kind:'common',owner:null};m.spaces[m.zone]={...prev,...diff}})
 }
@@ -96,7 +116,7 @@ function convert(m:Draft,i:number){
  return i
 }
 function apply(start:number,i:number,point:{x:number;y:number}){
- if(start<0||i<0||tab==='roles')return
+ if(start<0||i<0||tab==='roles'||tab==='manage')return
  if(tool==='pick'){
   const area=tab==='build'&&b.auth.rights.doors?d.portals.findIndex(a=>a.tiles.includes(start)):-1
   if(area>=0){
@@ -314,6 +334,29 @@ function Doors(){
  </div>}
  </details>
 }
+function Assignment(){
+ const z=d.zone,s=d.spaces[z],rights=b.auth.rights
+ return <>
+ <label>Uso<select aria-label="Uso" disabled={!rights.zones} value={s?.kind||'common'} onChange={e=>changeSpace({kind:e.target.value as Space['kind'],owner:e.target.value==='common'?null:s?.owner||null})}>
+ <option value="common">Común</option><option value="office">Oficina personal</option>{regular()&&z!==7&&<option value="desk">Escritorio</option>}</select></label>
+ {s&&s.kind!=='common'&&rights.assign&&<label>Titular<select aria-label="Titular" value={s.owner||''} onChange={e=>changeSpace({owner:e.target.value||null,ownerName:undefined})}>
+ <option value="">Sin asignar</option>{b.roster.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label>}
+ </>
+}
+function Manage(){
+ const ids=namedZones()
+ return <div className="permissions">
+ <h3>{d.name}</h3>
+ <label>Espacio del salón<select value={spotlight} aria-label="Espacio del salón" onChange={e=>zone(+e.target.value)}>
+ <option value={0}>Elegí un espacio…</option>
+ {ids.map(i=><option key={i} value={i}>{spaceLabel(i)}</option>)}</select></label>
+ {spotlight>0&&<div className="block"><Assignment/>
+ {(d.spaces[d.zone]?.kind||'common')==='common'&&<small>Elegí Oficina personal o Escritorio para asignar un titular.</small>}</div>}
+ <h4>Oficinas y escritorios</h4>
+ <div className="owners">{ids.filter(i=>['office','desk'].includes(d.spaces[i]?.kind)).map(i=>
+ <button key={i} aria-pressed={spotlight===i} onClick={()=>zone(i)}><b>{spaceName(i)}</b><span>{ownerName(i)||'Sin asignar'}</span></button>)}</div>
+ </div>
+}
 function Build(){
  const rights=b.auth.rights
  const z=d.zone,s=d.spaces[z],fixed=z===7||(!regular()&&z<8)
@@ -345,12 +388,10 @@ function Build(){
  })}}>Vaciar mobiliario</button></details>}
  <details className="block"><summary>Espacios y asignaciones</summary>
  <div className="inline"><select value={z} aria-label="Espacio" onChange={e=>zone(+e.target.value)}>
- {ids.map(i=><option key={i} value={i}>{d.spaces[i]?.name||(regular()?i===7?'Resto del salón':P.labels[i]:P.baseNames[i])||'Espacio '+i}</option>)}</select>
+ {ids.map(i=><option key={i} value={i}>{spaceLabel(i)}</option>)}</select>
  {rights.zones&&<button onClick={add}>+ Nuevo</button>}</div>
  <label>Nombre del espacio<input value={s?.name||''} placeholder="Ej. Diseño" maxLength={32} disabled={!rights.zones} onChange={e=>changeSpace({name:e.target.value})}/></label>
- <label>Uso<select aria-label="Uso" disabled={!rights.zones} value={s?.kind||'common'} onChange={e=>changeSpace({kind:e.target.value as Space['kind'],owner:e.target.value==='common'?null:s?.owner||null})}>
- <option value="common">Común</option><option value="office">Oficina personal</option>{regular()&&z!==7&&<option value="desk">Escritorio</option>}</select></label>
- {s&&s.kind!=='common'&&rights.assign&&<label>Titular<select aria-label="Titular" value={s.owner||''} onChange={e=>changeSpace({owner:e.target.value||null})}><option value="">Sin asignar</option>{b.roster.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label>}
+ <Assignment/>
  {rights.meet&&<label className="check"><input type="checkbox" checked={d.meetings.includes(z)} onChange={()=>mutate(m=>m.meetings=m.meetings.includes(z)?m.meetings.filter(i=>i!==z):[...m.meetings,z])}/>Modo reunión</label>}
  {rights.zones&&<div className="inline">{!fixed&&toolButton('Pintar área','zone')}{toolButton('Borrar área','clear')}
  {z>=8&&<button onClick={()=>mutate(m=>{m.areas=m.areas.map(i=>i===z?0:i);delete m.spaces[z];m.meetings=m.meetings.filter(i=>i!==z);m.zone=1;tool='pick'})}>Quitar</button>}</div>}
@@ -374,7 +415,7 @@ function Decorate(){
  if(!regular())return <div className="tip">La planta baja conserva su dibujo original. Un administrador puede preparar las 15 oficinas en Construcción → Salón.</div>
  return <>
  <div className="inline">{toolButton('Seleccionar','pick')}{toolButton('Borrar','erase')}
- <button onClick={()=>{if(confirm('¿Vaciar la zona seleccionada?'))mutate(m=>{
+ <button disabled={!spotlight} onClick={()=>{if(confirm('¿Vaciar la zona seleccionada?'))mutate(m=>{
   for(let i=0;i<m.size.size;i++)if((m.areas[i]||7)===m.zone&&m.cells[i]&&m.cells[i]<60&&i!==m.size.start&&editable(m,i)){
    const a=anchor(m,i)
    if(m.details[a]?.locked||wall(m.items[a]))continue
@@ -382,7 +423,9 @@ function Decorate(){
    if(rights.finishes){m.tiles[i]=0;m.cells[i]=m.cells[i]-m.cells[i]%10+1}
   }
  })}}>Vaciar zona</button></div>
- <select aria-label="Zona para decorar" value={d.zone} onChange={e=>zone(+e.target.value)}>{[...new Set([d.zone,7,...d.areas.filter(Boolean)])].map(i=><option key={i} value={i}>{d.spaces[i]?.name||(i===7?'Resto del salón':P.labels[i])||'Espacio '+i}</option>)}</select>
+ <select aria-label="Zona para decorar" value={spotlight} onChange={e=>zone(+e.target.value)}>
+ <option value={0}>Todo el salón</option>
+ {namedZones().map(i=><option key={i} value={i}>{spaceLabel(i)}</option>)}</select>
  <div className="swatches">{b.controls.palette.map((c,i)=><button key={c} title={'Color '+(i+1)} aria-pressed={color===i} style={{background:c}} onClick={()=>selectColor(i)}/>)}</div>
 
  <input placeholder="Buscar objetos…" value={query} onChange={e=>{search(e.target.value);category('Todo')}}/>
@@ -406,12 +449,14 @@ function Roles(){
  <option value="">Un rol completo</option>{b.roster.filter(a=>a.id!==b.user.id).map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
  <label>Rol<select aria-label="Rol" value={role} onChange={e=>{chooseRole(e.target.value);if(!member)setRules({...pol.roles[e.target.value]})}}>{Object.keys(pol.roles).map(r=><option key={r}>{r}</option>)}</select></label>
  <small>Los administradores conservan sus permisos. El rol Constructor necesita acceso a Construcción.</small>
+ <button className="primary" onClick={()=>b.action({type:'rights',member,role,rules,rev:pol.rev})}>Guardar permisos</button>
+ <details className="block"><summary>Permisos detallados</summary>
  {Object.entries(labels).map(([k,l])=><label className="rule" key={k}>{l}
  {member?<select value={rules[k]===undefined?'':String(rules[k])} onChange={e=>{
   const next={...rules};if(!e.target.value)delete next[k];else next[k]=e.target.value==='true';setRules(next)
  }}><option value="">Heredar · {pol.roles[role][k]?'Sí':'No'}</option><option value="true">Permitir</option><option value="false">Denegar</option></select>:
  <input type="checkbox" role="switch" checked={!!rules[k]} onChange={e=>setRules({...rules,[k]:e.target.checked})}/>}</label>)}
- <button className="primary" onClick={()=>b.action({type:'rights',member,role,rules,rev:pol.rev})}>Guardar permisos</button>
+ </details>
  <details className="block"><summary>Historial de permisos</summary>
  {(pol.audit||[]).map((a,i)=><details key={i}><summary>{a.actor} → {a.target} · {new Date(a.at).toLocaleString('es-AR')}</summary>
  <p>Rol {a.role}</p>{Object.entries(a.rules).map(([k,v])=><p key={k}>{labels[k]} · {v?'Sí':'No'}</p>)}</details>)}
@@ -423,21 +468,25 @@ export function Editor(){
  useSyncExternalStore(subscribe,()=>version)
  useEffect(bind,[])
  const {rights}=b.auth
- const allowed=tab==='build'?rights.build:tab==='roles'?b.admin:rights.own||rights.common||rights.other
+ const adminTab=tab==='roles'||tab==='manage'
+ const allowed=tab==='build'?rights.build:adminTab?b.admin:rights.own||rights.common||rights.other
  const valid=validate(d)
- function change(next:Tab){tab=next;choose('pick');render()}
+ function change(next:Tab){spotlight=0;tab=next;choose('pick');render()}
  return <div className="studio">
- <ViewControls/>
+ <ViewControls zone={spotlight} clear={()=>{if(spotlight){spotlight=0;render()}}}/>
  <div className="modes">{rights.build&&<button aria-pressed={tab==='build'} onClick={()=>change('build')}>Construcción</button>}
  <button aria-pressed={tab==='decorate'} onClick={()=>change('decorate')}>Decoración</button>
- {b.admin&&<button title="Permisos" aria-label="Permisos" aria-pressed={tab==='roles'} onClick={()=>change('roles')}>⚙</button>}</div>
+ {b.admin&&<button aria-pressed={adminTab} onClick={()=>change('manage')}>Administrar</button>}</div>
+ {adminTab&&b.admin&&<div className="adminTabs">
+ <button aria-pressed={tab==='manage'} onClick={()=>change('manage')}>Espacios</button>
+ <button aria-pressed={tab==='roles'} onClick={()=>change('roles')}>Roles y permisos</button></div>}
  <div className="inspector" key={tab+":"+focus+":"+portal}>
- {!allowed?<p>Ya no tenés acceso a esta herramienta.</p>:portal>=0?<AccessPanel d={d} index={portal} close={()=>choose('pick')} remove={remove} change={patch=>mutate(m=>Object.assign(m.portals[portal],patch))}/>:focus>=0&&d.items[focus]?<Inspector/>:tab==='roles'?<Roles key={b.auth.policy?.rev}/>:tab==='build'?<Build/>:<Decorate/>}
+ {!allowed?<p>Ya no tenés acceso a esta herramienta.</p>:portal>=0?<AccessPanel d={d} index={portal} close={()=>choose('pick')} remove={remove} change={patch=>mutate(m=>Object.assign(m.portals[portal],patch))}/>:focus>=0&&d.items[focus]?<Inspector/>:tab==='roles'?<Roles key={b.auth.policy?.rev}/>:tab==='manage'?<Manage/>:tab==='build'?<Build/>:<Decorate/>}
  </div>
  <div className="changes">
  {tab!=='roles'&&<div className="inline"><button disabled={!past.length} onClick={()=>history()}>↶ Deshacer</button><button disabled={!future.length} onClick={()=>history(false)}>↷ Rehacer</button><small>{past.length} {past.length===1?'cambio':'cambios'}</small></div>}
- <div role="status" className={!valid||message?'issue':''}>{message||(!valid?'Revisá las zonas y los caminos a la salida.':tab==='roles'?'Los cambios de acceso se aplican al guardar.':hints[tool])}</div>
- {tab!=='roles'&&<button className="primary" id="publish" disabled={!valid||!allowed||pending||conflict||!dirty()} onClick={save}>{pending?'Guardando…':tab==='build'?'Publicar plano':'Guardar cambios'}</button>}
+ <div role="status" className={!valid||message?'issue':''}>{message||(!valid?'Revisá las zonas y los caminos a la salida.':tab==='roles'?'Los cambios de acceso se aplican al guardar.':tab==='manage'?'Al publicar se guardan todos los cambios del plano.':hints[tool])}</div>
+ {tab!=='roles'&&<button className="primary" id="publish" disabled={!valid||!allowed||pending||conflict||!dirty()} onClick={save}>{pending?'Guardando…':tab==='build'||tab==='manage'?'Publicar plano':'Guardar cambios'}</button>}
  {conflict&&<button onClick={()=>{if(confirm('¿Descartar tu borrador y volver al plano vigente?'))begin(b.snapshot(),tab)}}>Recargar plano</button>}
  </div></div>
 }

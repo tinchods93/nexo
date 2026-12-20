@@ -14,6 +14,6 @@ export default function Profile({edit}:{edit:(mode:string,zone?:number)=>void}){
    b.toast('Seguí hasta '+s.roomName+' y elegí Decorar mi espacio.')
  }}>{s.room===user.floor?'Decorar mi espacio':'Ir hacia '+s.roomName} · {s.name||'Mi oficina'}</button>)}
  {!z&&!b.mine.length&&<small>Pedile a un administrador que te asigne una oficina.</small>}
- {b.admin&&<button onClick={()=>edit('roles')}>Administrar permisos</button>}
+ {b.admin&&<button onClick={()=>edit('manage')}>Administrar espacios y roles</button>}
  </>
 }

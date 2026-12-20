@@ -61,3 +61,14 @@ body.building aside{width:380px}
 .mapTools output{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;text-align:center;width:45px}
 #map.panReady,#map.panReady #stage{cursor:grab}
 #map.panning,#map.panning #stage{cursor:grabbing}
+#builder .studio .modes button{flex:1;padding:7px 4px;font-size:13px}
+.studio .adminTabs{display:flex;gap:6px;padding:10px 16px;background:#16172b}
+.studio .adminTabs button{flex:1}
+.studio .owners{display:grid;gap:6px}
+#builder .studio .owners button{display:flex;justify-content:space-between;align-items:center;text-align:left}
+.studio .owners span{color:#baf5e3;overflow-wrap:anywhere;text-align:right}
+.studio .permissions h3{margin:0 0 14px}
+.studio .permissions h4{margin:16px 0 8px}
+.studio .permissions details{margin-top:12px}
+.studio .permissions small{display:block;color:#c1c3db;line-height:1.5}
+@media(max-width:370px){#builder .studio .modes button{font-size:11px;padding:5px 2px}}
