@@ -27,7 +27,8 @@ export function resize(d:Draft,w:number,h:number,dx=0,dy=0){
  to.start=dest(a.start)
  assert(to.start>=0&&!d.cells.some((c,i)=>dest(i)<0&&(c>1||d.items[i]||d.tiles[i]||d.areas[i])),'El desplazamiento recortaría el plano.')
  for(const k of ['cells','areas','items','tiles'] as const)d[k]=P.reshape(d[k],a,to,dx,dy,k==='cells'?1:0)
- for(const k of ['puertas','details','doorNames'] as const)d[k]=Object.fromEntries(Object.entries(d[k]).map(([i,v])=>[dest(+i),v]))
+ for(const k of ['puertas','details','doorNames','doorTargets'] as const)d[k]=Object.fromEntries(Object.entries(d[k]).map(([i,v])=>[dest(+i),v]))
+ d.closedDoors=d.closedDoors.map(dest)
  d.trackDoors=d.trackDoors.map(dest)
  d.mover.dx+=dx;d.mover.dy+=dy;d.size=to
  assert(d.items.every((c,i)=>!c||P.span(i,P.part(c,b.library)!,to)),'Un mueble quedaría afuera.')

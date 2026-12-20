@@ -54,7 +54,7 @@ test('edición local, habitaciones conectadas, protección de ocupantes y recupe
  Object.assign(b,{x,y})
  space.handle(b,{type:'floor',tile:98,from:0})
  assert.equal(b.floor,2)
- const remove={...plan,rev:1,cells:Array(144).fill(1),confirmRemoval:true}
+ const remove={...plan,rev:1,cells:Array(144).fill(1),deleteRoom:{id:2,rev:0,confirmed:true}}
  space.handle(a,remove,true)
  assert.match(log.at(-1).error,/personas/)
  const recovered=setup(file)
@@ -153,4 +153,68 @@ test('el admin asigna una oficina y cambia la reunión sin modificar los muebles
  assert.equal(space.near(a,b),false)
  assert.equal(space.near(b,c),true)
  assert.equal(log.findLast(m=>m.type==='plan').spaces[8].owner,b.id)
+})
+test('deshabilitar, quitar y reconectar conservan el salón, sus objetos y sus conexiones',t=>{
+ const dir=mkdtempSync(join(tmpdir(),'nexo-doors-'))
+ t.after(()=>rmSync(dir,{recursive:true,force:true}))
+ const file=join(dir,'plano.json')
+ const {space,log,player}=setup(file)
+ const a=player('a',...Plan.center(98)),b=player('b',...Plan.center(98))
+ const state=()=>JSON.parse(readFileSync(file,'utf8')).rooms
+ const plan=(p,options={})=>space.handle(p,{...space.join(p),type:'plan',floor:p.floor,format:2,...options},true)
+ const cells=Array(144).fill(1);cells[98]=61
+ plan(a,{cells})
+ space.handle(b,{type:'floor',tile:98,from:0})
+ const interior=Array(144).fill(1);interior[48]=61;interior[9]=21
+ plan(b,{cells:interior,name:'Equipo'})
+ const original=state()[2]
+ plan(a,{closedDoors:[98]})
+ assert.deepEqual(state()[0].closedDoors,[98])
+ space.handle(a,{type:'floor',tile:98,from:0})
+ assert.equal(a.floor,0)
+ assert.match(log.at(-1).error,/deshabilitada/)
+ plan(a,{closedDoors:[]})
+ space.handle(a,{type:'floor',tile:98,from:0})
+ assert.equal(a.floor,2)
+ space.handle(a,{type:'floor',tile:134,from:2})
+ plan(a,{cells:Array(144).fill(1),closedDoors:[],confirmRemoval:true})
+ assert.deepEqual(state()[2],original)
+ assert.ok(state()[3])
+ space.handle(b,{type:'floor',tile:134,from:2})
+ assert.equal(b.floor,0)
+ const reload=setup(file),c=reload.player('c',...Plan.center(100))
+ assert.equal(reload.space.permits(c,true).destinations.find(r=>r.id===2).name,'Equipo')
+ const links=Array(144).fill(1);links[100]=links[102]=61
+ reload.space.handle(c,{...reload.space.join(c),type:'plan',floor:0,format:2,cells:links,doorTargets:{100:2,102:2}},true)
+ assert.equal(Object.keys(state()).length,4)
+ const d=reload.player('d',...Plan.center(102))
+ for(const [who,tile] of [[c,100],[d,102]])reload.space.handle(who,{type:'floor',tile,from:0})
+ for(const [who,tile] of [[c,100],[d,102]]){
+  assert.equal(who.floor,2)
+  reload.space.handle(who,{type:'floor',tile:134,from:2})
+  assert.deepEqual([who.x,who.y],Plan.center(tile))
+ }
+ const deletion={type:'plan',floor:0,...reload.space.join(c),format:2,deleteRoom:{id:2,rev:1,confirmed:true}}
+ reload.space.handle(c,deletion,false)
+ assert.equal(state()[2].name,'Equipo')
+ reload.space.handle(c,deletion,true)
+ assert.equal(state()[2],undefined)
+ assert.ok(state()[3])
+ assert.deepEqual(state()[0].gates,{})
+ assert.equal(state()[0].cells[100],1)
+})
+test('sin permisos, sin confirmación o con destino inválido no se modifica el plano',()=>{
+ const {space,log,player}=setup(),p=player('p')
+ const cells=Array(144).fill(1);cells[98]=61
+ const draft={type:'plan',format:2,floor:0,cells,areas:Plan.initialAreas(0),meetings:Plan.defaults(0),rev:0}
+ for(const target of [0,9,-1,'1']){
+  space.handle(p,{...draft,doorTargets:{98:target}},true)
+  assert.equal(log.at(-1).type,'warning')
+ }
+ space.handle(p,draft,true)
+ for(const [host,opts] of [[false,{closedDoors:[98]}],[true,{deleteRoom:{id:2,rev:0}}],[true,{deleteRoom:{id:1,rev:0,confirmed:true}}]]){
+  space.handle(p,{...draft,rev:1,...opts},host)
+  assert.equal(log.at(-1).type,'warning')
+ }
+ assert.equal(space.join(p).gates[98],'Salón 2')
 })

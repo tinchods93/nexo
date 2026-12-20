@@ -2,7 +2,7 @@ import Plan from './public/plan.js'
 import {isDeepStrictEqual as same} from 'node:util'
 
 export const labels={
- build:'Abrir Construcción',structure:'Pisos, paredes y tamaño',doors:'Crear puertas',remove:'Eliminar salones',
+ build:'Abrir Construcción',structure:'Pisos, paredes y tamaño',doors:'Gestionar puertas',remove:'Eliminar salones',
  zones:'Editar espacios',assign:'Asignar titulares',meet:'Configurar reuniones',
  own:'Decorar mi espacio',common:'Decorar espacios comunes',other:'Decorar espacios ajenos',
  finishes:'Cambiar revestimientos',lock:'Bloquear muebles'
@@ -84,7 +84,7 @@ export function authorize(r,e,shape,id,rights,catalog,removed){
   const a=cells[i],b=e.cells[i],old=items?.[i]||0,now=e.items?.[i]||0
   if(a!==b){
    if(b>=60&&a<60)check(can('doors'))
-   if(a>=60&&b<60)check(can('remove'))
+   if(a>=60&&b<60)check(can('doors')||removed.size&&can('remove'))
    if(!a||!b)check(can('structure'))
    if(a%10!==b%10&&a&&b){check(rights.finishes);decorate(i)}
    if(Math.floor(a/10)!==Math.floor(b/10)&&[a,b].some(n=>n>=10&&n<60)){

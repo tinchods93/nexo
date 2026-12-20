@@ -367,7 +367,7 @@ stage.onclick=e=>{
  const a=[...people.values()].find(a=>a.floor===me.floor&&Math.abs(a.x-x)<10&&y>a.y-27&&y<=a.y+4)
  const portal=Plan.gate({floor:me.floor,x,y},cells,roomShape)
  if(!me.floor&&y>=285&&Math.abs(x-288)<33)walkTo(288,296)
- else if(portal>=0)walkTo(...Plan.center(portal,roomShape))
+ else if(portal>=0){stand=-1;walkTo(...Plan.center(portal,roomShape))}
  else if(a)inspect(a);else if(!me.racing)walkTo(x,y)
 }
 function draw(now){
@@ -453,7 +453,7 @@ window.addEventListener('beforeunload',e=>{if(draft&&window.Nexo?.dirty){e.preve
 window.nexoBridge={
  get messages(){return messages.filter(m=>thread(m)===channel)},openPicker,reactTo,
  get stations(){return stations},get mine(){return mine},get preview(){return localPreview},get user(){return me},get auth(){return accessState},get admin(){return editor},get roster(){return directory},
- get track(){return track},get library(){return catalog},get names(){return gates},
+ get track(){return track},get library(){return catalog},get destinations(){return destinations},get names(){return gates},
  get editing(){return !!draft},get online(){return ready},
  get team(){return [...people.values()]},get model(){return {cells,items,areas,spaces,roomShape,roomName}},
  get seat(){return reservation},get controls(){return {avatars,statuses,tones,tints,palette,grounds}},

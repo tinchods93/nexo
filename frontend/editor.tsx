@@ -4,10 +4,10 @@ import {resize,anchor,editable,validate,key,wall,check,place,erase,stroke} from 
 import './editor.css'
 const P=b.plan
 type Tab='build'|'decorate'|'roles'
-type Tool='pick'|'paint'|'erase'|'zone'|'clear'|'door'|'remove'|'floor'|'wall'|'kit'
+type Tool='pick'|'paint'|'erase'|'zone'|'clear'|'door'|'floor'|'wall'|'kit'
 let d:Draft,tab:Tab,tool:Tool,part=0,color=0,focus=-1,copy=false,brush=1,kit=0
 let past:Draft[]=[],future:Draft[]=[],pending=false,conflict=false,message='',version=0
-let gate={w:18,h:8,name:'',track:false}
+let gate={w:18,h:8,name:'',track:false,target:-1}
 const listeners=new Set<()=>void>()
 function refresh(){version++;listeners.forEach(f=>f())}
 function subscribe(f:()=>void){listeners.add(f);return ()=>{listeners.delete(f)}}
@@ -22,7 +22,7 @@ function render(){b.toDraft(d);refresh()}
 export function begin(model:Draft,mode:string){
  d=model;tab=mode==='own'?'decorate':mode as Tab;tool='pick'
  focus=-1;part=color=0;copy=conflict=pending=false;past=[];future=[];message=''
- gate={w:18,h:8,name:'',track:false}
+ gate={w:18,h:8,name:'',track:false,target:-1}
  if(mode==='own')message='Tu espacio está resaltado. Elegí una pieza para empezar.'
  render()
 }
@@ -48,11 +48,11 @@ function changeSpace(diff:Partial<Space>){
  mutate(m=>{const prev=m.spaces[m.zone]||{name:'',kind:'common',owner:null};m.spaces[m.zone]={...prev,...diff}})
 }
 function save(){
- const removing=Object.keys(b.names).some(i=>!(d.cells[P.remap(+i,b.model.roomShape,d.size,d.mover.dx,d.mover.dy)]>=60))
- if(removing&&!confirm('Quitar la puerta elimina el salón y sus salones interiores. ¿Continuar?'))return
+ const deletion=d.deleteRoom
+ if(deletion&&!confirm('¿Eliminar definitivamente “'+deletion.name+'” (#'+deletion.id+') y sus puertas de acceso? Se borrará su contenido. Los demás salones se conservarán.'))return
  d.operation=crypto.randomUUID?.()||undefined
  const {size,zone,lastOperation,...plan}=d
- pending=b.action({...plan,type:'plan',format:2,ancho:size.w,alto:size.h,confirmRemoval:removing})
+ pending=b.action({...plan,type:'plan',format:2,ancho:size.w,alto:size.h,deleteRoom:deletion?{...deletion,confirmed:true}:undefined})
  if(!pending)warn('Sin conexión. Tu borrador sigue abierto.')
  else{refresh();const before=d;setTimeout(()=>{if(b.editing&&before===d&&pending)warn('Sin confirmación. Revisá la conexión antes de reintentar.')},10000)}
 }
@@ -121,13 +121,14 @@ function apply(start:number,i:number){
      m.cells[n]=m.cells[n]-m.cells[n]%10+brush;m.tiles[n]=0
     }
    }else if(tool==='door'){
-    if(!gate.track&&!P.fits(gate.w,gate.h))throw Error('Revisá las dimensiones del salón.')
+    if(gate.target<0&&!gate.track&&!P.fits(gate.w,gate.h))throw Error('Revisá las dimensiones del salón.')
     if(!m.cells[i]||m.cells[i]>=10||anchor(m,i)>=0)throw Error('Elegí un piso libre.')
     m.cells[i]+=60;m.areas[i]=0;m.puertas[i]=[gate.w,gate.h];m.doorNames[i]=gate.name
-    if(gate.track)m.trackDoors.push(i)
+    if(gate.target>=0){
+     if(m.deleteRoom?.id===gate.target||!b.destinations.some(r=>r.id===gate.target))throw Error('Seleccioná un salón disponible.')
+     m.doorTargets[i]=gate.target
+    }else if(gate.track)m.trackDoors.push(i)
     break
-   }else if(tool==='remove'&&m.cells[n]>=60){
-    m.cells[n]%=10;delete m.puertas[n];delete m.doorNames[n];m.trackDoors=m.trackDoors.filter(j=>j!==n)
    }
   }
  })
@@ -194,6 +195,57 @@ function Measure({door=false}){
  <label>Alto<input aria-label={door?'Alto nuevo':'Alto'} type="number" min={door?4:d.size.h} max="24" value={h||''} onChange={e=>{H(+e.target.value);if(door)gate.h=+e.target.value}}/></label>
  {door?toolButton('Nueva puerta','door'):<button onClick={()=>mutate(m=>resize(m,w,h))}>Ampliar</button>}</div>
 }
+function unlink(m:Draft,i:number){
+ m.cells[i]%=10
+ delete m.doorTargets[i];delete m.puertas[i];delete m.doorNames[i]
+ m.trackDoors=m.trackDoors.filter(n=>n!==i);m.closedDoors=m.closedDoors.filter(n=>n!==i)
+}
+function Doors(){
+ const {rights}=b.auth
+ const [deleting,select]=useState('')
+ const rooms=b.destinations.filter(r=>r.id!==d.floor)
+ const target=rooms.find(r=>String(r.id)===deleting&&r.id>1)
+ const options=rooms.filter(r=>r.id!==d.deleteRoom?.id)
+ const links=d.cells.flatMap((v,i)=>v>=60?[i]:[])
+ const label=(r:{id:number;name:string})=>r.name+' · #'+r.id
+ return <details className="inner"><summary>Puertas y conexiones</summary>
+ {rights.doors&&<>
+ <label>Destino de la puerta<select value={gate.target} aria-label="Destino de la puerta"
+ onChange={e=>{gate.target=+e.target.value;gate.track=false;choose('pick')}}>
+ <option value={-1}>Crear un salón nuevo</option>
+ <optgroup label="Conectar a un salón existente">{options.map(r=><option key={r.id} value={r.id}>{label(r)}</option>)}</optgroup>
+ </select></label>
+ {gate.target<0?<><input placeholder="Nombre del nuevo salón" defaultValue={gate.name} onChange={e=>gate.name=e.target.value}/>
+ <Measure door/><button aria-pressed={tool==='door'&&gate.track} onClick={()=>{gate.track=!gate.track;choose('door')}}>{gate.track?'✓ Pista · volver a salón':'Destino especial · Circuito GP'}</button>
+ </>:toolButton('Nueva puerta','door')}
+ <small>Elegí Nueva puerta y tocá un piso libre.</small>
+ {!!links.length&&<><h4>Puertas de este salón</h4>
+ {links.map(i=>{
+  const off=d.closedDoors.includes(i)
+  const name=rooms.find(r=>r.id===d.doorTargets[i])?.name||d.doorNames[i]||(d.trackDoors.includes(i)?'Circuito':'Salón nuevo')
+  return <div className="accessDoor" key={i}><strong>{name}</strong> · {i%d.size.w+1}, {Math.floor(i/d.size.w)+1}
+   <div className="inline">
+   <button onClick={()=>mutate(m=>{m.closedDoors=off?m.closedDoors.filter(j=>j!==i):[...m.closedDoors,i]})}>{off?'Habilitar':'Deshabilitar'}</button>
+   <button onClick={()=>mutate(m=>unlink(m,i))}>Eliminar puerta</button>
+   </div></div>
+ })}
+ <small>Eliminar una puerta conserva el salón y su contenido.</small></>}
+ </>}
+ {rights.remove&&<div className="roomRemoval">
+ {d.deleteRoom?<><p>Se eliminará «{d.deleteRoom.name}» al publicar.</p><small>Usá Deshacer para cancelar este cambio.</small></>:<>
+ <label>Eliminar un salón<select aria-label="Salón a eliminar" value={deleting} onChange={e=>select(e.target.value)}>
+ <option value="">Elegí un salón…</option>{rooms.filter(r=>r.id>1).map(r=><option key={r.id} value={r.id}>{label(r)}</option>)}</select></label>
+ <button disabled={!target} onClick={()=>{if(target)mutate(m=>{
+  m.deleteRoom=target
+  for(const [i,id] of Object.entries(m.doorTargets))if(id===target.id)unlink(m,+i)
+  if(gate.target===target.id)gate.target=-1
+  choose('pick')
+ })}}>Eliminar salón</button>
+ <small>Se borrarán sus muebles y accesos al confirmar la publicación.</small>
+ </>}
+ </div>}
+ </details>
+}
 function Build(){
  const rights=b.auth.rights
  const z=d.zone,s=d.spaces[z],fixed=z===7||(!d.floor&&z<8)
@@ -231,11 +283,7 @@ function Build(){
  {rights.meet&&<label className="check"><input type="checkbox" checked={d.meetings.includes(z)} onChange={()=>mutate(m=>m.meetings=m.meetings.includes(z)?m.meetings.filter(i=>i!==z):[...m.meetings,z])}/>Modo reunión</label>}
  {rights.zones&&<div className="inline">{!fixed&&toolButton('Pintar área','zone')}{toolButton('Borrar área','clear')}
  {z>=8&&<button onClick={()=>mutate(m=>{m.areas=m.areas.map(i=>i===z?0:i);delete m.spaces[z];m.meetings=m.meetings.filter(i=>i!==z);m.zone=1;tool='pick'})}>Quitar</button>}</div>}
- {(rights.doors||rights.remove)&&<details className="inner"><summary>Puertas y conexiones</summary>
- {rights.doors&&<><input placeholder="Nombre del nuevo salón" defaultValue={gate.name} onChange={e=>gate.name=e.target.value}/>
- <Measure door/><button aria-pressed={tool==='door'&&gate.track} onClick={()=>{gate.track=!gate.track;choose('door')}}>{gate.track?'✓ Pista · volver a salón':'Destino especial · Circuito GP'}</button>
- <small>Seleccioná una puerta y tocá una casilla libre. La pista usa 22 × 12.</small></>}
- {rights.remove&&toolButton('Quitar puerta','remove')}</details>}
+ {(rights.doors||rights.remove)&&<Doors/>}
  </details>
  </>
 }
@@ -301,7 +349,7 @@ function Roles(){
  {!pol.audit?.length&&<small>Sin cambios anteriores.</small>}</details>
  </div>
 }
-const hints:Record<Tool,string>={pick:'Arrastrá un mueble para moverlo.',paint:'Soltá la pieza en el mapa o tocá su destino.',zone:'Arrastrá un rectángulo para marcar el espacio.',clear:'Arrastrá sobre el área que quieras borrar.',erase:'Tocá el objeto que querés eliminar.',floor:'Pintá un piso arrastrando sobre el mapa.',door:'Tocá una casilla para crear la puerta.',remove:'Tocá la puerta a quitar.',wall:'Arrastrá una línea sobre el piso.',kit:'Elegí el origen del conjunto de 5 × 3.'}
+const hints:Record<Tool,string>={pick:'Arrastrá un mueble para moverlo.',paint:'Soltá la pieza en el mapa o tocá su destino.',zone:'Arrastrá un rectángulo para marcar el espacio.',clear:'Arrastrá sobre el área que quieras borrar.',erase:'Tocá el objeto que querés eliminar.',floor:'Pintá un piso arrastrando sobre el mapa.',door:'Tocá una casilla para crear la puerta.',wall:'Arrastrá una línea sobre el piso.',kit:'Elegí el origen del conjunto de 5 × 3.'}
 export function Editor(){
  useSyncExternalStore(subscribe,()=>version)
  useEffect(bind,[])

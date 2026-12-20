@@ -85,6 +85,11 @@ function drawZones(board,zones){
   if(board[i]>=60){
    oval(x,y+10,15,5,shade);box(x-12,y-18,25,30,'#82629a',ink,2)
    box(x-8,y-15,17,26,'#2c2753');r(x-6,y-12,12,18,'#54659a')
+   if((draft?draftClosed:closedDoors).includes(i)){
+    box(x-5,y-10,11,11,'#423755','#ffaf75',2);box(x-7,y-5,15,11,'#ff896b',ink,1)
+    r(x-1,y-2,3,5,ink);r(x-13,y+9,27,3,'#ff896b')
+    continue
+   }
    for(let j=0;j<5;j++)r(x-j,y-9+j,2*j+1,1,'#8affde')
    r(x-1,y-4,3,6,'#8affde');r(x-13,y+9,27,3,'#89fad9')
   }
@@ -108,7 +113,9 @@ function checkGate(x,y){
  const i=Plan.gate({floor:me.floor,x,y},cells,roomShape)
  if(i<0){stand=-1;return}
  if(crossing||stand===i||me.path.length)return
- stand=i;crossing=true;keys={}
+ stand=i
+ if(closedDoors.includes(i)){toast('Esta puerta está deshabilitada.');return}
+ crossing=true;keys={}
  send({type:'floor',from:me.floor,tile:i})
 }
 function walkExit(){
@@ -202,7 +209,7 @@ function updateGrid(){
  for(let y=0;y<H/4;y++)for(let x=0;x<stride;x++)grid[y*stride+x]=canMove(x*4,y*4)
 }
 function studioWelcome(m){
- mine=m.mine||[];directory=[];deskEvent(m)
+ mine=m.mine||[];destinations=m.destinations||[];directory=[];deskEvent(m)
  editor=!!m.editor;Object.assign(accessState,{rights:m.rights,labels:m.labels,policy:m.policy})
  catalog=new Map((m.catalog||[]).map(i=>[i.codigo,i]));renderCatalogTools()
  const resume=screen==='builder'&&draft
@@ -216,7 +223,7 @@ function loadRoom(m){
  if(track)window.Nexo?.circuit()
  roomShape=shapeOf(m)
  const hit=switchGraphics(me.floor,m.rev)
- ;({cells,locks,rev,areas,roomName,gates,exitName,meetings,tiles,items}=m)
+ ;({cells,locks,rev,areas,roomName,gates,exitName,meetings,tiles,items,closedDoors=[],doorTargets={}}=m)
  draft=null;draftAreas=null;draftTiles=draftItems=null;crossing=false;keys={};target=null;lastPos=''
  me.path=[];stand=Plan.gate(me,cells,roomShape)
  if(!hit||stations.length||track||items?.some(c=>c>0)||tiles?.some(c=>c>0))paintStudio()
@@ -238,7 +245,9 @@ function updatePosition(p,data){
  Object.assign(p,{x:undefined,y:undefined,tx:data.x,ty:data.y,path:[],mic:false,cast:false,desk:null},data)
 }
 function studioEvent(m){
+ if(m.destinations)destinations=m.destinations
  if(m.mine){mine=m.mine;window.Nexo?.update()}
+ if(m.type==='mine'){gates=m.gates;exitName=m.exitName;syncFloor()}
  deskEvent(m)
  const p=people.get(m.id)
  if(m.type==='desks'){for(const a of people.values())if(a.floor===me.floor)a.scarf=m.scarves?.[a.id]??a.scarf;paintStudio()}
@@ -257,7 +266,7 @@ function studioEvent(m){
  }
  if(m.type==='plan'){
   lastOperation=m.operation
-  ;({cells,locks,rev,areas,roomName,gates,exitName,meetings,tiles,items}=m)
+  ;({cells,locks,rev,areas,roomName,gates,exitName,meetings,tiles,items,closedDoors=[],doorTargets={}}=m)
   roomShape=shapeOf(m);details=m.details||{}
   if(draft&&m.by===me.id){closingDraft=true;show('');closingDraft=false;toast('Plano publicado')}
   else if(draft)window.Nexo?.warning('Cambió el plano. Tu borrador sigue abierto. Revisá los cambios antes de recargar.',true)
@@ -311,7 +320,7 @@ function shadeMeetings(){
  g.save();g.fillStyle='rgba(0,0,0,0.10)';g.fill(shadeCache.path);g.restore()
 }
 
-let mine=[],lastOperation
+let mine=[],lastOperation,destinations=[],doorTargets={},closedDoors=[],draftClosed=[]
 let paintVersion=0,details={},draftDetails={},track=false,raceMode=null,previewValid=true,closingDraft=false
 const accessState={rights:{}}
 function bitmap(w,h,fn){
@@ -353,7 +362,7 @@ function endBuild(){
 }
 function toDraft(model){
  draft=model.cells;draftItems=model.items;draftAreas=model.areas;draftTiles=model.tiles
- draftMeetings=model.meetings;draftDetails=model.details;draftShape=model.size
+ draftClosed=model.closedDoors;draftMeetings=model.meetings;draftDetails=model.details;draftShape=model.size
  selectedZone=model.zone
  document.body.classList.add('building');me.path=[]
  if(screen!=='builder')show('builder')
@@ -362,7 +371,7 @@ function toDraft(model){
 function snapshot(){
  const pad=()=>Array(roomShape.size).fill(0)
  return structuredClone({lastOperation,floor:me.floor,rev,size:roomShape,zone:1,cells,areas,spaces,meetings,name:roomName,
-   tiles:tiles||pad(),items:items||pad(),details,puertas:{},trackDoors:[],doorNames:{},mover:{dx:0,dy:0}})
+   tiles:tiles||pad(),items:items||pad(),details,doorTargets,closedDoors,puertas:{},trackDoors:[],doorNames:{},mover:{dx:0,dy:0}})
 }
 function previewPiece(code){
  const part=Plan.part(code,catalog)

@@ -9,6 +9,7 @@ export interface Draft {
  operation?:string;lastOperation?:{id:string;actor:string}
  cells:number[];areas:number[];items:number[];tiles:number[];spaces:Record<number,Space>;meetings:number[]
  size:Size;zone:number;name:string;floor:number;rev:number;details:Record<number,Detail>
+ doorTargets:Record<number,number>;closedDoors:number[];deleteRoom?:{id:number;name:string;rev:number}
  puertas:Record<number,number[]>;doorNames:Record<number,string>;trackDoors:number[];mover:{dx:number;dy:number}
 }
 type Rules=Record<string,boolean>
@@ -36,11 +37,12 @@ interface Plan {
 }
 interface Bridge{
  messages:Message[];openPicker:(button:HTMLButtonElement,m:Message)=>void;reactTo:(m:Message,emoji:string)=>void
- stations:{seat:number;style:Record<string,number>}[];preview:boolean;mine:{room:number;roomName:string;zone:number;name:string;door:number}[]
+ stations:{seat:number;style:Record<string,number>}[];preview:boolean;mine:{room:number;roomName:string;zone:number;name:string;door:number|null}[]
  user:Member;auth:{rights:Rules;policy?:Policy;labels?:Record<string,string>};admin:boolean;roster:Member[]
  team:Member[];track:boolean;editing:boolean;online:boolean;panel:string;model:Draft&{roomShape:Size}
  controls:{avatars:string[];statuses:string[];tones:string[];tints:string[];palette:string[];grounds:string[][]}
  library:Catalog
+ destinations:{id:number;name:string;rev:number}[]
  names:Record<number,string>;plan:Plan;kits:[string,number,number[][]][];seat:{room:number;roomName:string;seat:number}
  openDraft:()=>Draft|undefined;toDraft:(model:Draft)=>void;snapshot:()=>Draft;previewPiece:(code:number)=>string
  action:(msg:object)=>boolean;toast:(msg:string)=>void;show:(panel:string)=>void;visit:(a:Member)=>void;inspect:(a:Member)=>void

@@ -1,4 +1,5 @@
 import {authorize,metadata,initial,updateRights,effective,labels} from './permissions.mjs'
+import {navigation,deleteRoom,enabled} from './connections.mjs'
 import {reconcile} from './reservas.mjs'
 import {puestos} from './puestos.mjs'
 import Plan from './public/plan.js'
@@ -47,7 +48,12 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
  const review=new Set(report.review.map(r=>r.room))
  if(report.review.length)console.warn('Puestos para revisar antes de editar:',report.review.length)
  let policy=world.rooms[0].policy??initial()
- const permits=(p,admin)=>({rights:effective(policy,p.id,admin),...(admin?{labels,policy}:{})})
+ const nav=navigation(()=>world)
+ const destinations=(p,admin)=>{
+  const rights=effective(policy,p.id,admin)
+  return rights.build&&(rights.doors||rights.remove)?Object.values(world.rooms).map(({id,name,rev})=>({id,name,rev})):[]
+ }
+ const permits=(p,admin)=>({rights:effective(policy,p.id,admin),destinations:destinations(p,admin),...(admin?{labels,policy}:{})})
  const links=new Map(),doors=new Map()
  const room=p=>world.rooms[p.floor]
  const shape=p=>Plan.of(room(p))
@@ -61,12 +67,7 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
  const tell=(id,data)=>{const u=users.get(id);if(u)send(u.ws,data)}
  const notice=(p,error)=>tell(p.id,{type:'warning',error})
  const assigned=p=>Object.values(world.rooms).flatMap(r=>Object.entries(r.spaces||{}).filter(([,s])=>s.owner===p.id).map(([zone,s])=>{
-  const path=[r]
-  for(let n=r;n.parent!=null;){n=world.rooms[n.parent];path.unshift(n)}
-  const here=path.findIndex(n=>n.id===p.floor)
-  const next=path[here+1]
-  const door=here<0||p.floor===0?shape(p).start:Number(Object.keys(room(p).gates).find(i=>room(p).gates[i]===next?.id))
-  return {room:r.id,roomName:r.name,name:s.name,zone:+zone,door}
+  return {room:r.id,roomName:r.name,name:s.name,zone:+zone,door:nav.first(p,r.id)}
  }))
  const seats=puestos({profiles,records,users,send,room:id=>world.rooms[id],isDesk,save:persist,notice})
  // Serializar reservas con las publicaciones evita leer el plano a mitad de un traslado.
@@ -87,13 +88,16 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
   const {id,name,look,status}=p
   return {id,name,look,status,floor:p.floor,roomName:room(p).name}
  }
- function layout(p){
+ function connections(p){
   const r=room(p),gates={}
-  for(const [i,id] of Object.entries(r.gates))gates[i]=world.rooms[id].name
+  for(const [i,id] of Object.entries(r.gates))if(enabled(r,i))gates[i]=world.rooms[id].name
+  return {gates,doorTargets:r.gates,closedDoors:r.closedDoors||[],exitName:world.rooms[nav.back(p).from].name}
+ }
+ function layout(p){
+  const r=room(p)
   const d=Plan.of(r)
   const spaces=Object.fromEntries(Object.entries(r.spaces||{}).map(([key,s])=>[key,{...s,ownerName:s.owner?seats.directory().find(a=>a.id===s.owner)?.name:null}]))
-  return {spaces,operation:r.operation,format:r.format||1,details:r.details||{},track:!!r.track,size:{w:d.w,h:d.h,start:d.start},meetings:r.meetings,cells:r.cells,areas:r.areas,tiles:r.tiles||null,items:r.items||null,rev:r.rev,roomName:r.name,locks:locks(p),gates,
-   exitName:world.rooms[r.parent??1].name}
+  return {spaces,operation:r.operation,format:r.format||1,details:r.details||{},track:!!r.track,size:{w:d.w,h:d.h,start:d.start},meetings:r.meetings,cells:r.cells,areas:r.areas,tiles:r.tiles||null,items:r.items||null,rev:r.rev,roomName:r.name,locks:locks(p),...connections(p)}
  }
  function arrived(p){
   for(const u of users.values()){
@@ -170,14 +174,18 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
   const r=room(p),tile=Plan.gate(p,r.cells,shape(p))
   if(p.racing)return notice(p,'Bajá del auto antes de salir.')
   if(m.from!==p.floor||tile<0||tile!==m.tile)return notice(p,'Acercate a la puerta para cruzar.')
-  const next=tile===shape(p).start?r.parent??1:r.gates[tile]
+  const returning=tile===shape(p).start
+  if(!returning&&!enabled(r,tile))return notice(p,'Esta puerta está deshabilitada.')
+  const entry=nav.back(p)
+  const next=returning?entry.from:r.gates[tile]
   const dest=world.rooms[next]
   if(!dest)return
   const there=Plan.of(dest)
-  const portal=next===r.parent?Number(Object.keys(dest.gates).find(k=>dest.gates[k]===p.floor)??there.start):there.start
+  const portal=returning&&entry.tile!==null?entry.tile:there.start
   const [x,y]=next===0&&portal===there.start?[288,276]:Plan.center(portal,there)
   const pos={x:Math.max(18,Math.min(Plan.pixels(there).W-18,x)),y,floor:next}
   if(locks(pos)[zone(pos)])return notice(p,'La sala está cerrada.')
+  nav.travel(p,tile,next)
   leave(p);release(p);p.cast=false
   Object.assign(p,pos);seats.locate(p);arrived(p);syncChat(p)
  }
@@ -241,26 +249,36 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
    edit.operation={actor:p.id,id:typeof m.operation==='string'&&/^[a-f0-9-]{36}$/.test(m.operation)?m.operation:randomUUID()}
   }
   copy.rooms[0].epoch=(world.rooms[0].epoch||0)+1
-  const removed=new Set()
-  function drop(id){
-   removed.add(id)
-   for(const n of Object.values(copy.rooms[id].gates))drop(n)
-   delete copy.rooms[id]
-  }
-  // Las puertas se guardan por casilla: si el salón cambió de forma, cada una se busca en su lugar nuevo.
-  const gates={}
+  const removed=new Set(),affected=new Set()
+  const rights=effective(policy,p.id,host)
+  const mayEdit=rights.build&&rights.doors
+  const gates={},closed=new Set()
   for(const [i,id] of Object.entries(r.gates)){
    const j=Plan.remap(Number(i),s.from,d,s.dx,s.dy)
-   if(j<0||!(m.cells[j]>=60)){
-    if(!m.confirmRemoval)return notice(p,'Confirmá que querés quitar ese salón.')
-    drop(id)
-   }else gates[j]=id
+   if(j<0||m.cells[j]<60){
+    if(!mayEdit&&m.deleteRoom?.id!==id)return notice(p,'No podés eliminar puertas.')
+    continue
+   }
+   if(m.puertas?.[j]!=null){
+    if(!mayEdit)return notice(p,'No podés reemplazar puertas.')
+    continue
+   }
+   gates[j]=id
+   if(!enabled(r,i))closed.add(j)
   }
   edit.gates=gates
-  if([...removed].some(id=>review.has(id)))return notice(p,'Hay reservas pendientes de revisión.')
-  if([...removed].some(id=>Object.values(world.rooms[id].spaces||{}).some(s=>s.owner)))return notice(p,'Liberá las asignaciones de los salones afectados antes de borrar.')
-  if([...users.values()].some(u=>removed.has(u.person.floor)))return notice(p,'Todavía hay personas dentro del salón que querés quitar.')
-  for(const [i,v] of m.cells.entries())if(v>=60&&!edit.gates[i]){
+  edit.closedDoors=[...closed]
+  edit.cells=m.cells.slice()
+  for(const [i,v] of m.cells.entries())if(v>=60&&!Object.hasOwn(edit.gates,i)){
+   const dest=m.doorTargets?.[i]
+
+   if(!mayEdit)return notice(p,'No podés crear puertas.')
+   if(dest!=null){
+    if(!Number.isInteger(dest)||dest===r.id||!copy.rooms[dest]||dest>=world.next)
+     return notice(p,'Elegí otro salón existente.')
+    edit.gates[i]=dest
+    continue
+   }
    const id=copy.next++,size=m.puertas?.[i]
    if(size!=null&&(!Array.isArray(size)||size.length!==2||!Plan.fits(...size)))return notice(p,'Tamaño de salón inválido.')
    const track=Array.isArray(m.trackDoors)&&m.trackDoors.includes(i)
@@ -269,10 +287,26 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
    if(track){child.track=true;child.name='Circuito';child.meetings=[]}
    if(typeof m.doorNames?.[i]==='string'&&m.doorNames[i].trim())child.name=m.doorNames[i].trim().slice(0,24)
   }
+  if(m.closedDoors!==undefined){
+   if(!Array.isArray(m.closedDoors)||m.closedDoors.some(i=>!Number.isInteger(i)||!Object.hasOwn(edit.gates,i)))return notice(p,'Revisá las puertas deshabilitadas.')
+   const next=new Set(m.closedDoors.filter(i=>Object.hasOwn(edit.gates,i)))
+   if(!mayEdit&&(edit.closedDoors.length!==next.size||edit.closedDoors.some(i=>!next.has(i))))return notice(p,'No podés cambiar el estado de las puertas.')
+   edit.closedDoors=[...next]
+  }
+  if(m.deleteRoom){
+   if(!Object.hasOwn(world.rooms,m.deleteRoom.id))return notice(p,'Ese salón ya no existe.')
+   if(!rights.build||!rights.remove)return notice(p,'No podés eliminar salones.')
+   if(m.deleteRoom.name!=null&&m.deleteRoom.name!==world.rooms[m.deleteRoom.id].name)return notice(p,'Cambió el salón a eliminar. Actualizá el plano.')
+   try{deleteRoom(copy,edit,m.deleteRoom,removed,affected)}
+   catch(e){return notice(p,e.message)}
+  }
+  if([...removed].some(id=>review.has(id)))return notice(p,'Hay reservas pendientes de revisión.')
+  if([...removed].some(id=>Object.values(world.rooms[id].spaces||{}).some(s=>s.owner)))return notice(p,'Liberá las asignaciones de los salones afectados antes de borrar.')
+  if([...users.values()].some(u=>removed.has(u.person.floor)))return notice(p,'Todavía hay personas dentro del salón que querés quitar.')
   if(Object.keys(copy.rooms).length>24)return notice(p,'Máximo de 24 salones.')
   if(!Array.isArray(m.meetings)||m.meetings.length>32||!m.meetings.every(i=>Number.isInteger(i)&&i>=1&&i<=32&&(i!==7||r.id)))return notice(p,'Configuración de reunión inválida.')
   edit.meetings=[...new Set(m.meetings)]
-  edit.cells=m.cells;edit.areas=m.areas;edit.rev++
+  edit.areas=m.areas;edit.rev++
   if(layers.items){edit.tiles=layers.tiles;edit.items=layers.items}
   if(d.w===18&&d.h===8&&d.start===Plan.base.start){delete edit.ancho;delete edit.alto;delete edit.entrada}
   else Object.assign(edit,{ancho:d.w,alto:d.h,entrada:d.start})
@@ -306,14 +340,18 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
   function apply(){
    world=copy
    seats.update(changes)
-   for(const u of users.values())tell(u.person.id,{type:'mine',mine:assigned(u.person)})
+   for(const {person:q,editor} of users.values()){
+    nav.remap(q,r.id,s)
+    tell(q.id,{type:'mine',mine:assigned(q),destinations:destinations(q,editor),...connections(q)})
+    if(affected.has(q.floor))tell(q.id,{type:'plan',...layout(q),by:p.id})
+   }
    for(const i of removed)doors.delete(i)
    // Quien está adentro se corre junto con el contenido, y su escritorio también.
    for(const {person:q} of here(p)){
     if(q.sitting!=null){q.sitting=null;announce(q)}
     if(s.dx||s.dy){q.x+=s.dx*32;q.y+=s.dy*32}
    }
-   local(p,{type:'plan',...layout(p),by:p.id})
+   for(const {person:q} of here(p))tell(q.id,{type:'plan',...layout(q),by:p.id})
    for(const {person:q} of here(p)){
     if(s.dx||s.dy)announce(q)
     if(q.floor&&(!Plan.inside(q.x,q.y,d)||!walkable(edit,Plan.index(q.x,q.y,d)))){
