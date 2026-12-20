@@ -12,6 +12,7 @@ const paths={
  down:'M6 9l6 6 6-6',
  chat:'M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 4v-4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2 M7 11h.1m4.9 0h.1m4.9 0h.1',
  people:'M14 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M2 21v-2a6 5 0 0 1 6-5h4a6 5 0 0 1 6 5v2 M17 4q6 4 0 8 M19 15q4 1 3 6',
+ hand:'M7 12V6a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-6a1.5 1.5 0 0 1 3 0v7-4a1.5 1.5 0 0 1 3 0v7a7 7 0 0 1-7 7c-3 0-4-1-6-4l-3-5c-1-2 1-3 2-2l2 2Z',
  minus:'M5 12h14',plus:'M5 12h14M12 5v14',center:'M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4 M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0',x:'M6 6l12 12M18 6 6 18'
 }
 const icon=k=>'<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[k]+'"/></svg>'
@@ -88,7 +89,7 @@ $('leave').onclick=()=>{
  if(auth){sessionStorage.removeItem('auth');sessionStorage.removeItem('active');lobby('login')}
  resetMedia();ensureBase();ws?.close();ws=null;sessionStorage.removeItem('session')
  unread.clear();drafts.clear();messages=[];input.value='';channel='near';badge()
- keys={};zoom=initialZoom();target=null;fail('');$('area').textContent='Oficina central'
+ followPlayer();keys={};zoom=initialZoom();target=null;fail('');$('area').textContent='Oficina central'
 }
 window.addEventListener('pagehide',()=>{resetMedia();clearTimeout(retry);ws?.close();ws=null})
 window.addEventListener('pageshow',e=>{if(e.persisted&&joining)connect()})
@@ -381,11 +382,45 @@ function finishSeating(x,y){
  if(!seat||!inSeatRange(seat,x,y))return toast('Acercate al asiento desde el mismo espacio.')
  send({type:'sit',seat:i})
 }
+// La mano sólo cambia el centro de la cámara, nunca la posición enviada al servidor.
+let freeView=null,panDrag=null
+function followPlayer(){
+ if(!freeView)return
+ freeView=panDrag=null
+ map.classList.remove('panReady','panning')
+ $('pan').setAttribute('aria-pressed','false')
+}
+$('pan').onclick=()=>{
+ if(!ready||draft)return
+ if(freeView)return followPlayer()
+ freeView={x:me.x,y:me.y}
+ map.classList.add('panReady')
+ $('pan').setAttribute('aria-pressed','true')
+}
+map.addEventListener('pointerdown',e=>{
+ if(!freeView||panDrag||e.button!==0||![map,world,stage].includes(e.target))return
+ e.preventDefault()
+ map.setPointerCapture(e.pointerId)
+ panDrag={id:e.pointerId,x:e.clientX,y:e.clientY}
+ map.classList.add('panning')
+})
+map.addEventListener('pointermove',e=>{
+ if(panDrag?.id!==e.pointerId)return
+ const {W,H}=Plan.pixels(roomShape)
+ freeView.x-=(e.clientX-panDrag.x)*W/world.clientWidth
+ freeView.y-=(e.clientY-panDrag.y)*H/world.clientHeight
+ panDrag.x=e.clientX;panDrag.y=e.clientY
+})
+map.addEventListener('lostpointercapture',e=>{
+ if(panDrag?.id!==e.pointerId)return
+ panDrag=null;map.classList.remove('panning')
+})
 function scale(factor){zoom=factor?Math.min(3.5,Math.max(modular()&&!me.floor ? .55:.8,zoom*factor)):1}
-$('plus').onclick=()=>scale(1.2);$('minus').onclick=()=>scale(1/1.2);$('center').onclick=()=>scale(0)
+$('plus').onclick=()=>scale(1.2);$('minus').onclick=()=>scale(1/1.2);$('center').onclick=()=>freeView?followPlayer():scale(0)
 window.onkeydown=e=>{
  if(!me)return
  if(draft)return
+ if(e.key==='Escape'&&freeView){followPlayer();return}
  if(e.key==='Escape'){if(pickerTarget)hidePicker(true);else show('');return}
  if(pickerTarget||draft)return
  if(e.target.isContentEditable||e.target.matches('input,textarea,select')||e.metaKey||e.ctrlKey||e.altKey)return
@@ -393,7 +428,7 @@ window.onkeydown=e=>{
  if(k==='e'&&!e.repeat&&ready&&!me.racing){
   e.preventDefault();sitAt(me.sitting??nearestSeat());return
  }
- if(['a','d','s','w','arrowup','arrowright','arrowdown','arrowleft'].includes(k)){keys[k]=true;e.preventDefault()}
+ if(['a','d','s','w','arrowup','arrowright','arrowdown','arrowleft'].includes(k)){followPlayer();keys[k]=true;e.preventDefault()}
  if(k==='enter'&&!e.target.matches('button')){e.preventDefault();show('chat')}
  if(k==='+'||k==='=')scale(1.2)
  if(k==='-')scale(1/1.2)
@@ -402,7 +437,7 @@ window.onkeyup=e=>delete keys[e.key.toLowerCase()]
 window.onblur=()=>keys={}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)keys={}})
 stage.onclick=e=>{
- if(!ready||draft)return
+ if(!ready||draft||freeView)return
  input.blur();$('reactBox').hidden=true
  const bounds=world.getBoundingClientRect(),x=(e.clientX-bounds.x)*Plan.pixels(roomShape).W/bounds.width,y=(e.clientY-bounds.y)*Plan.pixels(roomShape).H/bounds.height
  const a=[...people.values()].find(a=>a.floor===me.floor&&Math.abs(a.x-x)<10&&y>a.y-27&&y<=a.y+4)
@@ -444,7 +479,13 @@ function draw(now){
    refresh()
   }
  }
- const left=view?.left??offset(width,w,me?.x??288),top=view?.top??offset(height,h,me?.y??162)
+ if(freeView){
+  const bound=(v,size,span)=>Math.max(span/2,Math.min(size-span/2,v))
+  freeView.x=bound(freeView.x,width,Math.min(width,w/sc))
+  freeView.y=bound(freeView.y,height,Math.min(height,h/sc))
+ }
+ const camera=freeView||me
+ const left=view?.left??offset(width,w,camera?.x??288),top=view?.top??offset(height,h,camera?.y??162)
  const style='width:'+Math.round(width*sc)+'px;height:'+Math.round(height*sc)+'px;left:'+left+'px;top:'+top+'px'
  if(style!==world.dataset.layout){world.style.cssText=style;world.dataset.layout=style}
  const actors=[]

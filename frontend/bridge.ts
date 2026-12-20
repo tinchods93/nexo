@@ -23,6 +23,7 @@ interface Piece extends Sprite {caminable:boolean;key:number;color:number;top:nu
 type Catalog=Map<number,Sprite&{codigo:number}>
 interface Plan {
  modular:(floor:number,d:Size)=>boolean
+ locationId:(areas:number[],p:{floor:number;x:number;y:number},d:Size)=>number
  support:(code:number)=>[number,number]|undefined
  accessory:(base:number,parts:Accessory[],code:number,x:number,y:number)=>Accessory
  position:(child:Accessory)=>{x:number;y:number}

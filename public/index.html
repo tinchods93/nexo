@@ -12,7 +12,8 @@
  <div class="brand"><svg width="34" height="34" viewBox="0 0 32 32" shape-rendering="crispEdges"><path fill="#ae94ff" d="M2 9h4V5h6v4h4v4h4V5h10v19h-4v4h-6v-4h-4v-4h-4v8H2z"/><path fill="#7451ec" d="M2 18h10v10H2zm14-5h4v4h6v7h-6v-4h-4z"/><path fill="#5cf2c2" d="M22 3h8v8h-8z"/></svg>Nexo <span>Equipo</span></div>
  <div class="location"><i data-icon="pin"></i><span id="area">Oficina central</span></div>
  <button class="liveOnly" id="floorSwitch">Ir a la escalera</button>
- <button class="liveOnly" id="build" hidden>Construir</button><span class="liveOnly" id="actions"></span>
+ <button class="liveOnly" id="build" hidden>Construir</button>
+ <button class="liveOnly" id="decorate" hidden>Decorar</button><span class="liveOnly" id="actions"></span>
  <span class="space"></span>
  <span class="pill" id="connection" role="status">Red local</span>
  <button class="liveOnly" id="invite" hidden><i data-icon="link"></i>Invitar</button>
@@ -35,7 +36,7 @@
     <button id="chat"><i data-icon="chat"></i>Chat <span id="unread" hidden></span></button>
     <button id="react" title="Reacciones" aria-label="Reacciones"><i data-icon="smile"></i></button>
    </nav>
-   <div id="zoom"><button id="minus" title="Alejar" aria-label="Alejar"><i data-icon="minus"></i></button><button id="center" title="Centrar mapa" aria-label="Centrar mapa"><i data-icon="center"></i></button><button id="plus" title="Acercar" aria-label="Acercar"><i data-icon="plus"></i></button></div>
+   <div id="zoom"><button id="pan" title="Mover mapa · Esc para volver" aria-label="Mover mapa" aria-pressed="false"><i data-icon="hand"></i></button><button id="minus" title="Alejar" aria-label="Alejar"><i data-icon="minus"></i></button><button id="center" title="Centrar mapa" aria-label="Centrar mapa"><i data-icon="center"></i></button><button id="plus" title="Acercar" aria-label="Acercar"><i data-icon="plus"></i></button></div>
   </footer>
  </section>
  <section id="lobby">

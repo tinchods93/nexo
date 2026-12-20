@@ -291,6 +291,7 @@ function studioWelcome(m){
  if(resume)window.Nexo?.recoverDraft()
 }
 function loadRoom(m){
+ followPlayer()
  pendingSeat=-1
  lastOperation=m.operation
  details=m.details||{};track=!!m.track;paintVersion++;raceMode=null
@@ -308,8 +309,9 @@ function syncFloor(){
  window.Nexo?.seat()
  $('floorSwitch').textContent=(me.floor?'↩ ':'↓ ')+exitName
  $('floorSwitch').title='Caminar a la puerta de '+exitName
- $('build').hidden=track||!(accessState.rights.build||accessState.rights.own||accessState.rights.common||accessState.rights.other)
- $('build').textContent=accessState.rights.build?'Construir':'Decorar'
+ const rights=accessState.rights
+ $('build').hidden=track||!rights.build
+ $('decorate').hidden=track||!(rights.own||rights.common||rights.other)
  window.Nexo?.update()
  for(const p of people.values()){
   p.tag.hidden=!!draft||p.floor!==me.floor
@@ -440,7 +442,8 @@ function avatarArt(a,step){
 function bindStudio(){
  $('floorSwitch').onclick=()=>{if(me?.racing)toast('Bajá del auto antes de salir.');else if(!draft&&ready)walkExit()}
  $('door').onclick=()=>send({type:'lock'})
- $('build').onclick=()=>window.Nexo?.edit()
+ $('build').onclick=()=>window.Nexo?.edit('build')
+ $('decorate').onclick=()=>window.Nexo?.edit('decorate')
 }
 function endBuild(){
  if(!draft)return
@@ -471,6 +474,6 @@ function previewPiece(code){
 }
 function openDraft(){
  if(track||!ready||me.mic||me.cast){toast('Salí de la pista o apagá tu micrófono y pantalla antes de editar.');return}
- zoom=1;send({type:'directory'});send({type:'editor'})
+ followPlayer();zoom=1;send({type:'directory'});send({type:'editor'})
  return snapshot()
 }

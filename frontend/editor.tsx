@@ -38,8 +38,14 @@ function render(){
  b.toDraft(tab==='build'?d:{...d,zone:-1},spotlight)
  refresh()
 }
+function currentSpace(){
+ const {floor,x,y}=b.user
+ return P.locationId(d.areas,{floor,x:Math.round(x),y:Math.round(y)},d.size)
+}
 export function begin(model:Draft,mode:string){
- spotlight=mode==='own'?model.zone:0;d=model;tab=mode==='own'?'decorate':mode as Tab;tool='pick'
+ d=model;tab=mode==='own'?'decorate':mode as Tab;tool='pick'
+ spotlight=mode==='own'?d.zone:tab==='decorate'?currentSpace():0
+ if(spotlight)d.zone=spotlight
  focus=-1;part=color=0;copy=conflict=pending=false;past=[];future=[];message=''
  portal=child=-1
  if(mode==='own')message='Tu espacio está resaltado. Elegí una pieza para empezar.'
@@ -343,18 +349,47 @@ function Assignment(){
  <option value="">Sin asignar</option>{b.roster.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label>}
  </>
 }
+const normalize=(s:string)=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim()
+function SpacePicker(){
+ const [query,setQuery]=useState<string|null>(null),[cursor,setCursor]=useState(0)
+ const open=query!==null
+ const label=(i:number)=>spaceName(i)+' · '+(ownerName(i)||((d.spaces[i]?.kind||'common')==='common'?'Común':'Sin asignar'))
+ const ids=namedZones().filter(i=>normalize(label(i)).includes(normalize(query||'')))
+ const active=ids[cursor]??ids[0]
+ function select(id:number){
+  zone(id);setQuery(null)
+  document.getElementById('spaceSearch')?.blur()
+ }
+ useEffect(()=>{
+  if(open&&active)document.getElementById('spaceOption'+active)?.scrollIntoView({block:'nearest'})
+ },[open,active])
+ return <div className="spacePicker">
+ <label htmlFor="spaceSearch">Espacio del salón</label>
+ <input id="spaceSearch" role="combobox" autoComplete="off" aria-autocomplete="list" aria-expanded={open} aria-controls="spaceList"
+ aria-activedescendant={open&&active?'spaceOption'+active:undefined} placeholder="Buscar espacio o titular…"
+ value={query??(spotlight?label(spotlight):'')}
+ onFocus={()=>{setQuery('');setCursor(0)}} onBlur={()=>setQuery(null)}
+ onChange={e=>{setQuery(e.target.value);setCursor(0)}}
+ onKeyDown={e=>{
+  if(e.key==='Escape'){e.stopPropagation();e.currentTarget.blur()}
+  if(e.key==='Enter'&&active){e.preventDefault();select(active)}
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+   e.preventDefault();setCursor(Math.max(0,Math.min(ids.length-1,cursor+(e.key==='ArrowDown'?1:-1))))
+  }
+ }}/>
+ {open&&<div role="listbox" id="spaceList" aria-label="Espacios del salón">
+ {ids.map(i=><div key={i} id={'spaceOption'+i} role="option" aria-selected={spotlight===i} data-active={active===i}
+ onMouseDown={e=>e.preventDefault()} onClick={()=>select(i)}>{label(i)}</div>)}
+ {!ids.length&&<small>Sin coincidencias</small>}
+ </div>}
+ </div>
+}
 function Manage(){
- const ids=namedZones()
  return <div className="permissions">
  <h3>{d.name}</h3>
- <label>Espacio del salón<select value={spotlight} aria-label="Espacio del salón" onChange={e=>zone(+e.target.value)}>
- <option value={0}>Elegí un espacio…</option>
- {ids.map(i=><option key={i} value={i}>{spaceLabel(i)}</option>)}</select></label>
+ <SpacePicker/>
  {spotlight>0&&<div className="block"><Assignment/>
  {(d.spaces[d.zone]?.kind||'common')==='common'&&<small>Elegí Oficina personal o Escritorio para asignar un titular.</small>}</div>}
- <h4>Oficinas y escritorios</h4>
- <div className="owners">{ids.filter(i=>['office','desk'].includes(d.spaces[i]?.kind)).map(i=>
- <button key={i} aria-pressed={spotlight===i} onClick={()=>zone(i)}><b>{spaceName(i)}</b><span>{ownerName(i)||'Sin asignar'}</span></button>)}</div>
  </div>
 }
 function Build(){
@@ -471,7 +506,7 @@ export function Editor(){
  const adminTab=tab==='roles'||tab==='manage'
  const allowed=tab==='build'?rights.build:adminTab?b.admin:rights.own||rights.common||rights.other
  const valid=validate(d)
- function change(next:Tab){spotlight=0;tab=next;choose('pick');render()}
+ function change(next:Tab){tab=next;zone(next==='decorate'?currentSpace():0)}
  return <div className="studio">
  <ViewControls zone={spotlight} clear={()=>{if(spotlight){spotlight=0;render()}}}/>
  <div className="modes">{rights.build&&<button aria-pressed={tab==='build'} onClick={()=>change('build')}>Construcción</button>}

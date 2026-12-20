@@ -59,16 +59,17 @@ body.building aside{width:380px}
 .mapTools button[aria-pressed=true]{background:#6949d9;box-shadow:inset 0 0 0 1px #9379ff}
 .mapTools span{height:19px;width:1px;margin:0 3px;background:#484a68}
 .mapTools output{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;text-align:center;width:45px}
-#map.panReady,#map.panReady #stage{cursor:grab}
-#map.panning,#map.panning #stage{cursor:grabbing}
 #builder .studio .modes button{flex:1;padding:7px 4px;font-size:13px}
 .studio .adminTabs{display:flex;gap:6px;padding:10px 16px;background:#16172b}
 .studio .adminTabs button{flex:1}
-.studio .owners{display:grid;gap:6px}
-#builder .studio .owners button{display:flex;justify-content:space-between;align-items:center;text-align:left}
-.studio .owners span{color:#baf5e3;overflow-wrap:anywhere;text-align:right}
+.studio .spacePicker{position:relative;color:#c4c4df}
+.studio .spacePicker::after{content:'⌄';position:absolute;right:12px;bottom:11px;pointer-events:none}
+#builder .spacePicker input{padding-right:30px;text-overflow:ellipsis}
+#spaceList{position:absolute;top:100%;left:0;right:0;z-index:1;background:#20223b;color:#fff;max-height:min(230px,34vh);overflow:auto;border:1px solid #55567b;border-radius:10px;box-shadow:0 6px 16px #090a2366;scrollbar-width:thin;padding:4px}
+#spaceList [role=option],#spaceList small{padding:9px;border-radius:6px;cursor:pointer;overflow-wrap:anywhere}
+#spaceList [data-active=true]{background:#423c6a}
+#spaceList [role=option]:hover,#spaceList [aria-selected=true]{background:#6545c9}
 .studio .permissions h3{margin:0 0 14px}
-.studio .permissions h4{margin:16px 0 8px}
 .studio .permissions details{margin-top:12px}
 .studio .permissions small{display:block;color:#c1c3db;line-height:1.5}
 @media(max-width:370px){#builder .studio .modes button{font-size:11px;padding:5px 2px}}
