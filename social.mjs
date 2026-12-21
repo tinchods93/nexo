@@ -32,12 +32,17 @@ export function demoWorld(){
  }
  return {next:6,rooms:{0:base,1:workshop,2:large,3:race,4:small,5:hall}}
 }
-// Cambiar titulares no altera la circulación ni la conversación del salón.
-function sameLayout(a,b){
+// La decoración puede cambiar colisiones, pero no los límites de voz, chat o pantalla.
+function sameSpacesAndAccess(a,b){
+ const before=Plan.of(a),after=Plan.of(b)
+ return before.w===after.w&&before.h===after.h&&(before.start===after.start||a.returnAccess===null)
+  &&a.name===b.name&&same(a.areas,b.areas)&&same(a.meetings,b.meetings)
+  &&same(returnAccess(a),returnAccess(b))&&same(portalList(a),portalList(b))
+}
+function sameDecoration(a,b){
  const layer=(list)=>list?.some(Boolean)?list:null
- return same(Plan.of(a),Plan.of(b))&&a.name===b.name&&same(a.areas,b.areas)&&same(a.meetings,b.meetings)
-  &&same(a.cells,b.cells)&&same(layer(a.items),layer(b.items))&&same(layer(a.tiles),layer(b.tiles))
-  &&same(returnAccess(a),returnAccess(b))&&same(a.details||{},b.details||{})&&same(portalList(a),portalList(b))
+ return same(a.cells,b.cells)&&same(layer(a.items),layer(b.items))&&same(layer(a.tiles),layer(b.tiles))
+  &&same(a.details||{},b.details||{})
 }
 export function social({users,send,syncChat,planFile,saved,persist,profiles,records,catalog=()=>new Map()}){
  let world={next:2,rooms:{0:newRoom(0,null),1:newRoom(1,0)}}
@@ -68,13 +73,20 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
  const room=p=>world.rooms[p.floor]
  const shape=p=>Plan.of(room(p))
  const modular=p=>Plan.modular(p.floor,shape(p))
+ // Durante la escritura en Supabase, evitar que alguien entre en una casilla que se va a bloquear.
+ let decorating=null
+ const freeAfter=(r,i)=>decorating?.id!==r.id||walkable(decorating,i)
+ function sameSeat(r,next,i){
+  const a=cover(r).seats.get(i),b=cover(next).seats.get(i)
+  return a&&b&&a.key===b.key&&a.x===b.x&&a.y===b.y
+ }
  function spawn(){
   const r=world.rooms[0],d=Plan.of(r)
   if(!Plan.modular(0,d))return
   const blocked=cover(r).blocked
   const occupied=new Set([...users.values()].filter(u=>!u.person.floor).map(u=>Plan.index(u.person.x,u.person.y,d)))
   const access=new Set(Object.keys(exits(world,0,'Admin')).map(Number))
-  const candidates=r.cells.map((_,i)=>i).filter(i=>Plan.walk(r.cells[i])&&i!==d.start&&!blocked.has(i)&&!access.has(i)&&!r.meetings.includes(r.areas[i]||7))
+  const candidates=r.cells.map((_,i)=>i).filter(i=>Plan.walk(r.cells[i])&&i!==d.start&&!blocked.has(i)&&freeAfter(r,i)&&!access.has(i)&&!r.meetings.includes(r.areas[i]||7))
   const dist=i=>Math.abs(i%d.w-d.start%d.w)+Math.abs(Math.floor(i/d.w)-Math.floor(d.start/d.w)+2)
   candidates.sort((a,b)=>dist(a)-dist(b))
   const [x,y]=Plan.center(candidates.find(i=>!occupied.has(i))??candidates[0]??d.start,d)
@@ -176,7 +188,8 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
   release(p);p.floor??=0
   if(!room(p))Object.assign(p,home())
   p.mic=false;p.cast=false;p.tint??=0
-  if(modular(p)&&(!inside(p,p.x,p.y)||!walkable(room(p),Plan.index(p.x,p.y,shape(p))))||locks(p)[zone(p)])Object.assign(p,home())
+  const i=Plan.index(p.x,p.y,shape(p))
+  if(modular(p)&&(!inside(p,p.x,p.y)||!walkable(room(p),i)||!freeAfter(room(p),i))||locks(p)[zone(p)])Object.assign(p,home())
   seats.join(p)
   return {mine:assigned(p),...layout(p),...seats.state(p)}
  }
@@ -198,7 +211,10 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
  }
  function allowed(p,x,y){
   if(p.racing&&!Plan.road(x,y,shape(p)))return false
-  if(modular(p)&&!walkable(room(p),Plan.index(x,y,shape(p))))return false
+  if(modular(p)){
+   const i=Plan.index(x,y,shape(p))
+   if(!walkable(room(p),i)||!freeAfter(room(p),i))return false
+  }
   const dest=zone({floor:p.floor,x,y})
   return !locks(p)[dest]||dest===zone(p)
  }
@@ -219,6 +235,7 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
   const portal=(returning?entry.tile:edge.arrival)??there.start
   const [x,y]=!Plan.modular(next,there)&&portal===there.start?[288,276]:Plan.center(portal,there)
   const pos={x:Math.max(18,Math.min(Plan.pixels(there).W-18,x)),y,floor:next}
+  if(!freeAfter(dest,portal))return notice(p,'Se está modificando la llegada. Volvé a intentar.')
   if(locks(pos)[zone(pos)])return notice(p,'La sala está cerrada.')
   nav.travel(p,edge?.anchor??tile,next,returning||edge.both)
   leave(p);release(p);p.cast=false
@@ -373,12 +390,20 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
    if(!host)authorize(m.portals?{...r,cells:r.cells.map(v=>v>=60?v%10:v)}:r,edit,s,p.id,effective(policy,p.id,false),catalog(),removed)
    changes=seats.remap(edit,removed)
   }catch(e){return notice(p,e.message)}
-  const onlySpaces=!removed.size&&!affected.size&&copy.next===world.next&&!s.dx&&!s.dy&&!m.campus&&sameLayout(r,edit)
-  if(!onlySpaces&&(here(p).some(u=>u.person.mic||u.person.cast)||Object.keys(locks(p)).length))
-   return notice(p,'Hay una conversación activa o una sala cerrada. Podés guardar asignaciones por separado, sin cambios de plano.')
+  const live=!removed.size&&!affected.size&&copy.next===world.next&&!s.dx&&!s.dy&&!m.campus&&sameSpacesAndAccess(r,edit)
+  const onlySpaces=live&&sameDecoration(r,edit)
+  if(!live&&(here(p).some(u=>u.person.mic||u.person.cast)||Object.keys(locks(p)).length))
+   return notice(p,'Hay una conversación activa o una sala cerrada. Guardá la decoración y las asignaciones sin cambiar salones, accesos ni zonas.')
+  if(live&&!onlySpaces&&modular(p)){
+   for(const {person:q} of here(p)){
+    if(!walkable(edit,Plan.index(q.x,q.y,d)))return notice(p,'Hay alguien en esa casilla. Dejá libre el lugar que ocupa.')
+    if(q.sitting!=null&&!sameSeat(r,edit,q.sitting))return notice(p,'Hay alguien sentado. Esperá a que se levante para mover o quitar ese asiento.')
+   }
+  }
   if(persist){
-   publishing=!onlySpaces
-   return persist(copy,changes,p,r.id).then(apply).finally(()=>{publishing=false})
+   publishing=!live
+   if(live&&!onlySpaces)decorating=edit
+   return persist(copy,changes,p,r.id).then(apply).finally(()=>{publishing=false;decorating=null})
   }
   if(planFile)try{
    writeFileSync(planFile+'.tmp',JSON.stringify(copy))
@@ -394,8 +419,9 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
     if(affected.has(q.floor))tell(q.id,{type:'plan',...layout(q),by:p.id})
    }
    for(const i of removed)doors.delete(i)
-   if(onlySpaces){
-    for(const {person:q} of here({floor:r.id}))tell(q.id,{type:'plan',...layout(q),by:p.id,onlySpaces:true})
+   if(live){
+    const keepPath=onlySpaces||same(cover(r).blocked,cover(edit).blocked)&&r.cells.every((v,i)=>Plan.walk(v)===Plan.walk(edit.cells[i]))
+    for(const {person:q} of here({floor:r.id}))tell(q.id,{type:'plan',...layout(q),by:p.id,onlySpaces,keepPath})
     return
    }
    // Quien está adentro se corre junto con el contenido, y su escritorio también.
@@ -429,6 +455,7 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
    if(p.sitting!=null)p.sitting=null
    else{
     const seat=cover(r).seats.get(i)
+    if(decorating?.id===r.id&&!sameSeat(r,decorating,i))return notice(p,'Se está moviendo ese asiento.')
     if(!seat)return notice(p,'Acercate a un asiento libre.')
     const {x,y}=seat
     if(Math.hypot(p.x-x,p.y-y)>48||here(p).some(u=>u.person.sitting===i)||zone({...p,x,y})!==z)return notice(p,'El asiento está ocupado o fuera de tu espacio.')
