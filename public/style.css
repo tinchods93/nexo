@@ -238,3 +238,11 @@ body.auth .authOnly{display:block}
 #personal .swatches{display:flex;gap:6px}
 #personal .swatches button{height:28px;width:28px;padding:0;border-radius:50%;display:grid;place-items:center}
 #personal .swatches [aria-pressed=true]{outline:2px solid #cbb9ff}
+
+#releaseNotice{position:absolute;top:54px;right:16px;z-index:6;display:flex;gap:12px;align-items:flex-start;max-width:calc(100% - 32px);padding:16px;border:1px solid #61538c;border-radius:16px;background:#1d1e39;box-shadow:0 8px 28px #09091e66;touch-action:manipulation}
+#releaseNotice p{margin:4px 0 12px;font-size:13px;color:var(--muted)}
+#releaseNotice .row{justify-content:flex-start;flex-wrap:wrap;gap:6px}
+#releaseNotice button{padding:8px 10px;font-size:13px}
+#profileReload{color:var(--mint)}
+#map:has(#screenView.large:not([hidden])) #releaseNotice{display:none}
+@media(max-width:540px){#releaseNotice img{display:none}}

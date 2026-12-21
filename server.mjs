@@ -1,3 +1,4 @@
+import {releases} from './releases.mjs'
 import {social} from './social.mjs'
 import {supabase} from './supabase.mjs'
 import {catalogService,readJson} from './catalog.mjs'
@@ -5,7 +6,7 @@ import {groups,allowed} from './emojis.mjs'
 import http from 'node:http'
 import os from 'node:os'
 import {randomBytes, randomUUID, timingSafeEqual} from 'node:crypto'
-import {readFileSync,writeFileSync,unlinkSync,readdirSync,existsSync} from 'node:fs'
+import {readFileSync,writeFileSync,unlinkSync} from 'node:fs'
 import {join} from 'node:path'
 import {pathToFileURL,fileURLToPath} from 'node:url'
 import {spawn} from 'node:child_process'
@@ -32,17 +33,6 @@ export function cloudflareTurn(env=process.env,{ttl=86400,request=fetch}={}){
   return list.map(({urls,username,credential})=>({urls,...(username?{username,credential}:{})}))
  }
 }
-const files=new Map(['index.html','style.css','welcome.css','art.js','rooms.js','plan.js','studio.js','desks.js','media.js','media-controls.js','session.js','office.js','admin.html','admin.js'].map(name=>[
- name==='index.html'?'/':name==='admin.html'?'/admin':'/'+name,
- [name.endsWith('.css')?'text/css':name.endsWith('.js')?'text/javascript':'text/html',readFileSync(new URL('public/'+name,import.meta.url))]
-]))
-for(const [name,type] of [['nexo.svg','image/svg+xml'],['atardecer.png','image/png']]){
- files.set('/'+name,[type,readFileSync(new URL('public/'+name,import.meta.url))])
-}
-const generated=new URL('./dist/assets/',import.meta.url)
-if(existsSync(generated))for(const name of readdirSync(generated)){
- if(/^[\w.-]+\.(js|css)$/.test(name))files.set('/assets/'+name,[name.endsWith('.css')?'text/css':'text/javascript',readFileSync(new URL(name,generated))])
-}
 const spots=[[288,184],[237,175],[340,175],[140,175],[432,175],[94,112],[483,111],[288,267],[220,113],[356,113],[128,283],[460,263],[245,204],[332,204],[383,174],[47,174],[527,174],[262,245],[315,245],[288,65]]
 const clean=(s,n)=>typeof s==='string'?s.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,' ').trim().slice(0,n):''
 function lanAddress(){
@@ -54,9 +44,10 @@ function lanAddress(){
 // NEXO_PUBLIC_HOST=localhost:<puerto> (o 127.0.0.1) es el modo servidor para probar en la PC con Supabase develop:
 // igual que en internet pero por http y ws, sin Cloudflare. Acepta las dos formas de escribir la dirección local.
 export const isLocal=host=>/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host||'')
-export async function office({preview=false,port=4780,lan=false,invite=secret(),stopKey,planFile,publicHost,adminKey,turn,turnEvery=12*3600*1000,db}={}){
+export async function office({preview=false,port=4780,lan=false,invite=secret(),stopKey,root=fileURLToPath(new URL('.',import.meta.url)),planFile,publicHost,adminKey,turn,turnEvery=12*3600*1000,db}={}){
  if(preview&&(lan||publicHost||db||!planFile))throw Error('La prueba con perfiles locales solo admite loopback.')
  const users=new Map(),sessions=new Map(),sockets=new Set(),history=[],servers=[]
+ const client=releases({root,sockets,notify:broadcast})
  let link='',number=0,ice=null,iceTimer
  if(publicHost){
   publicHost=publicHost.toLowerCase()
@@ -124,7 +115,7 @@ export async function office({preview=false,port=4780,lan=false,invite=secret(),
   },15000)
   ws.onerror=()=>{}
   ws.onclose=()=>{
-   sockets.delete(ws);clearInterval(pulse);clearTimeout(timeout)
+   sockets.delete(ws);client.left(ws);clearInterval(pulse);clearTimeout(timeout)
    if(!user||user.ws!==ws)return
    users.delete(user.person.id);space.leave(user.person);space.routes();log(user,'desconexion')
    user.expires=Date.now()+15*60*1000
@@ -161,7 +152,8 @@ export async function office({preview=false,port=4780,lan=false,invite=secret(),
    sessions.set(user.token,user);users.set(user.person.id,user)
    const layout=space.join(user.person)
    clearTimeout(timeout)
-   send(ws,{type:'welcome',id:user.person.id,session:user.token,people:roster().map(p=>space.view(p,user.person.floor)),link:user.editor?link:'',editor:user.editor,...space.permits(user.person,user.editor),...layout,
+   client.bind(ws,m.release)
+   send(ws,{type:'welcome',release:client.id,id:user.person.id,session:user.token,people:roster().map(p=>space.view(p,user.person.floor)),link:user.editor?link:'',editor:user.editor,...space.permits(user.person,user.editor),...layout,
     emojis:groups,...(ice?{iceServers:ice}:{}),...(catalog?{catalog:catalog.list()}:{}),messages:history.filter(h=>visible(h,user.person.id)).map(h=>h.msg)})
    for(const u of users.values())if(u!==user)send(u.ws,{type:'joined',person:space.view(user.person,u.person.floor)})
    space.routes()
@@ -319,17 +311,24 @@ export async function office({preview=false,port=4780,lan=false,invite=secret(),
     res.end(JSON.stringify(db?db.config:preview?{preview:true}:{}));return
    }
    if(catalog&&validHost(req)&&(req.url.startsWith('/api/')||req.url.startsWith('/sprites/')))return backoffice(req,res)
-   const file=files.get(req.url)
-   if(!validHost(req)||req.method!=='GET'||!file||!catalog&&/^\/admin/.test(req.url)){res.writeHead(404);res.end();return}
+   const deploy=local&&localHost(req)&&req.method==='POST'&&stopKey&&same(req.headers.authorization,'Bearer '+stopKey)
+    &&/^\/deploy\/(prepare|activate|cancel)\/([a-f0-9]{40})$/.exec(req.url)
+   if(deploy){
+    try{const result=client.control(deploy[1],deploy[2]);res.writeHead(200,{'Cache-Control':'no-store'});res.end(result)}
+    catch(e){console.error('Actualización rechazada:',e.message);json(res,409)}
+    return
+   }
+   const file=client.file(req.url)
+   if(!validHost(req)||req.method!=='GET'||!file||!catalog&&/^\/(?:v\/[a-f0-9]{40}\/)?admin/.test(req.url)){res.writeHead(404);res.end();return}
    res.writeHead(200,{'Content-Type':file[0].startsWith('image/')?file[0]:file[0]+'; charset=utf-8',
-    'Cache-Control':file[0].startsWith('image/')?'public, max-age=3600':req.url.startsWith('/assets/')&&!req.url.includes('/main.')?'public, max-age=31536000, immutable':'no-store',
+    'Cache-Control':req.url.startsWith('/v/')?'public, max-age=31536000, immutable':file[0].startsWith('image/')?'public, max-age=3600':req.url.startsWith('/assets/')&&!req.url.includes('/main.')?'public, max-age=31536000, immutable':'no-store',
     'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
     'Content-Security-Policy':"default-src 'self'; connect-src 'self' "+(plain?'ws://':'wss://')+req.headers.host+(db?' '+db.origin:'')+"; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"})
    res.end(file[1])
   })
   server.on('upgrade',(req,socket,head)=>{
    if(!validHost(req)||req.headers.origin!==scheme+req.headers.host||req.url!=='/office'||
-      !WebSocket.isWebSocket(req)||sockets.size>=40){socket.destroy();return}
+      client.draining()||!WebSocket.isWebSocket(req)||sockets.size>=40){socket.destroy();return}
    receive(new WebSocket(req,socket,head,null,{maxLength:262144}),local&&!publicHost)
   })
   await new Promise((resolve,reject)=>{
