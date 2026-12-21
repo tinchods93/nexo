@@ -4,6 +4,7 @@ import {navigation,deleteRoom,enabled} from './connections.mjs'
 import {reconcile} from './reservas.mjs'
 import {puestos} from './puestos.mjs'
 import Plan from './public/plan.js'
+import {isDeepStrictEqual as same} from 'node:util'
 import {randomUUID} from 'node:crypto'
 import {existsSync,readFileSync,writeFileSync,renameSync} from 'node:fs'
 
@@ -30,6 +31,13 @@ export function demoWorld(){
   large.cells[i]=x<15?3:4
  }
  return {next:6,rooms:{0:base,1:workshop,2:large,3:race,4:small,5:hall}}
+}
+// Cambiar titulares no altera la circulación ni la conversación del salón.
+function sameLayout(a,b){
+ const layer=(list)=>list?.some(Boolean)?list:null
+ return same(Plan.of(a),Plan.of(b))&&a.name===b.name&&same(a.areas,b.areas)&&same(a.meetings,b.meetings)
+  &&same(a.cells,b.cells)&&same(layer(a.items),layer(b.items))&&same(layer(a.tiles),layer(b.tiles))
+  &&same(a.details||{},b.details||{})&&same(portalList(a),portalList(b))
 }
 export function social({users,send,syncChat,planFile,saved,persist,profiles,records,catalog=()=>new Map()}){
  let world={next:2,rooms:{0:newRoom(0,null),1:newRoom(1,0)}}
@@ -268,8 +276,6 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
   }
   if(!layers)return notice(p,'Revisá los elementos del catálogo: no pueden superponerse ni tapar puertas, muebles o la entrada.')
   if(!Plan.valid(m.cells,m.areas,undefined,d)||!Plan.valid(m.cells,m.areas,Plan.cover(layers.items,catalog(),d).blocked,d)||m.cells.some((v,i)=>v>=60&&m.areas[i]||!Plan.modular(r.id,d)&&v!==1&&v!==61))return notice(p,'Revisá los accesos, las puertas y los caminos.')
-  if(here(p).some(u=>u.person.mic||u.person.cast)||Object.keys(locks(p)).length)
-   return notice(p,'Apaguen la voz y las pantallas en este salón y abran las salas antes de publicar.')
   const copy=structuredClone(world),edit=copy.rooms[r.id]
   if(m.format===2){
    edit.format=2
@@ -361,8 +367,11 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
    if(!host)authorize(m.portals?{...r,cells:r.cells.map(v=>v>=60?v%10:v)}:r,edit,s,p.id,effective(policy,p.id,false),catalog(),removed)
    changes=seats.remap(edit,removed)
   }catch(e){return notice(p,e.message)}
+  const onlySpaces=!removed.size&&!affected.size&&copy.next===world.next&&!s.dx&&!s.dy&&!m.campus&&sameLayout(r,edit)
+  if(!onlySpaces&&(here(p).some(u=>u.person.mic||u.person.cast)||Object.keys(locks(p)).length))
+   return notice(p,'Hay una conversación activa o una sala cerrada. Podés guardar asignaciones por separado, sin cambios de plano.')
   if(persist){
-   publishing=true
+   publishing=!onlySpaces
    return persist(copy,changes,p,r.id).then(apply).finally(()=>{publishing=false})
   }
   if(planFile)try{
@@ -379,6 +388,10 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
     if(affected.has(q.floor))tell(q.id,{type:'plan',...layout(q),by:p.id})
    }
    for(const i of removed)doors.delete(i)
+   if(onlySpaces){
+    for(const {person:q} of here(p))tell(q.id,{type:'plan',...layout(q),by:p.id,onlySpaces:true})
+    return
+   }
    // Quien está adentro se corre junto con el contenido, y su escritorio también.
    for(const {person:q} of here(p)){
     if(q.sitting!=null){q.sitting=null;announce(q)}

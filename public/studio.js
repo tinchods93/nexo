@@ -349,7 +349,7 @@ function studioEvent(m){
   roomShape=shapeOf(m);details=m.details||{}
   if(draft&&m.by===me.id){closingDraft=true;show('');closingDraft=false;toast('Plano publicado')}
   else if(draft)window.Nexo?.warning('Cambió el plano. Tu borrador sigue abierto. Revisá los cambios antes de recargar.',true)
-  paintStudio();updateGrid();me.path=[];refresh()
+  paintStudio();if(!m.onlySpaces){updateGrid();me.path=[]}refresh()
  }
  if(m.type==='catalog')setCatalog(m.items)
  if(m.type==='locks'){locks=m.locks;updateGrid();me.path=[];toast(locks[roomOf(me)]?'Sala cerrada':'Cambió el acceso a una sala')}
@@ -472,8 +472,8 @@ function previewPiece(code){
  if(code>0)return '/sprites/'+code+'.png?v='+part.v
  return bitmap(part.ancho*32+8,60+(part.alto-1)*32,()=>drawPiece(part,20,42)).toDataURL()
 }
-function openDraft(){
- if(track||!ready||me.mic||me.cast){toast('Salí de la pista o apagá tu micrófono y pantalla antes de editar.');return}
+function openDraft(mode){
+ if(track||!ready||(me.mic||me.cast)&&!(mode==='manage'&&editor)){toast('Salí de la pista o apagá tu micrófono y pantalla antes de editar.');return}
  followPlayer();zoom=1;send({type:'directory'});send({type:'editor'})
  return snapshot()
 }
