@@ -28,7 +28,7 @@ export function backendSignature(root){
 }
 
 const types={js:'text/javascript',css:'text/css',html:'text/html',svg:'image/svg+xml',png:'image/png'}
-const pages=['index.html','style.css','welcome.css','art.js','rooms.js','plan.js','studio.js','desks.js','media.js','media-controls.js','session.js','office.js','admin.html','admin.js','nexo.svg','atardecer.png']
+const pages=['index.html','style.css','welcome.css','art.js','rooms.js','plan.js','studio.js','desks.js','media.js','media-controls.js','session.js','vehicles.js','office.js','admin.html','admin.js','nexo.svg','atardecer.png']
 function load(root,id,prior){
  const files=new Map()
  function add(path,url,name){

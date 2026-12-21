@@ -161,7 +161,7 @@ function walkExit(){
  if(!exitName)return
  if(!modular())walkTo(288,296)
  else walkTo(...Plan.center(roomShape.start,roomShape))
- stand=-1
+ if(stand===roomShape.start)stand=-1
 }
 function drawFurniture(code,detail,x,y){
  const obj=Plan.part(code,catalog)
@@ -278,7 +278,7 @@ function paintStudio(){
   const [x,y]=Plan.center(i,d)
   g.drawImage(img,x-16,y-16,item.ancho*32,item.alto*32)
  }
- drawZones(board,draftAreas||areas);if(track&&raceMode)raceMode.paint(g,W,H,me.checkpoint);g=lastG;seed=prevSeed
+ drawZones(board,draftAreas||areas);if(track&&raceMode)raceMode.paint(g,W,H,me.checkpoint||0,Plan.garage);g=lastG;seed=prevSeed
 }
 function updateGrid(){
  ;({blocked,seats:seatSpots}=Plan.cover(items,catalog,roomShape))
@@ -296,6 +296,7 @@ function studioWelcome(m){
  if(resume)window.Nexo?.recoverDraft()
 }
 function loadRoom(m){
+ parkedCars=m.cars||[]
  followPlayer()
  pendingSeat=-1
  lastOperation=m.operation
@@ -312,6 +313,13 @@ function loadRoom(m){
 }
 function syncFloor(){
  window.Nexo?.seat()
+ const recall=$('recallCars')
+ recall.hidden=!track
+ if(track){
+  const {W,H}=Plan.pixels(roomShape)
+  recall.style.left=378/W*100+'%'
+  recall.style.top=187/H*100+'%'
+ }
  $('floorSwitch').hidden=!exitName
  $('floorSwitch').textContent=(me.floor?'↩ ':'↓ ')+exitName
  $('floorSwitch').title='Caminar a la puerta de '+exitName
@@ -325,9 +333,10 @@ function syncFloor(){
  }
 }
 function updatePosition(p,data){
- Object.assign(p,{x:undefined,y:undefined,tx:data.x,ty:data.y,path:[],mic:false,cast:false,desk:null},data)
+ Object.assign(p,{x:undefined,y:undefined,tx:data.x,ty:data.y,path:[],mic:false,cast:false,desk:null,sitting:null,car:null,racing:false},data)
 }
 function studioEvent(m){
+ if(m.type==='cars'||m.type==='plan'){parkedCars=m.cars||[];window.Nexo?.seat()}
  if(m.triggers){triggers=m.triggers;gates=m.gates;exitName=m.exitName}
  if(m.destinations)destinations=m.destinations
  if(m.mine){mine=m.mine;window.Nexo?.update()}
@@ -361,7 +370,7 @@ function studioEvent(m){
  if(m.type==='locks'){locks=m.locks;updateGrid();me.path=[];toast(locks[roomOf(me)]?'Sala cerrada':'Cambió el acceso a una sala')}
  if(m.type==='presence'&&p){
   const {mic,cast,look,tint,desk}=m
-  if(p===me&&m.racing!==p.racing){raceMode?.reset();me.path=[];keys={}}
+  if(p===me&&(!!m.racing!==!!p.racing||m.car!==p.car)){raceMode?.reset();me.path=[];keys={};me.speed=0}
   Object.assign(p,m);window.Nexo?.seat();window.Nexo?.update()
   if(me===p){
    pick(look);$('portrait').src=avatars[look]
@@ -433,7 +442,6 @@ function sceneArt(){
 function avatarArt(a,step){
  return bitmap(48,48,()=>{
   oval(24,40,10,3,shade)
-  if(a.racing&&raceMode)return raceMode.car(g,a.dir,tints[a.look%6])
   const chair=seatSpots.get(a.sitting)
   const y=chair?chair.key===7?42:38:40
   const atDesk=chair?.key===6&&a.sitting>=roomShape.w&&blocked.has(a.sitting-roomShape.w)
@@ -446,6 +454,7 @@ function avatarArt(a,step){
  })
 }
 function bindStudio(){
+ $('recallCars').onclick=()=>send({type:'recall'})
  $('floorSwitch').onclick=()=>{if(me?.racing)toast('Bajá del auto antes de salir.');else if(!draft&&ready)walkExit()}
  $('door').onclick=()=>send({type:'lock'})
  $('build').onclick=()=>window.Nexo?.edit('build')
