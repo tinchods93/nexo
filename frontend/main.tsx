@@ -13,7 +13,7 @@ let editor:typeof import('./editor')|undefined
 let mode='build'
 let model:Draft|undefined
 let recovered:{user:string,draft:Draft}|undefined
-let lastSeat=-2
+let lastSeat=-2,lastCar:string|undefined
 function Chat({scroll}:{scroll:boolean}){
  useLayoutEffect(()=>{const el=document.getElementById('feed')!;if(scroll)el.scrollTop=el.scrollHeight})
  const messages=b.messages
@@ -50,14 +50,20 @@ const Profile=React.lazy(()=>import('./profile'))
 function Actions(){
  const me=b.user
  if(b.editing)return null
- if(b.track)return <><button onClick={()=>{
-  const {W,H}=b.plan.pixels(b.model.roomShape)
-  if(!me.racing&&(!b.plan.road(me.x,me.y,b.model.roomShape)||Math.hypot(me.x-W/2,me.y-H+91)>45)){
-   b.walkTo(W/2,H-91);b.toast('Cuando llegues a la bandera, subí al auto.');return
-  }
-  b.action({type:'race'})
- }}>{me.racing?'Bajar del auto':me.lap?'Otra vuelta':'Subir al auto'}</button>
- <span className="race-note">{me.racing?'W/S acelerar · A/D girar · '+((me.checkpoint||0)+1)+'/5':me.lap?(me.lap/1000).toFixed(2)+' s':'Espectador · acercate a la bandera'}</span></>
+ if(me.car||b.nearCar())return <>
+  <button aria-keyshortcuts="E" onClick={b.useCar}>{me.car?'Bajar del auto':'Subir al auto'} <kbd aria-hidden="true">E</kbd></button>
+  {me.car&&b.track&&<>
+   <button onClick={()=>{
+    const {W,H}=b.plan.pixels(b.model.roomShape)
+    if(!me.racing&&(!b.plan.road(me.x,me.y,b.model.roomShape)||Math.hypot(me.x-W/2,me.y-H+91)>45)){
+     b.walkTo(W/2,H-91);b.toast('En la bandera, tocá Iniciar vuelta.');return
+    }
+    b.action({type:'race'})
+   }}>{me.racing?'Cancelar vuelta':'Iniciar vuelta'}</button>
+   <span className="race-note">{me.racing?'W/S acelerar · A/D girar · '+((me.checkpoint||0)+1)+'/5':me.lap?(me.lap/1000).toFixed(2)+' s':'WASD o flechas'}</span>
+  </>}
+ </>
+ if(b.track)return <button onClick={()=>{const pos=b.plan.garage[0];b.walkTo(pos.x,pos.y+20)}}>Ir a la cochera</button>
  if(lastSeat<0&&me.sitting==null){
   if(!b.preview||!me.floor)return null
   return <>{Object.entries(b.names).slice(0,2).map(([i,name])=><button key={i} onClick={()=>b.walkTo(...(b.plan.center(+i,b.model.roomShape) as [number,number]))}>{name} →</button>)}</>
@@ -125,8 +131,8 @@ const api={
  },
  seat(){
   if(!b.user||b.editing)return
-  const i=b.nearestSeat()
-  if(i!==lastSeat){lastSeat=i;api.update()}
+  const i=b.nearestSeat(),car=b.nearCar()
+  if(i!==lastSeat||car!==lastCar){lastSeat=i;lastCar=car;api.update()}
  }
 }
 ;(window as any).Nexo=api

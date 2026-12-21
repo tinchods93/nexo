@@ -1,3 +1,4 @@
+import {fleet} from './fleet.mjs'
 import {authorize,metadata,initial,updateRights,effective,labels} from './permissions.mjs'
 import {returnAccess,mayReturn,resolveReturn,portalList,installPortals,verifyPortals,exits} from './portals.mjs'
 import {navigation,deleteRoom,enabled} from './connections.mjs'
@@ -136,11 +137,22 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
   for(const [i,a] of Object.entries(triggers))if(a.open&&a.anchor===+i)gates[i]=world.rooms[a.target].name
   return {gates,triggers,accessAreas:portalList(r),doorTargets:r.gates,closedDoors:r.closedDoors||[],returnSettings:returnAccess(r),exitName:mayReturn(r,role(p))?world.rooms[nav.back(p).from].name:''}
  }
+ const vehicles=fleet({world:()=>world,local,notice,announce,zone,walkable,moveTo(p,dx,dy){
+  for(let i=1;i<=12;i++){
+   const x=p.x+dx*i/12,y=p.y+dy*i/12
+   if(!inside(p,x,y)||!allowed(p,x,y)||zone({...p,x,y})!==zone(p))return false
+  }
+  p.x+=dx;p.y+=dy
+  tell(p.id,{type:'reset',x:p.x,y:p.y})
+  local(p,{type:'move',id:p.id,x:p.x,y:p.y,dir:p.dir},users.get(p.id))
+  routes()
+  return true
+ }})
  function layout(p){
   const r=room(p)
   const d=Plan.of(r)
   const spaces=Object.fromEntries(Object.entries(r.spaces||{}).map(([key,s])=>[key,{...s,ownerName:s.owner?seats.directory().find(a=>a.id===s.owner)?.name:null}]))
-  return {spaces,operation:r.operation,format:r.format||1,details:r.details||{},track:!!r.track,size:{w:d.w,h:d.h,start:d.start},meetings:r.meetings,cells:r.cells,areas:r.areas,tiles:r.tiles||null,items:r.items||null,rev:r.rev,roomName:r.name,locks:locks(p),...connections(p)}
+  return {cars:vehicles.parked(r.id),spaces,operation:r.operation,format:r.format||1,details:r.details||{},track:!!r.track,size:{w:d.w,h:d.h,start:d.start},meetings:r.meetings,cells:r.cells,areas:r.areas,tiles:r.tiles||null,items:r.items||null,rev:r.rev,roomName:r.name,locks:locks(p),...connections(p)}
  }
  function arrived(p){
   for(const u of users.values()){
@@ -172,7 +184,7 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
   }
  }
  function announce(p){
-  local(p,{type:'presence',id:p.id,mic:p.mic,cast:p.cast,look:p.look,desk:p.desk,tint:p.tint,scarf:p.scarf,sitting:p.sitting??null,racing:!!p.racing,checkpoint:p.checkpoint||0,lap:p.lap||null})
+  local(p,{type:'presence',id:p.id,mic:p.mic,cast:p.cast,look:p.look,desk:p.desk,tint:p.tint,scarf:p.scarf,sitting:p.sitting??null,car:p.car??null,racing:!!p.racing,checkpoint:p.checkpoint||0,lap:p.lap||null})
  }
  function release(p){
   p.sitting=null;p.racing=false;p.checkpoint=0;p.lap=null;delete p.started
@@ -185,7 +197,7 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
  }
  function home(){const [x,y]=spawn()||[288,184];return {floor:0,x,y}}
  function join(p){
-  release(p);p.floor??=0
+  p.car=null;release(p);p.floor??=0
   if(!room(p))Object.assign(p,home())
   p.mic=false;p.cast=false;p.tint??=0
   const i=Plan.index(p.x,p.y,shape(p))
@@ -193,8 +205,8 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
   seats.join(p)
   return {mine:assigned(p),...layout(p),...seats.state(p)}
  }
- function moved(p,old){
-  if(p.sitting!=null){p.sitting=null;announce(p)}
+ function moved(p,old,changed=true){
+  if(changed&&p.sitting!=null){p.sitting=null;announce(p)}
   if(p.racing&&room(p).track){
    const {W,H}=Plan.pixels(shape(p))
    const targets=[[65,H-91],[65,106],[W-65,106],[W-65,H-91],[W/2,H-91]]
@@ -214,6 +226,8 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
   if(modular(p)){
    const i=Plan.index(x,y,shape(p))
    if(!walkable(room(p),i)||!freeAfter(room(p),i))return false
+   const seat=cover(room(p)).seats.get(i)
+   if(seat&&Plan.entersSeat(p,x,y,seat)&&here(p).some(u=>u.person!==p&&u.person.sitting===i))return false
   }
   const dest=zone({floor:p.floor,x,y})
   return !locks(p)[dest]||dest===zone(p)
@@ -222,7 +236,7 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
   const r=room(p),d=shape(p),idx=Plan.index(p.x,p.y,d)
   const edge=exits(world,p.floor,role(p))[idx]
   const tile=edge?idx:Plan.gate(p,r.cells,d)
-  if(p.racing)return notice(p,'Bajá del auto antes de salir.')
+  if(p.racing)return notice(p,'Terminá la vuelta o bajá del auto antes de salir.')
   if(m.from!==p.floor||tile<0||tile!==m.tile)return notice(p,'Acercate a la puerta para cruzar.')
   const returning=!edge&&tile===d.start
   if(returning&&!mayReturn(r,role(p)))return notice(p,'Ese acceso de retorno no está disponible.')
@@ -361,6 +375,7 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
    try{deleteRoom(copy,edit,m.deleteRoom,removed,affected)}
    catch(e){return notice(p,e.message)}
   }
+  if(vehicles.drivingFrom(removed))return notice(p,'Todavía hay autos de esa cochera en uso.')
   if([...removed].some(id=>review.has(id)))return notice(p,'Hay reservas pendientes de revisión.')
   if([...removed].some(id=>Object.values(world.rooms[id].spaces||{}).some(s=>s.owner)))return notice(p,'Liberá las asignaciones de los salones afectados antes de borrar.')
   if([...users.values()].some(u=>removed.has(u.person.floor)))return notice(p,'Todavía hay personas dentro del salón que querés quitar.')
@@ -412,6 +427,7 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
   apply()
   function apply(){
    world=copy
+   vehicles.reconcile(edit,s,removed)
    seats.update(changes)
    for(const {person:q,editor} of users.values()){
     nav.remap(q,r.id,s)
@@ -450,20 +466,28 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
   if(publishing&&['floor','media','lock'].includes(m.type))return notice(p,'Se está guardando el plano. Intentá en un momento.')
   if(m.type==='directory'&&(host||effective(policy,p.id,false).assign))return tell(p.id,{type:'directory',directory:seats.directory()})
   if(m.type==='rights'&&host)return write(p,()=>changePermissions(p,m))
+  if(['car','recall','sit','race'].includes(m.type)&&users.get(id)?.person!==p)return
+  if(m.type==='recall')return vehicles.recall(p)
+  if(m.type==='car')return vehicles.use(p,m.id)
   if(m.type==='sit'){
+   if(p.car)return notice(p,'Bajá del auto para sentarte.')
    const r=room(p),i=m.seat
-   if(p.sitting!=null)p.sitting=null
+   if(p.sitting!=null){
+    if(m.seat!==p.sitting)return
+    p.sitting=null
+   }
    else{
     const seat=cover(r).seats.get(i)
     if(decorating?.id===r.id&&!sameSeat(r,decorating,i))return notice(p,'Se está moviendo ese asiento.')
     if(!seat)return notice(p,'Acercate a un asiento libre.')
     const {x,y}=seat
-    if(Math.hypot(p.x-x,p.y-y)>48||here(p).some(u=>u.person.sitting===i)||zone({...p,x,y})!==z)return notice(p,'El asiento está ocupado o fuera de tu espacio.')
+    if(here(p).some(u=>u.person.sitting===i))return notice(p,'Este asiento está ocupado.')
+    if(Math.hypot(p.x-x,p.y-y)>48||zone({...p,x,y})!==z)return notice(p,'El asiento está ocupado o fuera de tu espacio.')
     p.sitting=i
    }
    announce(p);return
   }
-  if(m.type==='race'&&room(p).track){
+  if(m.type==='race'&&room(p).track&&p.car){
    if(!p.racing&&(!Plan.road(p.x,p.y,shape(p))||Math.hypot(p.x-Plan.pixels(shape(p)).W/2,p.y-(Plan.pixels(shape(p)).H-91))>45))return notice(p,'Acercate a la línea de salida.')
    p.racing=!p.racing;p.started=Date.now();p.lap=null;p.checkpoint=0;announce(p);return
   }
@@ -493,5 +517,5 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
   }
  }
  const keysFor=locks
- return {spawn,inUse:code=>Object.values(world.rooms).some(r=>r.items?.includes(code)||r.tiles?.includes(code)),permits,rename:seats.rename,near,allowed,inside,join,moved,zone,handle,routes,leave,view,local,locked:(x,y)=>!!locks({floor:0})[zone({x,y,floor:0})]}
+ return {disconnect(p){vehicles.park(p);leave(p)},spawn,inUse:code=>Object.values(world.rooms).some(r=>r.items?.includes(code)||r.tiles?.includes(code)),permits,rename:seats.rename,near,allowed,inside,join,moved,zone,handle,routes,leave,view,local,locked:(x,y)=>!!locks({floor:0})[zone({x,y,floor:0})]}
 }

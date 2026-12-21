@@ -232,7 +232,14 @@ const Plan=(()=>{
   return x>=27&&x<=W-27&&y>=67&&y<=H-51&&
    (x<=105||x>=W-105||y<=145||y>=H-129)
  }
- return {modular,road,pieces,code,part,support,position,accessory,fitsTop,desk,span,cover,cleanLayers,defaults,locationId,baseNames,landing,gate,initial,initialAreas,colors,validAreas,valid,index,center,start,walk,labels,zone,near,
+ // El paso alrededor de una silla sigue libre. Si ya estamos encima,
+ // podemos alejarnos aunque otra persona se haya sentado recién.
+ function entersSeat(p,x,y,seat){
+  const d=(x-seat.x)**2+(y-seat.y)**2
+  return d<11**2&&d<=(p.x-seat.x)**2+(p.y-seat.y)**2&&(p.x!==x||p.y!==y)
+ }
+ const garage=Array.from({length:4},(_,i)=>({x:148+62*i,y:195}))
+ return {entersSeat,garage,modular,road,pieces,code,part,support,position,accessory,fitsTop,desk,span,cover,cleanLayers,defaults,locationId,baseNames,landing,gate,initial,initialAreas,colors,validAreas,valid,index,center,start,walk,labels,zone,near,
   base,shape,of,fits,limits,entry,pixels,inside,remap,reshape,width}
 })()
 if(typeof module!=='undefined')module.exports=Plan

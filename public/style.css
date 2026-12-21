@@ -246,3 +246,6 @@ body.auth .authOnly{display:block}
 #profileReload{color:var(--mint)}
 #map:has(#screenView.large:not([hidden])) #releaseNotice{display:none}
 @media(max-width:540px){#releaseNotice img{display:none}}
+
+#recallCars{position:absolute;z-index:4;transform:translateY(-50%);background:#252443;border:2px solid #ffde73;color:#fff6d8;box-shadow:0 3px #22203977;padding:6px 10px;min-height:32px;font-size:13px;white-space:nowrap}
+#recallCars:hover{background:#514796}

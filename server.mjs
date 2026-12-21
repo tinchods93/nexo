@@ -117,7 +117,7 @@ export async function office({preview=false,port=4780,lan=false,invite=secret(),
   ws.onclose=()=>{
    sockets.delete(ws);client.left(ws);clearInterval(pulse);clearTimeout(timeout)
    if(!user||user.ws!==ws)return
-   users.delete(user.person.id);space.leave(user.person);space.routes();log(user,'desconexion')
+   users.delete(user.person.id);space.disconnect(user.person);space.routes();log(user,'desconexion')
    user.expires=Date.now()+15*60*1000
    user.ws=null
    broadcast({type:'left',id:user.person.id})
@@ -142,7 +142,7 @@ export async function office({preview=false,port=4780,lan=false,invite=secret(),
    if(!Number.isInteger(look)||look<0||look>=12)return reject('Elegí un personaje.',{setup:db&&!saved})
    if(old?.ws){
     // La misma cuenta entró desde otra pestaña: se cierra la anterior.
-    const prev=old.ws;old.ws=null;users.delete(id);space.leave(old.person);broadcast({type:'left',id})
+    const prev=old.ws;old.ws=null;users.delete(id);space.disconnect(old.person);broadcast({type:'left',id})
     prev.close(4009,'Entraste desde otra pestaña')
    }
    const [x,y]=space.spawn()||spots.find(([x,y])=>!space.locked(x,y)&&!roster().some(p=>!p.floor&&Math.hypot(p.x-x,p.y-y)<28))||spots[0]
@@ -210,17 +210,21 @@ export async function office({preview=false,port=4780,lan=false,invite=secret(),
 
     if(!Number.isFinite(m.x)||!Number.isFinite(m.y))return
     const distance=Math.hypot(p.x-m.x,p.y-m.y)
-    user.credit=Math.min(60,user.credit+(now-user.lastMove)*.135)
+    user.credit=Math.min(60,user.credit+(now-user.lastMove)*(p.car ? .30:.135))
     user.lastMove=now
     if(m.floor!==undefined&&m.floor!==p.floor)return
-    if(!space.inside(p,m.x,m.y)||distance>user.credit||!space.allowed(p,m.x,m.y)){
+    let clear=distance<=user.credit&&space.inside(p,m.x,m.y)&&space.allowed(p,m.x,m.y)
+    if(p.car&&clear)for(let step=4;step<distance;step+=4){
+     if(!space.allowed(p,p.x+(m.x-p.x)*step/distance,p.y+(m.y-p.y)*step/distance)){clear=false;break}
+    }
+    if(!clear){
      send(ws,{type:'reset',x:p.x,y:p.y});return
     }
     user.credit-=distance
     const oldZone=space.zone(p)
     p.x=m.x;p.y=m.y
     if(['up','down','left','right'].includes(m.dir))p.dir=m.dir
-    space.local(p,{type:'move',id,x:p.x,y:p.y,dir:p.dir},user);space.moved(p,oldZone)
+    space.local(p,{type:'move',id,x:p.x,y:p.y,dir:p.dir},user);space.moved(p,oldZone,distance>0)
    }else if(m.type==='status'&&Number.isInteger(m.status)&&m.status>=0&&m.status<4){
     p.status=m.status;broadcast({type:'status',id,status:p.status})
    }else if(m.type==='reaction'&&Number.isInteger(m.icon)&&m.icon>=0&&m.icon<6&&now-lastReaction>750){
