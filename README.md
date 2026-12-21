@@ -79,6 +79,7 @@ Usá Node.js 22.12+ o 24, `npm ci` y `npm run build`. Reiniciá el proceso luego
 - `node server.mjs` inicia la oficina solo en esta PC.
 - `node server.mjs --lan` habilita invitaciones en la red local. Podés definir la variable de entorno `NEXO_EQUIPO_PORT` para cambiar el puerto. Usá el mismo valor para detenerla.
 - `node server.mjs --stop` pide el cierre de la instancia de esta carpeta.
+- `Iniciar develop.cmd` (o `node develop.mjs`) levanta la oficina en http://127.0.0.1:4780 con login de Google contra el Supabase de develop, sin Cloudflare ni TURN. Necesita `.env.develop` con `SUPABASE_PROYECTO` y `SUPABASE_ACCESS_TOKEN`; las claves del proyecto las pide solo. Por dentro usa `NEXO_PUBLIC_HOST=localhost:4780`: con `localhost` o `127.0.0.1` el modo servidor funciona por http y ws.
 - `node --test` comprueba el protocolo con 11 sesiones. Definí `LAN_TEST=1` para probar también la invitación con la IP local.
 - `node smoke-social.cjs` prueba los salones, la cámara, el editor y la pista. `node smoke-phaser.cjs` prueba tres perfiles con captura y micrófono simulados. Ambos requieren Chrome y la compilación de la rama.
 - `node smoke.cjs` ejecuta la prueba visual opcional con Playwright y Chrome instalados. Usa un servidor temporal en un puerto libre y guarda capturas en una carpeta temporal. Con `LAN_TEST=1` usa la invitación para dos de los participantes.
