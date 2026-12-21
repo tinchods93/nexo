@@ -93,7 +93,7 @@ const api={
   const floor=b.user.floor
   editor=await import('./editor')
   if(!b.user||floor!==b.user.floor||b.editing)return
-  model=b.openDraft()
+  model=b.openDraft(tab)
   if(!model)return
   mode=tab||(b.auth.rights.build?'build':'decorate')
   if(tab==='own'){

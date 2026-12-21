@@ -1,9 +1,10 @@
 import {authorize,metadata,initial,updateRights,effective,labels} from './permissions.mjs'
-import {portalList,installPortals,verifyPortals,exits} from './portals.mjs'
+import {returnAccess,mayReturn,resolveReturn,portalList,installPortals,verifyPortals,exits} from './portals.mjs'
 import {navigation,deleteRoom,enabled} from './connections.mjs'
 import {reconcile} from './reservas.mjs'
 import {puestos} from './puestos.mjs'
 import Plan from './public/plan.js'
+import {isDeepStrictEqual as same} from 'node:util'
 import {randomUUID} from 'node:crypto'
 import {existsSync,readFileSync,writeFileSync,renameSync} from 'node:fs'
 
@@ -31,6 +32,13 @@ export function demoWorld(){
  }
  return {next:6,rooms:{0:base,1:workshop,2:large,3:race,4:small,5:hall}}
 }
+// Cambiar titulares no altera la circulación ni la conversación del salón.
+function sameLayout(a,b){
+ const layer=(list)=>list?.some(Boolean)?list:null
+ return same(Plan.of(a),Plan.of(b))&&a.name===b.name&&same(a.areas,b.areas)&&same(a.meetings,b.meetings)
+  &&same(a.cells,b.cells)&&same(layer(a.items),layer(b.items))&&same(layer(a.tiles),layer(b.tiles))
+  &&same(returnAccess(a),returnAccess(b))&&same(a.details||{},b.details||{})&&same(portalList(a),portalList(b))
+}
 export function social({users,send,syncChat,planFile,saved,persist,profiles,records,catalog=()=>new Map()}){
  let world={next:2,rooms:{0:newRoom(0,null),1:newRoom(1,0)}}
  if(!saved&&!persist&&planFile&&existsSync(planFile))saved=JSON.parse(readFileSync(planFile,'utf8'))
@@ -50,7 +58,7 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
  if(report.review.length)console.warn('Puestos para revisar antes de editar:',report.review.length)
  let policy=world.rooms[0].policy??initial()
  const role=p=>users.get(p.id)?.editor?'Admin':policy.members[p.id]?.role||'Miembro'
- const nav=navigation(()=>world,(p,r,tile)=>!r.portals||r.portals.some(a=>a.tiles[0]===tile&&a.roles.includes(role(p))))
+ const nav=navigation(()=>world,(p,r,tile)=>!r.portals||r.portals.some(a=>a.tiles[0]===tile&&a.roles.includes(role(p))),(p,r)=>mayReturn(r,role(p)))
  const destinations=(p,admin)=>{
   const rights=effective(policy,p.id,admin)
   return rights.build&&(rights.doors||rights.remove)?Object.values(world.rooms).map(r=>({id:r.id,name:r.name,rev:r.rev,w:Plan.of(r).w,h:Plan.of(r).h})):[]
@@ -114,7 +122,7 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
   const r=room(p),gates={}
   const triggers=exits(world,r.id,role(p))
   for(const [i,a] of Object.entries(triggers))if(a.open&&a.anchor===+i)gates[i]=world.rooms[a.target].name
-  return {gates,triggers,accessAreas:portalList(r),doorTargets:r.gates,closedDoors:r.closedDoors||[],exitName:world.rooms[nav.back(p).from].name}
+  return {gates,triggers,accessAreas:portalList(r),doorTargets:r.gates,closedDoors:r.closedDoors||[],returnSettings:returnAccess(r),exitName:mayReturn(r,role(p))?world.rooms[nav.back(p).from].name:''}
  }
  function layout(p){
   const r=room(p)
@@ -200,7 +208,8 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
   const tile=edge?idx:Plan.gate(p,r.cells,d)
   if(p.racing)return notice(p,'Bajá del auto antes de salir.')
   if(m.from!==p.floor||tile<0||tile!==m.tile)return notice(p,'Acercate a la puerta para cruzar.')
-  const returning=tile===shape(p).start
+  const returning=!edge&&tile===d.start
+  if(returning&&!mayReturn(r,role(p)))return notice(p,'Ese acceso de retorno no está disponible.')
   if(!returning&&!edge?.open)return notice(p,'Esta puerta está deshabilitada o tu rol no tiene acceso.')
   const entry=nav.back(p)
   const next=returning?entry.from:edge.target
@@ -223,7 +232,7 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
   if(!Plan.modular(r.id,from)&&!m.campus)return w===from.w&&h===from.h&&!dx&&!dy?{from,to:from,dx,dy}:null
   if(w<from.w||h<from.h||!Plan.fits(w,h)||!Number.isInteger(dx)||!Number.isInteger(dy))return null
   const start=Plan.remap(from.start,from,Plan.shape(w,h),dx,dy)
-  return start<0?null:{from,to:Plan.shape(w,h,start),dx,dy}
+  return start<0&&r.returnAccess!==null?null:{from,to:Plan.shape(w,h,start),dx,dy}
  }
  function changePermissions(p,m){
   if(users.get(p.id)?.person!==p||!users.get(p.id)?.editor)return notice(p,'Solo administración puede modificar los permisos.')
@@ -260,6 +269,12 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
   const d=s.to
   if(!Array.isArray(m.cells)||!Array.isArray(m.areas)||m.cells.length!==d.size||
    [m.tiles,m.items].some(layer=>layer!=null&&!Array.isArray(layer)))return notice(p,'Plano incompleto.')
+  const rights=effective(policy,p.id,host)
+  const mayEdit=rights.build&&rights.doors
+  let back
+  if(Plan.modular(r.id,d)){
+   try{back=resolveReturn(r,m,s,mayEdit,catalog())}catch(e){return notice(p,e.message)}
+  }
   const layers=Plan.modular(r.id,d)?Plan.cleanLayers(m.cells,m.tiles,m.items,catalog(),d):m.tiles?.some(Boolean)||m.items?.some(Boolean)?null:{}
   if(layers&&m.format===2)for(const k of ['tiles','items']){
    const prev=Plan.reshape(r[k]||[],s.from,d,s.dx,s.dy)
@@ -268,8 +283,6 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
   }
   if(!layers)return notice(p,'Revisá los elementos del catálogo: no pueden superponerse ni tapar puertas, muebles o la entrada.')
   if(!Plan.valid(m.cells,m.areas,undefined,d)||!Plan.valid(m.cells,m.areas,Plan.cover(layers.items,catalog(),d).blocked,d)||m.cells.some((v,i)=>v>=60&&m.areas[i]||!Plan.modular(r.id,d)&&v!==1&&v!==61))return notice(p,'Revisá los accesos, las puertas y los caminos.')
-  if(here(p).some(u=>u.person.mic||u.person.cast)||Object.keys(locks(p)).length)
-   return notice(p,'Apaguen la voz y las pantallas en este salón y abran las salas antes de publicar.')
   const copy=structuredClone(world),edit=copy.rooms[r.id]
   if(m.format===2){
    edit.format=2
@@ -277,8 +290,7 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
   }
   copy.rooms[0].epoch=(world.rooms[0].epoch||0)+1
   const removed=new Set(),affected=new Set()
-  const rights=effective(policy,p.id,host)
-  const mayEdit=rights.build&&rights.doors
+  if(back!==undefined)edit.returnAccess=back
   if(m.portals!==undefined){
    try{installPortals(copy,edit,r,m,s,mayEdit,newRoom)}catch(e){return notice(p,e.message)}
   }else{
@@ -361,8 +373,11 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
    if(!host)authorize(m.portals?{...r,cells:r.cells.map(v=>v>=60?v%10:v)}:r,edit,s,p.id,effective(policy,p.id,false),catalog(),removed)
    changes=seats.remap(edit,removed)
   }catch(e){return notice(p,e.message)}
+  const onlySpaces=!removed.size&&!affected.size&&copy.next===world.next&&!s.dx&&!s.dy&&!m.campus&&sameLayout(r,edit)
+  if(!onlySpaces&&(here(p).some(u=>u.person.mic||u.person.cast)||Object.keys(locks(p)).length))
+   return notice(p,'Hay una conversación activa o una sala cerrada. Podés guardar asignaciones por separado, sin cambios de plano.')
   if(persist){
-   publishing=true
+   publishing=!onlySpaces
    return persist(copy,changes,p,r.id).then(apply).finally(()=>{publishing=false})
   }
   if(planFile)try{
@@ -379,6 +394,10 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
     if(affected.has(q.floor))tell(q.id,{type:'plan',...layout(q),by:p.id})
    }
    for(const i of removed)doors.delete(i)
+   if(onlySpaces){
+    for(const {person:q} of here({floor:r.id}))tell(q.id,{type:'plan',...layout(q),by:p.id,onlySpaces:true})
+    return
+   }
    // Quien está adentro se corre junto con el contenido, y su escritorio también.
    for(const {person:q} of here(p)){
     if(q.sitting!=null){q.sitting=null;announce(q)}

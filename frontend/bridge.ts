@@ -28,6 +28,7 @@ interface Plan {
  accessory:(base:number,parts:Accessory[],code:number,x:number,y:number)=>Accessory
  position:(child:Accessory)=>{x:number;y:number}
  pieces:Piece[];labels:string[];baseNames:string[]
+ landing(cells:number[],areas:number[],items:number[],portals:Portal[],d:Size,catalog:Catalog):number
  shape(w:number,h:number,start?:number):Size
  fits(w:number,h:number):boolean
  pixels(d:Size):{W:number;H:number}
@@ -52,7 +53,7 @@ interface Bridge{
  library:Catalog
  destinations:{id:number;name:string;rev:number;w:number;h:number}[]
  names:Record<number,string>;plan:Plan;kits:[string,number,number[][]][];seat:{room:number;roomName:string;seat:number}
- openDraft:()=>Draft|undefined;toDraft:(model:Draft,focus?:number)=>void;snapshot:()=>Draft;previewPiece:(code:number)=>string
+ openDraft:(mode?:string)=>Draft|undefined;toDraft:(model:Draft,focus?:number)=>void;snapshot:()=>Draft;previewPiece:(code:number)=>string
  action:(msg:object)=>boolean;toast:(msg:string)=>void;show:(panel:string)=>void;visit:(a:Member)=>void;inspect:(a:Member)=>void
  area:(a:Member)=>string;walkTo:(x:number,y:number)=>void;sitAt:(seat:number)=>void;nearestSeat:()=>number;walkExit:()=>void;icon:(name:string)=>string
  focusArea?:{x:number;y:number;w:number;h:number}

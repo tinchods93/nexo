@@ -92,8 +92,10 @@ function save(){
  const deletion=d.deleteRoom
  if(deletion&&!confirm('¿Eliminar definitivamente “'+deletion.name+'” (#'+deletion.id+') y sus puertas de acceso? Se borrará su contenido. Los demás salones se conservarán.'))return
  d.operation=crypto.randomUUID?.()||undefined
- const {size,zone,lastOperation,...plan}=d
- pending=b.action({...plan,type:'plan',format:2,ancho:size.w,alto:size.h,deleteRoom:deletion?{...deletion,confirmed:true}:undefined})
+ const {size,zone,lastOperation,portals,...plan}=d
+ const back=portals.find(a=>a.target===-1)
+ const returnAccess=back?{tile:size.start,enabled:back.enabled,roles:back.roles}:size.start<0?null:undefined
+ pending=b.action({...plan,portals:portals.filter(a=>a.target!==-1),returnAccess,type:'plan',format:2,ancho:size.w,alto:size.h,deleteRoom:deletion?{...deletion,confirmed:true}:undefined})
  if(!pending)warn('Sin conexión. Tu borrador sigue abierto.')
  else{refresh();const before=d;setTimeout(()=>{if(b.editing&&before===d&&pending)warn('Sin confirmación. Revisá la conexión antes de reintentar.')},10000)}
 }
@@ -139,6 +141,18 @@ function paintSurface(m:Draft,start:number,end:number){
   }
  }
 }
+function setReturn(m:Draft,i:number){
+ if(m.cells[i]!==1||m.areas[i]||anchor(m,i)>=0)throw Error('Elegí piso de madera libre, fuera de las zonas.')
+ m.size.start=i
+}
+function changePortal(patch:Partial<Portal>){
+ mutate(m=>{
+  const a=m.portals[portal]
+  if(patch.target===-1)setReturn(m,a.tiles[0])
+  else if(a.target===-1&&patch.target!==undefined)m.size.start=-1
+  Object.assign(a,patch)
+ })
+}
 function apply(start:number,i:number,point:{x:number;y:number}){
  if(start<0||i<0||tab==='roles'||tab==='manage')return
  if(tool==='pick'){
@@ -148,7 +162,9 @@ function apply(start:number,i:number,point:{x:number;y:number}){
    if(i!==start)mutate(m=>{
     const dx=i%m.size.w-start%m.size.w,dy=Math.floor(i/m.size.w)-Math.floor(start/m.size.w)
     const tiles=m.portals[area].tiles.map(n=>P.remap(n,m.size,m.size,dx,dy))
-    verifyArea(m,tiles,area);m.portals[area].tiles=tiles
+    verifyArea(m,tiles,area)
+    if(m.portals[area].target===-1)setReturn(m,i)
+    m.portals[area].tiles=tiles
    })
    refresh();return
   }
@@ -348,7 +364,11 @@ function bind(){
 }
 function remove(){
  mutate(m=>{
-  if(portal>=0){if(!b.auth.rights.doors)throw Error('Sin permiso para editar accesos.');m.portals.splice(portal,1)}
+  if(portal>=0){
+   if(!b.auth.rights.doors)throw Error('Sin permiso para editar accesos.')
+   if(m.portals[portal].target===-1)m.size.start=-1
+   m.portals.splice(portal,1)
+  }
   else if(child>=0){check(m,focus);if(m.details[focus].locked)throw Error('Objeto bloqueado.');m.details[focus].parts.splice(child,1)}
   else erase(m,focus)
   if(child<0)focus=-1
@@ -562,7 +582,7 @@ export function Editor(){
  <button aria-pressed={tab==='manage'} onClick={()=>change('manage')}>Espacios</button>
  <button aria-pressed={tab==='roles'} onClick={()=>change('roles')}>Roles y permisos</button></div>}
  <div className="inspector" key={tab+":"+focus+":"+portal}>
- {!allowed?<p>Ya no tenés acceso a esta herramienta.</p>:portal>=0?<AccessPanel d={d} index={portal} close={()=>choose('pick')} remove={remove} change={patch=>mutate(m=>Object.assign(m.portals[portal],patch))}/>:focus>=0&&d.items[focus]?<Inspector/>:tab==='roles'?<Roles key={b.auth.policy?.rev}/>:tab==='manage'?<Manage/>:tab==='build'?<Build/>:<Decorate/>}
+ {!allowed?<p>Ya no tenés acceso a esta herramienta.</p>:portal>=0?<AccessPanel d={d} index={portal} close={()=>choose('pick')} remove={remove} change={changePortal}/>:focus>=0&&d.items[focus]?<Inspector/>:tab==='roles'?<Roles key={b.auth.policy?.rev}/>:tab==='manage'?<Manage/>:tab==='build'?<Build/>:<Decorate/>}
  </div>
  <div className="changes">
  {tab!=='roles'&&<div className="inline"><button disabled={!past.length} onClick={()=>history()}>↶ Deshacer</button><button disabled={!future.length} onClick={()=>history(false)}>↷ Rehacer</button><small>{past.length} {past.length===1?'cambio':'cambios'}</small></div>}

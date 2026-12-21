@@ -1,6 +1,27 @@
 import Plan from './public/plan.js'
 import {isDeepStrictEqual as same} from 'node:util'
 const roles=['Admin','Miembro','Constructor','Invitado']
+// Los planos anteriores tienen una salida de retorno implícita. null significa que fue eliminada.
+export const returnAccess=r=>r.returnAccess===undefined?{enabled:true,roles}:r.returnAccess
+export function mayReturn(r,role){
+ const a=returnAccess(r)
+ return !!a?.enabled&&a.roles.includes(role)
+}
+export function resolveReturn(r,m,s,mayEdit,catalog){
+ const {from,to,dx,dy}=s
+ const prev=returnAccess(r)
+ const before=prev&&{...prev,tile:Plan.remap(from.start,from,to,dx,dy)}
+ const a=m.returnAccess===undefined?before:m.returnAccess
+ if(!same(before,a))check(mayEdit&&m.format===2&&Array.isArray(m.portals),'No podés modificar el acceso de retorno.')
+ if(a===null){
+  to.start=Plan.landing(m.cells,m.areas,m.items,m.portals||[],to,catalog)
+  check(to.start>=0,'Dejá una casilla de piso libre para llegar al salón.')
+  return null
+ }
+ check(Number.isInteger(a?.tile)&&a.tile>=0&&a.tile<to.size&&typeof a.enabled==='boolean'&&Array.isArray(a.roles)&&a.roles.every(k=>roles.includes(k)))
+ to.start=a.tile
+ return {enabled:a.enabled,roles:[...new Set(a.roles)]}
+}
 export const portalList=r=>r.portals??Object.entries(r.gates).map(([i,target])=>({
  tiles:[+i],target,arrival:null,mode:'both',roles,enabled:!r.closedDoors?.includes(+i)
 }))
