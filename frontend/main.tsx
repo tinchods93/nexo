@@ -47,11 +47,40 @@ function People(){
  </div>)}</>
 }
 const Profile=React.lazy(()=>import('./profile'))
+function CarDesign(){
+ const me=b.user
+ const menu=React.useRef<HTMLDivElement>(null)
+ function place(button:HTMLButtonElement){
+  const rect=button.getBoundingClientRect(),panel=menu.current!
+  panel.style.left=Math.max(8,Math.min(window.innerWidth-268,rect.left+rect.width/2-130))+'px'
+  panel.style.top=Math.max(8,Math.min(innerHeight-246,rect.bottom+10))+'px'
+ }
+ return <>
+  <button popoverTarget="carDesigns" aria-label="Diseño del auto" title="Diseño del auto" onClick={e=>place(e.currentTarget)}>
+   <img className="carIcon" alt="" src={b.carPreview(me.carDesign||'classic')}/><span>Diseño</span>
+  </button>
+  <div id="carDesigns" ref={menu} popover="auto" role="group" aria-label="Diseños de auto">
+   <strong>Diseño del auto</strong>
+   <div className="carOptions">
+    {Object.entries(b.plan.carDesigns).map(([design,label])=>
+     <button key={design} aria-pressed={design===me.carDesign} onClick={()=>{
+      if(design!==me.carDesign)b.action({type:'carDesign',id:me.car,design})
+      menu.current?.hidePopover()
+      if(document.activeElement instanceof HTMLButtonElement)document.activeElement.blur()
+     }}><img alt="" src={b.carPreview(design)}/>{label}</button>)}
+   </div>
+  </div>
+  {me.carDesign==='delorean'&&<button className="hoverCar" aria-keyshortcuts="Space" aria-pressed={!!me.hovering} onClick={()=>b.action({type:'carHover',id:me.car})}>
+   {me.hovering?'Aterrizar':'Flotar'} <kbd aria-hidden="true">Espacio</kbd>
+  </button>}
+ </>
+}
 function Actions(){
  const me=b.user
  if(b.editing)return null
  if(me.car||b.nearCar())return <>
   <button aria-keyshortcuts="E" onClick={b.useCar}>{me.car?'Bajar del auto':'Subir al auto'} <kbd aria-hidden="true">E</kbd></button>
+  {me.car&&<CarDesign/>}
   {me.car&&b.track&&<>
    <button onClick={()=>{
     const {W,H}=b.plan.pixels(b.model.roomShape)

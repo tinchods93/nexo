@@ -1,6 +1,6 @@
 export interface Member {
  id:string; name:string; floor:number; x:number; y:number; look:number;status:number;scarf?:number
- cast?:boolean;sitting?:number|null;car?:string|null;racing?:boolean;lap?:number;checkpoint?:number
+ cast?:boolean;sitting?:number|null;car?:string|null;carDesign?:string|null;hovering?:boolean;racing?:boolean;lap?:number;checkpoint?:number
 }
 export interface Size {w:number;h:number;size:number;start:number}
 export interface Space {name:string;kind:'office'|'common'|'desk';owner:string|null;ownerName?:string}
@@ -32,6 +32,7 @@ export interface Plan {
  shape(w:number,h:number,start?:number):Size
  fits(w:number,h:number):boolean
  pixels(d:Size):{W:number;H:number}
+ carDesigns:Record<string,string>
  garage:{x:number;y:number}[]
  road(x:number,y:number,d:Size):boolean
  center(i:number,d:Size):[number,number]
@@ -56,7 +57,7 @@ interface Bridge{
  names:Record<number,string>;plan:Plan;kits:[string,number,number[][]][];seat:{room:number;roomName:string;seat:number}
  openDraft:(mode?:string)=>Draft|undefined;toDraft:(model:Draft,focus?:number)=>void;snapshot:()=>Draft;previewPiece:(code:number)=>string
  action:(msg:object)=>boolean;toast:(msg:string)=>void;show:(panel:string)=>void;visit:(a:Member)=>void;inspect:(a:Member)=>void
- area:(a:Member)=>string;walkTo:(x:number,y:number)=>void;sitAt:(seat:number)=>void;nearestSeat:()=>number;nearCar:()=>string|undefined;useCar:()=>void;walkExit:()=>void;icon:(name:string)=>string
+ area:(a:Member)=>string;walkTo:(x:number,y:number)=>void;sitAt:(seat:number)=>void;nearestSeat:()=>number;nearCar:()=>string|undefined;useCar:()=>void;carPreview:(design:string)=>string;walkExit:()=>void;icon:(name:string)=>string
  focusArea?:{x:number;y:number;w:number;h:number}
  editorLayout?:(w:number,h:number,width:number,height:number)=>{sc:number;left:number;top:number;h:number}
  frame:(time:number)=>any;installRace:(mod:object)=>void;hover:(i:number,valid:boolean,tiles?:number[],ghost?:Ghost)=>void

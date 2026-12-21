@@ -4,17 +4,18 @@ import Plan from './public/plan.js'
 // del salón actual. En movimiento, el auto viaja en la presencia del conductor.
 export function fleet({world,local,notice,announce,zone,walkable,moveTo}){
  const cars=new Map()
+ const designs=Object.keys(Plan.carDesigns)
  function ensure(floor){
   if(!world().rooms[floor]?.track)return
   for(const [slot,pos] of Plan.garage.entries()){
    const id=floor+'-'+slot
-   if(!cars.has(id))cars.set(id,{id,home:floor,slot,floor,...pos,dir:'right'})
+   if(!cars.has(id))cars.set(id,{id,home:floor,slot,floor,design:designs[slot%designs.length],...pos,dir:'right'})
   }
  }
  function parked(floor){
   ensure(floor)
   return [...cars.values()].filter(c=>!c.driver&&c.floor===floor)
-   .map(({id,x,y,dir})=>({id,x,y,dir}))
+   .map(({id,x,y,dir,design})=>({id,x,y,dir,design}))
  }
  function sync(floor){local({floor},{type:'cars',cars:parked(floor)})}
  function reset(c){
@@ -40,7 +41,7 @@ export function fleet({world,local,notice,announce,zone,walkable,moveTo}){
   const c=cars.get(p.car)
   if(!c||c.driver!==p.id)return
   Object.assign(c,{floor:p.floor,x:p.x,y:p.y,dir:p.dir,driver:null})
-  p.car=null;p.racing=false;p.checkpoint=0;delete p.started
+  p.car=null;p.carDesign=null;p.hovering=false;p.racing=false;p.checkpoint=0;delete p.started
   sync(p.floor)
  }
  function use(p,id){
@@ -55,8 +56,23 @@ export function fleet({world,local,notice,announce,zone,walkable,moveTo}){
   if(!c||c.driver||c.floor!==p.floor)return notice(p,'Ese auto ya no está disponible.')
   if(p.sitting!=null||Math.hypot(c.x-p.x,c.y-p.y)>46||zone(c)!==zone(p)||!moveTo(p,c.x-p.x,c.y-p.y))
    return notice(p,'Acercate al auto desde el mismo espacio.')
-  c.driver=p.id;p.car=id;p.dir=c.dir
+  c.driver=p.id;p.car=id;p.carDesign=c.design;p.hovering=false;p.dir=c.dir
   sync(p.floor);announce(p)
+ }
+ function customize(p,{id,type,design}){
+  const c=cars.get(id)
+  if(!c||p.car!==id||c.driver!==p.id)return
+  if(type==='carHover'){
+   if(c.design!=='delorean')return
+   p.hovering=!p.hovering
+  }else{
+   if(typeof design!=='string'||!Object.hasOwn(Plan.carDesigns,design)||c.design===design)return
+   c.design=design
+   p.carDesign=design
+   p.hovering=false
+  }
+  // Un cambio visual no interrumpe el movimiento, la vuelta ni la voz.
+  local(p,{type:'carAppearance',id:p.id,car:id,carDesign:c.design,hovering:p.hovering})
  }
  function reconcile(edit,shape,removed){
   const affected=new Set()
@@ -75,5 +91,5 @@ export function fleet({world,local,notice,announce,zone,walkable,moveTo}){
   }
   for(const id of affected)sync(id)
  }
- return {parked,use,recall,park,reconcile,drivingFrom:removed=>[...cars.values()].some(c=>c.driver&&removed.has(c.home))}
+ return {parked,use,customize,recall,park,reconcile,drivingFrom:removed=>[...cars.values()].some(c=>c.driver&&removed.has(c.home))}
 }

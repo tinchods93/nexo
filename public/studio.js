@@ -334,7 +334,7 @@ function syncFloor(){
  }
 }
 function updatePosition(p,data){
- Object.assign(p,{x:undefined,y:undefined,tx:data.x,ty:data.y,path:[],mic:false,cast:false,desk:null,sitting:null,car:null,racing:false},data)
+ Object.assign(p,{x:undefined,y:undefined,tx:data.x,ty:data.y,path:[],mic:false,cast:false,desk:null,sitting:null,car:null,carDesign:null,hovering:false,lift:0,racing:false},data)
 }
 function studioEvent(m){
  if(m.type==='cars'||m.type==='plan'){parkedCars=m.cars||[];window.Nexo?.seat()}
@@ -370,8 +370,13 @@ function studioEvent(m){
  }
  if(m.type==='catalog')setCatalog(m.items)
  if(m.type==='locks'){locks=m.locks;updateGrid();me.path=[];toast(locks[roomOf(me)]?'Sala cerrada':'Cambió el acceso a una sala')}
+ if(m.type==='carAppearance'&&p&&p.car===m.car){
+  p.carDesign=m.carDesign;p.hovering=m.hovering
+  if(p===me)window.Nexo?.update()
+ }
  if(m.type==='presence'&&p){
   const {mic,cast,look,tint,desk}=m
+  if(m.car&&m.car!==p.car&&m.carDir)p.dir=m.carDir
   if(p===me&&(!!m.racing!==!!p.racing||m.car!==p.car)){raceMode?.reset();me.path=[];keys={};me.speed=0}
   Object.assign(p,m);window.Nexo?.seat();window.Nexo?.update()
   if(me===p){

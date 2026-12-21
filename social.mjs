@@ -184,7 +184,7 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
   }
  }
  function announce(p){
-  local(p,{type:'presence',id:p.id,mic:p.mic,cast:p.cast,look:p.look,desk:p.desk,tint:p.tint,scarf:p.scarf,sitting:p.sitting??null,car:p.car??null,racing:!!p.racing,checkpoint:p.checkpoint||0,lap:p.lap||null})
+  local(p,{type:'presence',id:p.id,mic:p.mic,cast:p.cast,look:p.look,desk:p.desk,tint:p.tint,scarf:p.scarf,sitting:p.sitting??null,car:p.car??null,carDir:p.car?p.dir:undefined,carDesign:p.carDesign??null,hovering:!!p.hovering,racing:!!p.racing,checkpoint:p.checkpoint||0,lap:p.lap||null})
  }
  function release(p){
   p.sitting=null;p.racing=false;p.checkpoint=0;p.lap=null;delete p.started
@@ -197,7 +197,7 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
  }
  function home(){const [x,y]=spawn()||[288,184];return {floor:0,x,y}}
  function join(p){
-  p.car=null;release(p);p.floor??=0
+  p.car=null;p.carDesign=null;p.hovering=false;release(p);p.floor??=0
   if(!room(p))Object.assign(p,home())
   p.mic=false;p.cast=false;p.tint??=0
   const i=Plan.index(p.x,p.y,shape(p))
@@ -467,9 +467,10 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
   if(publishing&&['floor','media','lock'].includes(m.type))return notice(p,'Se está guardando el plano. Intentá en un momento.')
   if(m.type==='directory'&&(host||effective(policy,p.id,false).assign))return tell(p.id,{type:'directory',directory:seats.directory()})
   if(m.type==='rights'&&host)return write(p,()=>changePermissions(p,m))
-  if(['car','recall','sit','race'].includes(m.type)&&users.get(id)?.person!==p)return
+  if(['car','carDesign','carHover','recall','sit','race'].includes(m.type)&&users.get(id)?.person!==p)return
   if(m.type==='recall')return vehicles.recall(p)
   if(m.type==='car')return vehicles.use(p,m.id)
+  if(m.type==='carDesign'||m.type==='carHover')return vehicles.customize(p,m)
   if(m.type==='sit'){
    if(p.car)return notice(p,'Bajá del auto para sentarte.')
    const r=room(p),i=m.seat

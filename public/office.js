@@ -454,13 +454,19 @@ window.onkeydown=e=>{
  if(pickerTarget||draft)return
  if(e.target.isContentEditable||e.target.matches('input,textarea,select')||e.metaKey||e.ctrlKey||e.altKey)return
  const k=e.key.toLowerCase()
+ if(e.code==='Space'&&ready&&me.car&&me.carDesign==='delorean'&&!crossing){
+  if(document.querySelector('#carDesigns:popover-open')||e.target.closest('button:focus-visible')&&!e.target.closest('#actions'))return
+  e.preventDefault()
+  if(!e.repeat)send({type:'carHover',id:me.car})
+  return
+ }
  if(k==='e'&&!e.repeat&&ready){
   e.preventDefault()
   if(me.car||nearCar())useCar()
   else sitAt(me.sitting??nearestSeat())
   return
  }
- if(['a','d','s','w','arrowup','arrowright','arrowdown','arrowleft'].includes(k)){followPlayer();keys[k]=true;e.preventDefault()}
+ if(['a','d','s','w','arrowup','arrowright','arrowdown','arrowleft'].includes(k)){if(me.car&&e.target.matches('header button'))e.target.blur();followPlayer();keys[k]=true;e.preventDefault()}
  if(k==='enter'&&!e.target.matches('button')){e.preventDefault();show('chat')}
  if(k==='+'||k==='=')scale(1.2)
  if(k==='-')scale(1/1.2)
@@ -522,16 +528,17 @@ function draw(now){
  if(style!==world.dataset.layout){world.style.cssText=style;world.dataset.layout=style}
  const actors=[]
  if(!draft&&me)for(const c of parkedCars)actors.push({id:'car:'+c.id,x:c.x,y:c.y,
-  frame:'park-'+c.dir,art:()=>carArt(null,c.dir,0)})
+  frame:'park-'+c.design+'-'+c.dir,art:()=>carArt(null,c.dir,0,c.design)})
  if(!draft&&me)for(const a of people.values()){
   if(a.floor!==me.floor)continue
   const step=!a.walk?0:a.car?1+Math.floor(now/55)%8:Math.sign(Math.sin(18*a.walk))
-  if(a.car&&step)addDust(actors,a,step)
+  const flight=flightFrame(a,dt,now)
+  if(a.car&&step&&!flight)addTrail(actors,a,step)
   const seat=seatSpots.get(a.sitting),{x,y}=seat||a
-  const frame=[a.look,step,a.dir,a.scarf||0,!!a.car,seat?.key,seat?.color,seat&&blocked.has(a.sitting-roomShape.w)].join('-')
-  actors.push({id:a.id,x:Math.round(x),y:Math.round(y),frame,art:()=>a.car?carArt(a.look,a.dir,step):avatarArt(a,step)})
+  const frame=a.car?['car',a.carDesign,a.look,a.dir,flight?0:step,flight].join('-'):[a.look,step,a.dir,a.scarf||0,seat?.key,seat?.color,seat&&blocked.has(a.sitting-roomShape.w)].join('-')
+  actors.push({id:a.id,x:Math.round(x),y:Math.round(y),frame,art:()=>a.car?carArt(a.look,a.dir,flight?0:step,a.carDesign,flight):avatarArt(a,step)})
   if(a===me&&a.tag.lastChild.textContent!==(a.car?a.name:'Vos'))a.tag.lastChild.textContent=a.car?a.name:'Vos'
-  a.tag.style.left=x/width*100+'%';a.tag.style.top=(y-(a.car?40:29))/height*100+'%'
+  a.tag.style.left=x/width*100+'%';a.tag.style.top=(y-(a.car?31+Math.min(5,flight):29))/height*100+'%'
   if(!a.bubble.hidden){
    a.bubble.hidden=now>a.until
    a.bubble.style.left=Math.max(a.bubble.offsetWidth/2+4,Math.min(w-a.bubble.offsetWidth/2-4,left+x*sc))-left+'px'
@@ -599,6 +606,6 @@ window.nexoBridge={
   const p=Plan.part(v.code,catalog)
   return bitmap(p.ancho*32+32,p.alto*32+48,()=>drawFurniture(v.code,v.detail,32,48))
  },
- action(...args){return send(...args)},toast,show,visit,inspect,area,walkTo,sitAt,nearestSeat,nearCar,useCar,walkExit,icon,
+ action(...args){return send(...args)},toast,show,visit,inspect,area,walkTo,sitAt,nearestSeat,nearCar,useCar,carPreview,walkExit,icon,
  frame:draw, installRace(mod){if(track){raceMode=mod;mod.reset();paintStudio()}},
 }
