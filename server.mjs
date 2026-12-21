@@ -5,14 +5,14 @@ import {groups,allowed} from './emojis.mjs'
 import http from 'node:http'
 import os from 'node:os'
 import {randomBytes, randomUUID, timingSafeEqual} from 'node:crypto'
-import {readFileSync,writeFileSync,unlinkSync} from 'node:fs'
+import {readFileSync,writeFileSync,unlinkSync,readdirSync,existsSync} from 'node:fs'
 import {join} from 'node:path'
 import {pathToFileURL,fileURLToPath} from 'node:url'
 import {spawn} from 'node:child_process'
 import WebSocket from 'faye-websocket'
 
 const secret=()=>randomBytes(24).toString('base64url')
-const maxPeople=15
+const maxPeople=20
 const same=(a,b)=>{
  if(typeof a!=='string'||typeof b!=='string'||!b)return false
  const x=Buffer.from(a),y=Buffer.from(b)
@@ -32,14 +32,18 @@ export function cloudflareTurn(env=process.env,{ttl=86400,request=fetch}={}){
   return list.map(({urls,username,credential})=>({urls,...(username?{username,credential}:{})}))
  }
 }
-const files=new Map(['index.html','style.css','welcome.css','art.js','rooms.js','plan.js','studio.js','media.js','office.js','admin.html','admin.js'].map(name=>[
+const files=new Map(['index.html','style.css','welcome.css','art.js','rooms.js','plan.js','studio.js','desks.js','media.js','media-controls.js','session.js','office.js','admin.html','admin.js'].map(name=>[
  name==='index.html'?'/':name==='admin.html'?'/admin':'/'+name,
  [name.endsWith('.css')?'text/css':name.endsWith('.js')?'text/javascript':'text/html',readFileSync(new URL('public/'+name,import.meta.url))]
 ]))
 for(const [name,type] of [['nexo.svg','image/svg+xml'],['atardecer.png','image/png']]){
  files.set('/'+name,[type,readFileSync(new URL('public/'+name,import.meta.url))])
 }
-const spots=[[288,184],[237,175],[340,175],[140,175],[432,175],[94,112],[483,111],[288,267],[220,113],[356,113],[128,283],[460,263],[245,204],[332,204],[383,174]]
+const generated=new URL('./dist/assets/',import.meta.url)
+if(existsSync(generated))for(const name of readdirSync(generated)){
+ if(/^[\w.-]+\.(js|css)$/.test(name))files.set('/assets/'+name,[name.endsWith('.css')?'text/css':'text/javascript',readFileSync(new URL(name,generated))])
+}
+const spots=[[288,184],[237,175],[340,175],[140,175],[432,175],[94,112],[483,111],[288,267],[220,113],[356,113],[128,283],[460,263],[245,204],[332,204],[383,174],[47,174],[527,174],[262,245],[315,245],[288,65]]
 const clean=(s,n)=>typeof s==='string'?s.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,' ').trim().slice(0,n):''
 function lanAddress(){
  const nets=Object.entries(os.networkInterfaces()).flatMap(([name,ips])=>ips.map(i=>({...i,name})))
@@ -47,7 +51,11 @@ function lanAddress(){
   .sort((a,b)=>score(b.name)-score(a.name))[0]?.address
  function score(name){return /wi-?fi|wlan/i.test(name)?3:/virtual|vethernet|docker|vpn/i.test(name)?0:1}
 }
-export async function office({port=4780,lan=false,invite=secret(),stopKey,planFile,publicHost,adminKey,turn,turnEvery=12*3600*1000,db}={}){
+// NEXO_PUBLIC_HOST=localhost:<puerto> (o 127.0.0.1) es el modo servidor para probar en la PC con Supabase develop:
+// igual que en internet pero por http y ws, sin Cloudflare. Acepta las dos formas de escribir la dirección local.
+export const isLocal=host=>/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host||'')
+export async function office({preview=false,port=4780,lan=false,invite=secret(),stopKey,planFile,publicHost,adminKey,turn,turnEvery=12*3600*1000,db}={}){
+ if(preview&&(lan||publicHost||db||!planFile))throw Error('La prueba con perfiles locales solo admite loopback.')
  const users=new Map(),sessions=new Map(),sockets=new Set(),history=[],servers=[]
  let link='',number=0,ice=null,iceTimer
  if(publicHost){
@@ -56,7 +64,7 @@ export async function office({port=4780,lan=false,invite=secret(),stopKey,planFi
   if(db)invite=adminKey=''
   else if(!invite||invite.length<16)throw Error('Falta NEXO_INVITE_KEY (mínimo 16 caracteres) para el modo servidor.')
   if(adminKey&&adminKey===invite)throw Error('NEXO_ADMIN_KEY tiene que ser distinta de NEXO_INVITE_KEY.')
-  if(!db)link='https://'+publicHost+'/#'+invite
+  if(!db)link=(isLocal(publicHost)?'http://':'https://')+publicHost+'/#'+invite
  }
  else db=null
  async function refreshIce(){
@@ -75,22 +83,22 @@ export async function office({port=4780,lan=false,invite=secret(),stopKey,planFi
  }
 // Con Supabase, el plano y el chat se cargan de la base y se guardan ahí.
  const warn=what=>e=>console.warn(what+': '+e.message)
- let saving=Promise.resolve()
- const persist=db&&((copy,p,salon)=>{
-  const job=saving.then(()=>db.saveRooms(copy))
-  saving=job.catch(()=>{})
-  return job.then(()=>db.log(p.id,'editor',{accion:'publicar',salon}).catch(warn('Actividad')))
+ const persist=preview?preview.save:db&&(async(copy,changes,p,salon)=>{
+  await db.saveRooms(copy,changes)
+  if(copy)db.log(p.id,'editor',{accion:'publicar',salon}).catch(warn('Actividad'))
  })
  // Catálogo de sprites del backoffice (solo con Supabase).
- const catalog=db&&catalogService({db,onChange:items=>broadcast({type:'catalog',items})})
+ const saved=preview?preview.world:db&&await db.rooms()
+ let space
+ const catalog=db&&catalogService({db,inUse:code=>space?space.inUse(code):Object.values(saved?.rooms||{}).some(r=>r.items?.includes(code)||r.tiles?.includes(code)),onChange:items=>broadcast({type:'catalog',items})})
  if(catalog)await catalog.load().catch(e=>console.warn('No se pudo cargar el catálogo: '+e.message))
- const space=social({users,send,syncChat,planFile,saved:db&&await db.rooms(),persist,catalog:()=>catalog?catalog.map():new Map()})
+ space=social({users,send,syncChat,planFile,saved,...(preview?preview.members():db?await db.desks():{}),persist,catalog:()=>catalog?catalog.map():new Map()})
  if(db)for(const r of await db.messages(120))history.push({to:r.destinatarios,floor:r.piso,zone:r.zona,
   msg:{type:'message',n:++number,channel:r.canal,id:r.autor,name:r.nombre,look:r.look,text:r.texto,at:Date.parse(r.creado),recipient:r.para??undefined}})
  const log=(user,tipo,detalle)=>{if(db&&user.account)db.log(user.person.id,tipo,detalle).catch(warn('Actividad'))}
  const saveProfile=user=>{
   const p=user.person
-  if(db&&user.account)db.saveProfile({user_id:p.id,email:user.account.email,nickname:p.name,look:p.look,tint:p.tint??0,desk:p.desk??null}).catch(warn('Perfil'))
+  if(db&&user.account)db.saveProfile({user_id:p.id,email:user.account.email,nickname:p.name,look:p.look,tint:p.tint??0}).catch(warn('Perfil'))
  }
  const validName=n=>clean(n,22).replace(/\s+/g,' ')
  async function authenticate(token){
@@ -127,6 +135,10 @@ export async function office({port=4780,lan=false,invite=secret(),stopKey,planFi
   function enter(m,account){
    const now=Date.now()
    for(const [k,u] of sessions)if(!u.ws&&u.expires<now)sessions.delete(k)
+   if(preview){
+    account=preview.identify(m)
+    if(!account)return reject('Ingresá un nombre y elegí un personaje.')
+   }
    const saved=account.profile
    const name=saved?saved.nickname:validName(m.name),look=saved?saved.look:m.look
    if(db&&!saved&&!name)return reject('',{setup:true})
@@ -142,14 +154,14 @@ export async function office({port=4780,lan=false,invite=secret(),stopKey,planFi
     const prev=old.ws;old.ws=null;users.delete(id);space.leave(old.person);broadcast({type:'left',id})
     prev.close(4009,'Entraste desde otra pestaña')
    }
-   const [x,y]=spots.find(([x,y])=>!space.locked(x,y)&&!roster().some(p=>!p.floor&&Math.hypot(p.x-x,p.y-y)<28))||spots[0]
-   user=old&&!old.ws?old:{token:secret(),person:{id:id||randomUUID(),x,y,dir:'down',status:0,tint:saved?.tint??0,desk:saved?.desk??null}}
+   const [x,y]=space.spawn()||spots.find(([x,y])=>!space.locked(x,y)&&!roster().some(p=>!p.floor&&Math.hypot(p.x-x,p.y-y)<28))||spots[0]
+   user=old&&!old.ws?old:{token:secret(),person:{id:id||randomUUID(),x,y,dir:'down',status:0,tint:saved?.tint??0,desk:null}}
    Object.assign(user.person,{name,look})
-   const layout=space.join(user.person)
-   Object.assign(user,{ws,lastMove:now,credit:45,account:id?account:null,editor:db?account.admin:publicHost?account.admin:host&&!m.remote})
+   Object.assign(user,{ws,lastMove:now,credit:45,account:id?account:null,editor:preview?account.admin:db?account.admin:publicHost?account.admin:host&&!m.remote})
    sessions.set(user.token,user);users.set(user.person.id,user)
+   const layout=space.join(user.person)
    clearTimeout(timeout)
-   send(ws,{type:'welcome',id:user.person.id,session:user.token,people:roster().map(p=>space.view(p,user.person.floor)),link:user.editor?link:'',editor:user.editor,...layout,
+   send(ws,{type:'welcome',id:user.person.id,session:user.token,people:roster().map(p=>space.view(p,user.person.floor)),link:user.editor?link:'',editor:user.editor,...space.permits(user.person,user.editor),...layout,
     emojis:groups,...(ice?{iceServers:ice}:{}),...(catalog?{catalog:catalog.list()}:{}),messages:history.filter(h=>visible(h,user.person.id)).map(h=>h.msg)})
    for(const u of users.values())if(u!==user)send(u.ws,{type:'joined',person:space.view(user.person,u.person.floor)})
    space.routes()
@@ -182,21 +194,22 @@ export async function office({port=4780,lan=false,invite=secret(),stopKey,planFi
    }
    const p=user.person,id=p.id
    if(m.type==='editor'){if(user.editor)log(user,'editor',{accion:'abrir',salon:p.floor});return}
+   if(preview&&m.type==='profile'&&Number.isInteger(m.look)&&m.look>=0&&m.look<12)preview.look(id,m.look)
    if(m.type==='profile'&&db){
-    const before=[p.look,p.tint,p.desk].join()
+    const before=p.look
     if(m.name!==undefined){
      const name=validName(m.name)
      if(!name)return send(ws,{type:'warning',error:'Escribí un nombre.'})
      if(name!==p.name){
       if(roster().some(q=>q!==p&&q.name.toLowerCase()===name.toLowerCase()))return send(ws,{type:'warning',error:'Ese nombre está en uso. Probá otro.'})
-      log(user,'nombre',{antes:p.name,despues:name});p.name=name
+      log(user,'nombre',{antes:p.name,despues:name});p.name=name;space.rename(p)
       broadcast({type:'renamed',id,name});saveProfile(user)
      }
-     if(m.look===undefined&&m.tint===undefined&&m.desk===undefined)return
+     if(m.look===undefined&&m.tint===undefined&&m.desk===undefined&&!m.style)return
     }
     space.handle(p,m,user.editor)
-    if([p.look,p.tint,p.desk].join()!==before){
-     if(m.look!==undefined||m.tint!==undefined)log(user,'avatar',{look:p.look,tint:p.tint})
+    if(p.look!==before){
+     log(user,'avatar',{look:p.look,tint:p.tint})
      saveProfile(user)
     }
     return
@@ -208,7 +221,7 @@ export async function office({port=4780,lan=false,invite=secret(),stopKey,planFi
     user.credit=Math.min(60,user.credit+(now-user.lastMove)*.135)
     user.lastMove=now
     if(m.floor!==undefined&&m.floor!==p.floor)return
-    if(m.x<18||m.x>558||m.y<54||m.y>296||distance>user.credit||!space.allowed(p,m.x,m.y)){
+    if(!space.inside(p,m.x,m.y)||distance>user.credit||!space.allowed(p,m.x,m.y)){
      send(ws,{type:'reset',x:p.x,y:p.y});return
     }
     user.credit-=distance
@@ -274,7 +287,7 @@ export async function office({port=4780,lan=false,invite=secret(),stopKey,planFi
    }
    const route=/^\/api\/catalogo(?:\/([0-9a-f-]{36}))?$/.exec(req.url)
    if(!route)return json(res,404)
-   if(req.method!=='GET'&&req.headers.origin!=='https://'+publicHost)return json(res,403,{error:'Origen inválido.'})
+   if(req.method!=='GET'&&req.headers.origin!==(isLocal(publicHost)?'http://':'https://')+req.headers.host)return json(res,403,{error:'Origen inválido.'})
    const token=/^Bearer (.+)$/.exec(req.headers.authorization||'')?.[1]
    const account=token&&token.length<4096&&await db.user(token)
    const allowed=account&&await db.allowed(account.email)
@@ -294,29 +307,30 @@ export async function office({port=4780,lan=false,invite=secret(),stopKey,planFi
  async function listen(address){
   const local=address==='127.0.0.1'
   const localHost=req=>[address,...(local?['localhost']:[])].some(h=>req.headers.host===h+':'+port)
-  const validHost=publicHost?req=>req.headers.host===publicHost:localHost
-  const scheme=publicHost?'https://':'http://'
+  const plain=!publicHost||isLocal(publicHost)
+  const validHost=!publicHost?localHost:plain?req=>local&&localHost(req):req=>req.headers.host===publicHost
+  const scheme=plain?'http://':'https://'
   const server=http.createServer((req,res)=>{
    if(local&&localHost(req)&&req.method==='POST'&&req.url==='/stop'&&stopKey&&req.headers.authorization==='Bearer '+stopKey){
     res.writeHead(204);res.end();close();return
    }
    if(req.url==='/config.json'&&req.method==='GET'&&validHost(req)){
     res.writeHead(200,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})
-    res.end(JSON.stringify(db?db.config:{}));return
+    res.end(JSON.stringify(db?db.config:preview?{preview:true}:{}));return
    }
    if(catalog&&validHost(req)&&(req.url.startsWith('/api/')||req.url.startsWith('/sprites/')))return backoffice(req,res)
    const file=files.get(req.url)
    if(!validHost(req)||req.method!=='GET'||!file||!catalog&&/^\/admin/.test(req.url)){res.writeHead(404);res.end();return}
    res.writeHead(200,{'Content-Type':file[0].startsWith('image/')?file[0]:file[0]+'; charset=utf-8',
-    'Cache-Control':file[0].startsWith('image/')?'public, max-age=3600':'no-store',
+    'Cache-Control':file[0].startsWith('image/')?'public, max-age=3600':req.url.startsWith('/assets/')&&!req.url.includes('/main.')?'public, max-age=31536000, immutable':'no-store',
     'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
-    'Content-Security-Policy':"default-src 'self'; connect-src 'self' "+(publicHost?'wss://':'ws://')+req.headers.host+(db?' '+db.origin:'')+"; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"})
+    'Content-Security-Policy':"default-src 'self'; connect-src 'self' "+(plain?'ws://':'wss://')+req.headers.host+(db?' '+db.origin:'')+"; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"})
    res.end(file[1])
   })
   server.on('upgrade',(req,socket,head)=>{
    if(!validHost(req)||req.headers.origin!==scheme+req.headers.host||req.url!=='/office'||
       !WebSocket.isWebSocket(req)||sockets.size>=40){socket.destroy();return}
-   receive(new WebSocket(req,socket,head,null,{maxLength:16384}),local&&!publicHost)
+   receive(new WebSocket(req,socket,head,null,{maxLength:262144}),local&&!publicHost)
   })
   await new Promise((resolve,reject)=>{
    server.once('error',reject)
@@ -361,7 +375,7 @@ async function main(){
    try{if(readFileSync(file,'utf8')===stopKey)unlinkSync(file)}catch{}
   })
   console.log('Nexo Equipo   '+url+'   ·   Ctrl+C para cerrar')
-  console.log(publicHost?'Modo servidor en https://'+publicHost+'   ·   '+(db?'Supabase':'Invitación fija')+'   ·   TURN '+(cloudflareTurn(env)?'activo':'desactivado'):
+  console.log(publicHost?'Modo servidor en '+(isLocal(publicHost)?'http://':'https://')+publicHost+'   ·   '+(db?'Supabase':'Invitación fija')+'   ·   TURN '+(cloudflareTurn(env)?'activo':'desactivado'):
    app.link?'Invitaciones activas en la red local. Usá Invitar en la oficina.':'Solo en esta PC.')
   process.on('SIGINT',()=>app.close())
   process.on('SIGTERM',()=>app.close())

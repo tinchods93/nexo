@@ -1,0 +1,573 @@
+import React,{useEffect,useState,useSyncExternalStore} from 'react'
+import {bridge as b,type Draft,type Space,type Portal,type Accessory,type Ghost} from './bridge'
+import {onTable,verifyArea,resize,anchor,editable,validate,key,wall,check,place,erase,stroke} from './design'
+import {AccessPanel} from './access'
+import {campus,equip} from './campus'
+import {ViewControls} from './viewControls'
+import './editor.css'
+const P=b.plan
+const regular=()=>P.modular(d.floor,d.size)
+type Tab='build'|'decorate'|'manage'|'roles'
+type Tool='pick'|'paint'|'erase'|'zone'|'clear'|'door'|'floor'|'wall'|'kit'
+let d:Draft,tab:Tab,tool:Tool,part=0,color=0,focus=-1,copy=false,brush=1,kit=0
+let past:Draft[]=[],future:Draft[]=[],pending=false,conflict=false,message='',version=0
+let portal=-1,child=-1,spotlight=0
+const chosen=()=>portal>=0?d.portals[portal]?.tiles||[]:focus>=0&&d.items[focus]?P.span(focus,P.part(d.items[focus],b.library)!,d.size)||[]:[]
+const listeners=new Set<()=>void>()
+function accessoryGhost(m:Draft,index:number,item:Accessory):Ghost{
+ const [x,y]=P.center(index,m.size),pos=P.position(item),flip=m.details[index]?.flip
+ const dx=flip?P.part(m.items[index])!.ancho*32-pos.x:pos.x
+ return {code:item.code,x:x-16+dx,y:y+pos.y,detail:flip?{parts:[],flip}:undefined}
+}
+function refresh(){
+ const item=child>=0&&d.details[focus]?.parts[child]
+ if(item)b.select([],accessoryGhost(d,focus,item))
+ else b.select(chosen())
+ version++;listeners.forEach(f=>f())
+}
+function subscribe(f:()=>void){listeners.add(f);return ()=>{listeners.delete(f)}}
+export function saved(){return structuredClone(d)}
+export function recovered(base:Draft){
+ past=[base]
+ warn(d.rev===base.rev?'Se recuperó tu borrador.':'La versión publicada cambió. Tu borrador sigue disponible.',d.rev!==base.rev)
+}
+export function dirty(){return !!past.length}
+export function warn(text:string,block=false){message=text;pending=false;conflict||=block;refresh()}
+function render(){
+ if(spotlight!==d.zone)spotlight=0
+ b.toDraft(tab==='build'?d:{...d,zone:-1},spotlight)
+ refresh()
+}
+function currentSpace(){
+ const {floor,x,y}=b.user
+ return P.locationId(d.areas,{floor,x:Math.round(x),y:Math.round(y)},d.size)
+}
+export function begin(model:Draft,mode:string){
+ d=model;tab=mode==='own'?'decorate':mode as Tab;tool='pick'
+ spotlight=mode==='own'?d.zone:tab==='decorate'?currentSpace():0
+ if(spotlight)d.zone=spotlight
+ focus=-1;part=color=0;copy=conflict=pending=false;past=[];future=[];message=''
+ portal=child=-1
+ if(mode==='own')message='Tu espacio está resaltado. Elegí una pieza para empezar.'
+ render()
+}
+export function end(){past=[];future=[];pending=false;message='';b.hover(-1,true);b.select([])}
+function mutate(fn:(m:Draft)=>void){
+ if(pending)return
+ const next=structuredClone(d)
+ delete next.operation
+ try{fn(next)}catch(e){warn((e as Error).message);return}
+ if(JSON.stringify(d)===JSON.stringify(next))return
+ past.push(d);if(past.length>60)past.shift()
+ d=next;future=[];message='';render()
+}
+function history(back=true){
+ if(pending)return
+ const src=back?past:future,dst=back?future:past
+ if(!src.length)return
+ dst.push(d);d=src.pop()!;focus=portal=child=-1;tool='pick';message='';render()
+}
+function choose(t:Tool,code=0){tool=t;part=code;copy=false;focus=portal=child=-1;b.hover(-1,true);message='';refresh()}
+function zone(z:number){
+ spotlight=z
+ if(z)d.zone=z
+ choose('pick');render()
+}
+function ownerName(i:number){
+ const s=d.spaces[i]
+ if(!s?.owner)return ''
+ return b.roster.find(a=>a.id===s.owner)?.name||s.ownerName||'Asignado'
+}
+function spaceName(i:number){
+ return d.spaces[i]?.name||(regular()?i===7?'Resto del salón':P.labels[i]:P.baseNames[i])||'Espacio '+i
+}
+function spaceLabel(i:number){return [spaceName(i),ownerName(i)].filter(Boolean).join(' · ')}
+function namedZones(){
+ return regular()?[...new Set([...d.areas.filter(Boolean),7])]:[1,2,3,4,5,6,...new Set(d.areas.filter(i=>i>=8))]
+}
+function changeSpace(diff:Partial<Space>){
+ mutate(m=>{const prev=m.spaces[m.zone]||{name:'',kind:'common',owner:null};m.spaces[m.zone]={...prev,...diff}})
+}
+function save(){
+ const deletion=d.deleteRoom
+ if(deletion&&!confirm('¿Eliminar definitivamente “'+deletion.name+'” (#'+deletion.id+') y sus puertas de acceso? Se borrará su contenido. Los demás salones se conservarán.'))return
+ d.operation=crypto.randomUUID?.()||undefined
+ const {size,zone,lastOperation,...plan}=d
+ pending=b.action({...plan,type:'plan',format:2,ancho:size.w,alto:size.h,deleteRoom:deletion?{...deletion,confirmed:true}:undefined})
+ if(!pending)warn('Sin conexión. Tu borrador sigue abierto.')
+ else{refresh();const before=d;setTimeout(()=>{if(b.editing&&before===d&&pending)warn('Sin confirmación. Revisá la conexión antes de reintentar.')},10000)}
+}
+function point(e:{clientX:number;clientY:number}){
+ const rect=document.getElementById('world')!.getBoundingClientRect(),dim=P.pixels(d.size)
+ return {x:Math.round((e.clientX-rect.x)*dim.W/rect.width),y:Math.round((e.clientY-rect.y)*dim.H/rect.height)}
+}
+function tile(e:{clientX:number;clientY:number}){
+ const {x,y}=point(e);return P.index(x,y,d.size)
+}
+function convert(m:Draft,i:number){
+ check(m,i)
+ const kind=Math.floor(m.cells[i]/10)
+ const prev=b.stations.find(a=>a.seat===i)?.style||{}
+ const k=[0,1,8,7,10,12][kind]
+ if(kind===5&&!b.auth.rights.structure)throw Error('Esta pared requiere permiso de construcción.')
+ m.cells[i]%=10
+ // El sofá original mide una celda. Evitar invadir el casillero de al lado.
+ const key=kind===3?34:k
+ place(m,i,P.code(key,prev.tint??i%6))
+ if(kind===1){
+  const parts=[{slot:0,code:P.code([23,21,22,32,33][prev.monitor||0],prev.tint||0)}]
+  if(prev.extra||prev.plant)parts.push({slot:1,code:P.code([25,24,31,23,30,20][prev.extra||0],prev.tint||0)})
+  m.details[i]={parts}
+ }
+ return i
+}
+function surfaceTool(){
+ return tool==='floor'||tool==='paint'&&P.part(part,b.library)?.tipo==='piso'
+}
+function paintSurface(m:Draft,start:number,end:number){
+ for(const n of stroke(m,start,end,true)){
+  if(tool==='paint'){place(m,n,part);continue}
+  if(n===m.size.start)continue
+  if(!brush){
+   if(!m.cells[n])continue
+   if(m.portals.some(a=>a.tiles.includes(n)))throw Error('Retirá el acceso antes de quitar el piso.')
+   if(m.cells[n]>=60)throw Error('Retirá primero la puerta.')
+   erase(m,n);m.cells[n]=m.tiles[n]=m.areas[n]=0
+  }else{
+   if(!b.auth.rights.structure||!b.auth.rights.build)check(m,n)
+   m.cells[n]=m.cells[n]-m.cells[n]%10+brush;m.tiles[n]=0
+  }
+ }
+}
+function apply(start:number,i:number,point:{x:number;y:number}){
+ if(start<0||i<0||tab==='roles'||tab==='manage')return
+ if(tool==='pick'){
+  const area=tab==='build'&&b.auth.rights.doors?d.portals.findIndex(a=>a.tiles.includes(start)):-1
+  if(area>=0){
+   focus=child=-1;portal=area
+   if(i!==start)mutate(m=>{
+    const dx=i%m.size.w-start%m.size.w,dy=Math.floor(i/m.size.w)-Math.floor(start/m.size.w)
+    const tiles=m.portals[area].tiles.map(n=>P.remap(n,m.size,m.size,dx,dy))
+    verifyArea(m,tiles,area);m.portals[area].tiles=tiles
+   })
+   refresh();return
+  }
+  const src=anchor(d,start)
+  if(child>=0&&anchor(d,i)===focus&&src===focus){
+   const {x,y}=onTable(d,focus,point);relocate(x,y);return
+  }
+  portal=child=-1
+  if(src<0&&!copy&&d.cells[start]>=10&&d.cells[start]<60){
+   mutate(m=>{focus=convert(m,start);if(i!==start)focus=place(m,i,m.items[start],start)})
+   return
+  }
+  if(src>=0&&i!==start)mutate(m=>{focus=place(m,i,m.items[src],src,false,point)})
+  else if(copy&&focus>=0){mutate(m=>{focus=place(m,i,m.items[focus],focus,true)});copy=false}
+  else{focus=src;message='';refresh()}
+  return
+ }
+ mutate(m=>{
+  if(surfaceTool())return paintSurface(m,start,i)
+  if(tool==='paint'){
+   place(m,i,part,-1,false,point)
+   focus=child=-1;tool='pick';return
+  }
+  if(tool==='kit'){
+   const [,floor,pieces]=b.kits[kit]
+   if(i%m.size.w+5>m.size.w||i+2*m.size.w+4>=m.size.size)throw Error('Necesitás 5 × 3 casillas.')
+   for(let y=0;y<3;y++)for(let x=0;x<5;x++){
+    const j=i+y*m.size.w+x;check(m,j);m.cells[j]=m.cells[j]-m.cells[j]%10+floor
+   }
+   for(const [x,y,k,c,t] of pieces){
+    const dest=place(m,i+x+y*m.size.w,P.code(k,c,t))
+    if(k===2)equip(m,dest,color)
+   }
+   return
+  }
+  if(tool==='door'){
+   const tiles=stroke(m,start,i,true)
+   verifyArea(m,tiles)
+   portal=m.portals.length
+   m.portals.push({tiles,target:null,arrival:null,mode:'both',roles:['Admin','Miembro','Constructor','Invitado'],enabled:true,w:18,h:8,name:''})
+   tool='pick';return
+  }
+  for(const n of stroke(m,start,i,['zone','clear'].includes(tool))){
+   if(n===m.size.start)continue
+   if(tool==='zone'||tool==='clear'){
+    if(m.cells[n]&&m.cells[n]<60)m.areas[n]=tool==='zone'?m.zone:0
+   }else if(tool==='wall'){
+    if(key(m.items[n])!==12)place(m,n,P.code(12,color))
+   }else if(tool==='erase')erase(m,n)
+  }
+ })
+}
+function Inspector(){
+ const code=d.items[focus],det=d.details[focus],piece=P.part(code,b.library)!
+ const item=child>=0?det?.parts[child]:undefined
+ const can=editable(d,focus)&&(!wall(code)||b.auth.rights.build&&b.auth.rights.structure)
+ const locked=!!det?.locked
+ return <div className="objectPanel">
+ <button onClick={()=>choose('pick')}>← Volver al catálogo</button>
+ <div className="selection"><div className="selname"><img src={thumb(item?.code??code)} alt=""/><strong>{item?P.part(item.code)?.nombre:piece.nombre}</strong></div>
+ <small>Casilla {focus%d.size.w+1}, {1+Math.floor(focus/d.size.w)} · {piece.ancho} × {piece.alto}</small></div>
+ {code<0&&<div className="swatches">{b.controls.palette.map((c,i)=><button key={i} title={'Color '+(i+1)} disabled={locked||!editable(d,focus)} aria-pressed={P.part(item?.code??code)?.color===i} style={{background:c}} onClick={()=>selectColor(i)}/>)}</div>}
+ {can&&!locked&&<div className="inline">
+ {item?<button onClick={()=>{child=-1;refresh()}}>Seleccionar mesa</button>:<>
+ {code<0&&<button onClick={flip}>Girar</button>}<button onClick={duplicate}>Duplicar</button></>}
+ <button onClick={remove}>{item?'Quitar accesorio':'Eliminar objeto'}</button></div>}
+ {b.auth.rights.lock&&<button onClick={()=>mutate(m=>{const f=m.details[focus]??={parts:[]};f.locked=!f.locked})}>{locked?'Desbloquear':'Bloquear'}</button>}
+ {locked&&<p>Objeto bloqueado</p>}
+ {!!det?.parts.length&&<><h4>Sobre la mesa</h4><div className="inline">{det.parts.map((v,i)=><button key={v.slot} aria-pressed={i===child} onClick={()=>{child=i;message='Tocá la superficie para reubicar o arrastrá el accesorio.';refresh()}}>{P.part(v.code)?.nombre} · {i+1}</button>)}</div></>}
+ {item&&can&&!locked&&<div className="inline">{['←','↑','↓','→'].map((arrow,i)=><button key={i} aria-label={'Mover accesorio '+arrow} onClick={()=>{
+  const {x,y}=P.position(item);relocate(x+[-1,0,0,1][i],y+[0,-1,1,0][i],true)
+ }}>{arrow}</button>)}</div>}
+ <small>Arrastrá para mover. Supr elimina la selección y Esc vuelve al panel anterior.</small>
+ </div>
+}
+function relocate(x:number,y:number,exact=false){
+ mutate(m=>{
+  check(m,focus)
+  const det=m.details[focus]
+  if(det.locked)throw Error('Objeto bloqueado.')
+  const next=P.accessory(m.items[focus],det.parts.filter((_,i)=>i!==child),det.parts[child].code,x,y)
+  if(exact&&(next.x!==x||next.y!==y))throw Error('No hay espacio en esa dirección.')
+  det.parts[child]=next
+ })
+}
+function selectColor(c:number){
+ color=c
+ if(tool==='paint'&&part<0)part=P.code(key(part),c)
+ if(focus>=0&&d.items[focus]<0)mutate(m=>{
+  if(m.details[focus]?.locked)throw Error('Desbloqueá el objeto primero.')
+  check(m,focus)
+  if(wall(m.items[focus])&&!b.auth.rights.finishes)throw Error('No podés cambiar este acabado.')
+  if(child>=0){const a=m.details[focus].parts[child];a.code=P.code(key(a.code),c);return}
+  const obj=P.part(m.items[focus])!;m.items[focus]=P.code(obj.key,c,obj.top,obj.accent)
+ })
+ refresh()
+}
+function bind(){
+ const canvas=document.getElementById('stage')!
+ const world=document.getElementById('world')!
+ const selection=document.createElement('div')
+ selection.className='surfaceSelection';selection.hidden=true
+ const label=document.createElement('span')
+ selection.append(label);world.append(selection)
+ let start=-1,lastTile=-1
+ function previewArea(i:number){
+  if(i===lastTile)return
+  lastTile=i
+  const [x,y]=P.center(start,d.size),[endX,endY]=P.center(i,d.size)
+  const width=Math.abs(endX-x)+32,height=Math.abs(endY-y)+32,{W,H}=P.pixels(d.size)
+  Object.assign(selection.style,{left:(Math.min(x,endX)-16)*100/W+'%',top:(Math.min(y,endY)-16)*100/H+'%',
+   width:width*100/W+'%',height:height*100/H+'%'})
+  let valid=true
+  // Sólo Vacío puede retirar mobiliario y zonas además del revestimiento.
+  const preview=tool==='floor'&&!brush?structuredClone(d):{...d,cells:d.cells.slice(),tiles:d.tiles.slice()}
+  try{paintSurface(preview,start,i)}catch{valid=false}
+  selection.classList.toggle('invalid',!valid)
+  label.textContent=(valid?'':'×  ')+width/32+' × '+height/32
+  selection.hidden=false
+  const box=selection.getBoundingClientRect(),map=world.parentElement!.getBoundingClientRect()
+  const right=endX>=x,bottom=endY>=y
+  const clamp=(v:number,min:number,max:number)=>Math.max(min,Math.min(v,max))
+  label.style.left=clamp(right?box.width:0,map.left+35-box.left,map.right-35-box.left)+'px'
+  label.style.top=clamp(bottom?box.height:0,map.top+15-box.top,map.bottom-15-box.top)+'px'
+  b.hover(-1,true)
+ }
+ const down=(e:PointerEvent)=>{
+  if(e.button!==0||!e.isPrimary)return
+  ;(document.activeElement as HTMLElement)?.blur()
+  start=tile(e);canvas.setPointerCapture(e.pointerId)
+  if(start>=0&&surfaceTool())previewArea(start)
+ }
+ const move=(e:PointerEvent|DragEvent)=>{
+  e.preventDefault()
+  if('isPrimary' in e&&!e.isPrimary)return
+  const i=tile(e)
+  if(i<0){leave();return}
+  if(start>=0&&surfaceTool()){previewArea(i);return}
+  if(tool==='door'&&start>=0){
+   const tiles=stroke(d,start,i,true)
+   try{verifyArea(d,tiles);b.hover(i,true,tiles)}catch{b.hover(i,false,tiles)}
+   return
+  }
+  const src=tool==='pick'?copy?focus:start>=0?anchor(d,start):-1:-1
+  const code=tool==='paint'?part:src>=0?d.items[src]:0
+  if(child>=0&&focus>=0&&anchor(d,i)===focus){
+   const det=d.details[focus],code=det.parts[child].code
+   const at=onTable(d,focus,point(e))
+   try{
+    const a=P.accessory(d.items[focus],det.parts.filter((_,i)=>i!==child),code,at.x,at.y)
+    b.hover(i,!det.locked&&editable(d,focus),[i],accessoryGhost(d,focus,a))
+   }catch{b.hover(i,false,[i])}
+   return
+  }
+  if(code&&child<0){
+   const obj=P.part(code,b.library)!
+   const [x,y]=P.center(i,d.size)
+   let ghost:Ghost={x,y,code,detail:src>=0?d.details[src]:undefined},valid=true
+   let tiles=P.span(i,obj,d.size)||[i]
+   try{
+    const m=structuredClone(d)
+    const dest=place(m,i,code,src,copy,point(e))
+    if(dest!==i||src<0&&m.details[dest]?.parts.length>(d.details[dest]?.parts.length||0)){
+     const a=m.details[dest].parts.at(-1)!
+     ghost=accessoryGhost(m,dest,a)
+     tiles=[i]
+    }
+   }catch{valid=false}
+   b.hover(i,valid,tiles,ghost)
+  }else b.hover(i,i!==d.size.start,tool==='pick'?[]:[i])
+ }
+ const leave=()=>{lastTile=-1;selection.hidden=true;b.hover(-1,true)}
+ const cancel=()=>{start=-1;leave()}
+ const up=(e:PointerEvent)=>{
+  if(!e.isPrimary||e.button!==0)return
+  if(start>=0)apply(start,tile(e),point(e))
+  cancel()
+ }
+ const drop=(e:DragEvent)=>{e.preventDefault();const i=tile(e);if(e.dataTransfer?.types.includes('application/x-nexo'))apply(i,i,point(e));cancel()}
+ const keyboard=(e:KeyboardEvent)=>{
+  if((e.target as HTMLElement)?.matches('input,select,textarea')||!b.editing)return
+  if(e.key==='Escape'){cancel();choose('pick')}
+  else if(e.ctrlKey&&e.key.toLowerCase()==='z')history(!e.shiftKey)
+  else if(e.ctrlKey&&e.key.toLowerCase()==='y')history(false)
+  else if((focus>=0||portal>=0)&&e.key==='Delete'){if(!e.repeat)remove()}
+  else if(focus>=0&&e.key.toLowerCase()==='r')flip()
+  else if(focus>=0&&e.ctrlKey&&e.key.toLowerCase()==='d')duplicate()
+  else return
+  e.preventDefault()
+ }
+ const events={pointerdown:down,pointermove:move,pointerup:up,pointercancel:cancel,pointerleave:leave,dragover:move,dragleave:leave,drop}
+ const handlers=Object.entries(events) as [string,EventListener][]
+ handlers.forEach(([name,handler])=>canvas.addEventListener(name,handler))
+ window.addEventListener('keydown',keyboard)
+ window.addEventListener('blur',cancel)
+ return ()=>{selection.remove();window.removeEventListener('blur',cancel);handlers.forEach(([name,handler])=>canvas.removeEventListener(name,handler));window.removeEventListener('keydown',keyboard)}
+}
+function remove(){
+ mutate(m=>{
+  if(portal>=0){if(!b.auth.rights.doors)throw Error('Sin permiso para editar accesos.');m.portals.splice(portal,1)}
+  else if(child>=0){check(m,focus);if(m.details[focus].locked)throw Error('Objeto bloqueado.');m.details[focus].parts.splice(child,1)}
+  else erase(m,focus)
+  if(child<0)focus=-1
+  portal=child=-1;copy=false
+  b.hover(-1,true)
+ })
+}
+function flip(){mutate(m=>{const f=m.details[focus]??={parts:[]};if(f.locked)throw Error('Objeto bloqueado.');f.flip=!f.flip})}
+function duplicate(){copy=true;child=-1;message='Tocá el destino de la copia.';refresh()}
+function toolButton(label:string,t:Tool){return <button aria-pressed={tool===t} onClick={()=>choose(t)}>{label}</button>}
+function Floors(){
+ return <div className="floors">{['Vacío','Madera','Rosa','Menta','Cielo','Lila'].map((name,i)=>!i&&(!b.auth.rights.build||!b.auth.rights.structure)?null:<button key={i} aria-pressed={tool==='floor'&&brush===i} onClick={()=>{brush=i;choose('floor')}}><i style={{background:b.controls.grounds[i]?.[1]}}/>{name}</button>)}</div>
+}
+function Measure(){
+ const [w,W]=useState(d.size.w),[h,H]=useState(d.size.h)
+ return <div className="measure">
+ <label>Ancho<input aria-label="Ancho" type="number" min={d.size.w} max="40" value={w||''} onChange={e=>W(+e.target.value)}/></label>
+ <label>Alto<input aria-label="Alto" type="number" min={d.size.h} max="24" value={h||''} onChange={e=>H(+e.target.value)}/></label>
+ <button onClick={()=>mutate(m=>resize(m,w,h))}>Ampliar</button></div>
+}
+function Doors(){
+ const [deleting,select]=useState('')
+ const rooms=b.destinations.filter(r=>r.id!==d.floor&&r.id>1)
+ const target=rooms.find(r=>String(r.id)===deleting)
+ return <details className="inner"><summary>Accesos y salones</summary>
+ {b.auth.rights.doors&&<>{toolButton('Pintar acceso','door')}
+ <small>Arrastrá sobre el piso. Seleccioná el área pintada para definir el destino y los permisos.</small></>}
+ {b.auth.rights.remove&&<div className="roomRemoval">
+ {d.deleteRoom?<p>Se eliminará «{d.deleteRoom.name}» al publicar. Podés deshacerlo.</p>:<>
+ <label>Eliminar un salón<select aria-label="Salón a eliminar" value={deleting} onChange={e=>select(e.target.value)}>
+ <option value="">Elegí un salón…</option>{rooms.map(r=><option key={r.id} value={r.id}>{r.name} · #{r.id}</option>)}</select></label>
+ <button disabled={!target} onClick={()=>{if(target)mutate(m=>{
+  m.deleteRoom=target;m.portals=m.portals.filter(a=>a.target!==target.id)
+ })}}>Eliminar salón</button></>}
+ </div>}
+ </details>
+}
+function Assignment(){
+ const z=d.zone,s=d.spaces[z],rights=b.auth.rights
+ return <>
+ <label>Uso<select aria-label="Uso" disabled={!rights.zones} value={s?.kind||'common'} onChange={e=>changeSpace({kind:e.target.value as Space['kind'],owner:e.target.value==='common'?null:s?.owner||null})}>
+ <option value="common">Común</option><option value="office">Oficina personal</option>{regular()&&z!==7&&<option value="desk">Escritorio</option>}</select></label>
+ {s&&s.kind!=='common'&&rights.assign&&<label>Titular<select aria-label="Titular" value={s.owner||''} onChange={e=>changeSpace({owner:e.target.value||null,ownerName:undefined})}>
+ <option value="">Sin asignar</option>{b.roster.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label>}
+ </>
+}
+const normalize=(s:string)=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim()
+function SpacePicker(){
+ const [query,setQuery]=useState<string|null>(null),[cursor,setCursor]=useState(0)
+ const open=query!==null
+ const label=(i:number)=>spaceName(i)+' · '+(ownerName(i)||((d.spaces[i]?.kind||'common')==='common'?'Común':'Sin asignar'))
+ const ids=namedZones().filter(i=>normalize(label(i)).includes(normalize(query||'')))
+ const active=ids[cursor]??ids[0]
+ function select(id:number){
+  zone(id);setQuery(null)
+  document.getElementById('spaceSearch')?.blur()
+ }
+ useEffect(()=>{
+  if(open&&active)document.getElementById('spaceOption'+active)?.scrollIntoView({block:'nearest'})
+ },[open,active])
+ return <div className="spacePicker">
+ <label htmlFor="spaceSearch">Espacio del salón</label>
+ <input id="spaceSearch" role="combobox" autoComplete="off" aria-autocomplete="list" aria-expanded={open} aria-controls="spaceList"
+ aria-activedescendant={open&&active?'spaceOption'+active:undefined} placeholder="Buscar espacio o titular…"
+ value={query??(spotlight?label(spotlight):'')}
+ onFocus={()=>{setQuery('');setCursor(0)}} onBlur={()=>setQuery(null)}
+ onChange={e=>{setQuery(e.target.value);setCursor(0)}}
+ onKeyDown={e=>{
+  if(e.key==='Escape'){e.stopPropagation();e.currentTarget.blur()}
+  if(e.key==='Enter'&&active){e.preventDefault();select(active)}
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+   e.preventDefault();setCursor(Math.max(0,Math.min(ids.length-1,cursor+(e.key==='ArrowDown'?1:-1))))
+  }
+ }}/>
+ {open&&<div role="listbox" id="spaceList" aria-label="Espacios del salón">
+ {ids.map(i=><div key={i} id={'spaceOption'+i} role="option" aria-selected={spotlight===i} data-active={active===i}
+ onMouseDown={e=>e.preventDefault()} onClick={()=>select(i)}>{label(i)}</div>)}
+ {!ids.length&&<small>Sin coincidencias</small>}
+ </div>}
+ </div>
+}
+function Manage(){
+ return <div className="permissions">
+ <h3>{d.name}</h3>
+ <SpacePicker/>
+ {spotlight>0&&<div className="block"><Assignment/>
+ {(d.spaces[d.zone]?.kind||'common')==='common'&&<small>Elegí Oficina personal o Escritorio para asignar un titular.</small>}</div>}
+ </div>
+}
+function Build(){
+ const rights=b.auth.rights
+ const z=d.zone,s=d.spaces[z],fixed=z===7||(!regular()&&z<8)
+ const ids=[...new Set([1,2,3,4,5,6,...(regular()?[7]:[]),...d.areas.filter(Boolean),...Object.keys(d.spaces).map(Number)])]
+ function add(){
+  let n=8;while(ids.includes(n))n++
+  if(n>32)return warn('Se alcanzó el máximo de espacios.')
+  mutate(m=>{m.zone=n;m.spaces[n]={name:'Espacio '+n,kind:'common',owner:null}})
+  choose('zone')
+ }
+ return <>
+ <details className="block"><summary>Salón <small>{d.size.w} × {d.size.h}</small></summary>
+ <input aria-label="Nombre del salón" value={d.name} disabled={!rights.structure} maxLength={24} onChange={e=>mutate(m=>m.name=e.target.value)}/>
+ {!regular()&&b.admin&&<button onClick={()=>{
+  if(confirm('¿Preparar la planta de 15 oficinas en lugar del dibujo fijo? Podés deshacer antes de publicar.')){choose('pick');mutate(campus)}
+ }}>Preparar 15 oficinas</button>}
+ {regular()&&rights.structure&&<>
+ <Measure key={d.size.w+'x'+d.size.h}/>
+ <div className="inline">Correr todo {['←','↑','↓','→'].map((a,i)=><button key={a} onClick={()=>mutate(m=>resize(m,m.size.w,m.size.h,[-1,0,0,1][i],[0,-1,1,0][i]))}>{a}</button>)}</div>
+ </>}
+ </details>
+ {regular()&&rights.structure&&<details className="block"><summary>Estructura y pisos</summary>
+ <Floors/><div className="inline">{toolButton('Trazar pared','wall')}<button aria-pressed={tool==='paint'&&key(part)===13} onClick={()=>choose('paint',P.code(13,color))}>Mampara</button>{toolButton('Borrar','erase')}</div>
+ <div className="swatches">{b.controls.palette.map((c,i)=><button key={c} aria-label={'Acabado '+(i+1)} aria-pressed={color===i} style={{background:c}} onClick={()=>selectColor(i)}/>)}</div>
+ <div className="gallery">{[47,50,56,71].map(i=><button key={i} onClick={()=>choose('paint',P.code(i,color))}><img src={thumb(P.code(i,color))} alt=""/>{P.pieces[i].nombre}</button>)}{[...b.library.values()].filter(i=>!i.archived&&i.tipo==='pared').map(i=><button key={i.codigo} onClick={()=>choose('paint',i.codigo)}><img loading="lazy" src={thumb(i.codigo)} alt=""/>{i.nombre}</button>)}</div>
+ <small>Arrastrá entre dos casillas. Las paredes se unen automáticamente.</small>
+ <button onClick={()=>{if(confirm('¿Vaciar muebles y acabados sin borrar puertas ni zonas?'))mutate(m=>{
+  for(let i=0;i<m.size.size;i++)if(m.cells[i]&&m.cells[i]<60&&!m.details[anchor(m,i)]?.locked){m.cells[i]=1;m.tiles[i]=0;m.items[i]=0;delete m.details[i]}
+ })}}>Vaciar mobiliario</button></details>}
+ <details className="block"><summary>Espacios y asignaciones</summary>
+ <div className="inline"><select value={z} aria-label="Espacio" onChange={e=>zone(+e.target.value)}>
+ {ids.map(i=><option key={i} value={i}>{spaceLabel(i)}</option>)}</select>
+ {rights.zones&&<button onClick={add}>+ Nuevo</button>}</div>
+ <label>Nombre del espacio<input value={s?.name||''} placeholder="Ej. Diseño" maxLength={32} disabled={!rights.zones} onChange={e=>changeSpace({name:e.target.value})}/></label>
+ <Assignment/>
+ {rights.meet&&<label className="check"><input type="checkbox" checked={d.meetings.includes(z)} onChange={()=>mutate(m=>m.meetings=m.meetings.includes(z)?m.meetings.filter(i=>i!==z):[...m.meetings,z])}/>Modo reunión</label>}
+ {rights.zones&&<div className="inline">{!fixed&&toolButton('Pintar área','zone')}{toolButton('Borrar área','clear')}
+ {z>=8&&<button onClick={()=>mutate(m=>{m.areas=m.areas.map(i=>i===z?0:i);delete m.spaces[z];m.meetings=m.meetings.filter(i=>i!==z);m.zone=1;tool='pick'})}>Quitar</button>}</div>}
+ {(rights.doors||rights.remove)&&<Doors/>}
+ </details>
+ </>
+}
+const groups:Record<string,number[]>={'Todo':[],'Muebles':[1,2,3,4,5,6,7,9,10,28,34,37,45,51,59,62,68,75,78],'Tecnología':[21,22,23,29,16,32,33,35],'Deco':[8,11,14,15,20,24,25,26,27,30,36,48,49,52,53,55,57,60,61,63,64,65,66,67,70,73,74,76,77,79],'Cocina':[17,18,19,31,46,54,69],'Accesos':[38,39,40,41,42,43,44],'Pisos':[27,58,70,72],'Conjuntos':[]}
+const images=new Map<number,string>()
+function thumb(code:number){
+ if(code>0)return b.previewPiece(code)
+ if(!images.has(code))images.set(code,b.previewPiece(code))
+ return images.get(code)
+}
+function Decorate(){
+ const [query,search]=useState(''),[group,category]=useState('Todo')
+ const rights=b.auth.rights
+ const options=[...P.pieces.slice(1).filter(p=>!!p&&![12,13,47,50,56,71].includes(p.key)).map(p=>({code:P.code(p.key,color),name:p.nombre})),
+ ...[...b.library.values()].filter(i=>!i.archived&&i.tipo!=='pared').map(i=>({code:i.codigo,name:i.nombre}))]
+ const list=options.filter(o=>o.name.toLowerCase().includes(query.toLowerCase())&&(group==='Todo'||groups[group]?.includes(key(o.code))))
+ if(!regular())return <div className="tip">La planta baja conserva su dibujo original. Un administrador puede preparar las 15 oficinas en Construcción → Salón.</div>
+ return <>
+ <div className="inline">{toolButton('Seleccionar','pick')}{toolButton('Borrar','erase')}
+ <button disabled={!spotlight} onClick={()=>{if(confirm('¿Vaciar la zona seleccionada?'))mutate(m=>{
+  for(let i=0;i<m.size.size;i++)if((m.areas[i]||7)===m.zone&&m.cells[i]&&m.cells[i]<60&&i!==m.size.start&&editable(m,i)){
+   const a=anchor(m,i)
+   if(m.details[a]?.locked||wall(m.items[a]))continue
+   if(a>=0||m.cells[i]>=10&&m.cells[i]<50)erase(m,i)
+   if(rights.finishes){m.tiles[i]=0;m.cells[i]=m.cells[i]-m.cells[i]%10+1}
+  }
+ })}}>Vaciar zona</button></div>
+ <select aria-label="Zona para decorar" value={spotlight} onChange={e=>zone(+e.target.value)}>
+ <option value={0}>Todo el salón</option>
+ {namedZones().map(i=><option key={i} value={i}>{spaceLabel(i)}</option>)}</select>
+ <div className="swatches">{b.controls.palette.map((c,i)=><button key={c} title={'Color '+(i+1)} aria-pressed={color===i} style={{background:c}} onClick={()=>selectColor(i)}/>)}</div>
+
+ <input placeholder="Buscar objetos…" value={query} onChange={e=>{search(e.target.value);category('Todo')}}/>
+ <div className="filters">{Object.keys(groups).map(g=><button key={g} aria-pressed={g===group} onClick={()=>{category(g);search('')}}>{g}</button>)}</div>
+ {group==='Pisos'&&<Floors/>}
+ {group==='Conjuntos'?<div className="gallery">{b.kits.map(([name],i)=><button key={i} aria-pressed={tool==='kit'&&kit===i} onClick={()=>{kit=i;choose('kit')}}>{name}</button>)}</div>:
+ <div className="gallery">{list.map(({code,name})=><button draggable key={code} onDragStart={e=>{e.dataTransfer.setData('application/x-nexo',String(code));choose('paint',code)}} aria-pressed={part===code&&tool==='paint'} onClick={()=>choose('paint',code)}>
+ <img draggable={false} loading="lazy" src={thumb(code)} alt=""/><span>{name}</span></button>)}</div>}
+ {!list.length&&query&&<small>No encontramos ese objeto.</small>}
+ </>
+}
+function Roles(){
+ const pol=b.auth.policy!,labels=b.auth.labels!
+ const [member,select]=useState(''),[role,chooseRole]=useState('Miembro')
+ const [rules,setRules]=useState<Record<string,boolean>>({...pol.roles.Miembro})
+ function setMember(id:string){
+  select(id);chooseRole(pol.members[id]?.role||'Miembro');setRules(id?{...pol.members[id]?.rules}:{...pol.roles.Miembro})
+ }
+ return <div className="permissions">
+ <label>Editar permisos de<select aria-label="Editar permisos de" value={member} onChange={e=>setMember(e.target.value)}>
+ <option value="">Un rol completo</option>{b.roster.filter(a=>a.id!==b.user.id).map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
+ <label>Rol<select aria-label="Rol" value={role} onChange={e=>{chooseRole(e.target.value);if(!member)setRules({...pol.roles[e.target.value]})}}>{Object.keys(pol.roles).map(r=><option key={r}>{r}</option>)}</select></label>
+ <small>Los administradores conservan sus permisos. El rol Constructor necesita acceso a Construcción.</small>
+ <button className="primary" onClick={()=>b.action({type:'rights',member,role,rules,rev:pol.rev})}>Guardar permisos</button>
+ <details className="block"><summary>Permisos detallados</summary>
+ {Object.entries(labels).map(([k,l])=><label className="rule" key={k}>{l}
+ {member?<select value={rules[k]===undefined?'':String(rules[k])} onChange={e=>{
+  const next={...rules};if(!e.target.value)delete next[k];else next[k]=e.target.value==='true';setRules(next)
+ }}><option value="">Heredar · {pol.roles[role][k]?'Sí':'No'}</option><option value="true">Permitir</option><option value="false">Denegar</option></select>:
+ <input type="checkbox" role="switch" checked={!!rules[k]} onChange={e=>setRules({...rules,[k]:e.target.checked})}/>}</label>)}
+ </details>
+ <details className="block"><summary>Historial de permisos</summary>
+ {(pol.audit||[]).map((a,i)=><details key={i}><summary>{a.actor} → {a.target} · {new Date(a.at).toLocaleString('es-AR')}</summary>
+ <p>Rol {a.role}</p>{Object.entries(a.rules).map(([k,v])=><p key={k}>{labels[k]} · {v?'Sí':'No'}</p>)}</details>)}
+ {!pol.audit?.length&&<small>Sin cambios anteriores.</small>}</details>
+ </div>
+}
+const hints:Record<Tool,string>={pick:'Arrastrá un mueble para moverlo.',paint:'Soltá la pieza en el mapa o tocá su destino.',zone:'Arrastrá un rectángulo para marcar el espacio.',clear:'Arrastrá sobre el área que quieras borrar.',erase:'Tocá el objeto que querés eliminar.',floor:'Pintá un piso arrastrando sobre el mapa.',door:'Arrastrá para pintar el acceso y elegí su destino.',wall:'Arrastrá una línea sobre el piso.',kit:'Elegí el origen del conjunto de 5 × 3.'}
+export function Editor(){
+ useSyncExternalStore(subscribe,()=>version)
+ useEffect(bind,[])
+ const {rights}=b.auth
+ const adminTab=tab==='roles'||tab==='manage'
+ const allowed=tab==='build'?rights.build:adminTab?b.admin:rights.own||rights.common||rights.other
+ const valid=validate(d)
+ function change(next:Tab){tab=next;zone(next==='decorate'?currentSpace():0)}
+ return <div className="studio">
+ <ViewControls zone={spotlight} clear={()=>{if(spotlight){spotlight=0;render()}}}/>
+ <div className="modes">{rights.build&&<button aria-pressed={tab==='build'} onClick={()=>change('build')}>Construcción</button>}
+ <button aria-pressed={tab==='decorate'} onClick={()=>change('decorate')}>Decoración</button>
+ {b.admin&&<button aria-pressed={adminTab} onClick={()=>change('manage')}>Administrar</button>}</div>
+ {adminTab&&b.admin&&<div className="adminTabs">
+ <button aria-pressed={tab==='manage'} onClick={()=>change('manage')}>Espacios</button>
+ <button aria-pressed={tab==='roles'} onClick={()=>change('roles')}>Roles y permisos</button></div>}
+ <div className="inspector" key={tab+":"+focus+":"+portal}>
+ {!allowed?<p>Ya no tenés acceso a esta herramienta.</p>:portal>=0?<AccessPanel d={d} index={portal} close={()=>choose('pick')} remove={remove} change={patch=>mutate(m=>Object.assign(m.portals[portal],patch))}/>:focus>=0&&d.items[focus]?<Inspector/>:tab==='roles'?<Roles key={b.auth.policy?.rev}/>:tab==='manage'?<Manage/>:tab==='build'?<Build/>:<Decorate/>}
+ </div>
+ <div className="changes">
+ {tab!=='roles'&&<div className="inline"><button disabled={!past.length} onClick={()=>history()}>↶ Deshacer</button><button disabled={!future.length} onClick={()=>history(false)}>↷ Rehacer</button><small>{past.length} {past.length===1?'cambio':'cambios'}</small></div>}
+ <div role="status" className={!valid||message?'issue':''}>{message||(!valid?'Revisá las zonas y los caminos a la salida.':tab==='roles'?'Los cambios de acceso se aplican al guardar.':tab==='manage'?'Al publicar se guardan todos los cambios del plano.':surfaceTool()?'Arrastrá para cubrir un área. Esc para salir del pincel.':hints[tool])}</div>
+ {tab!=='roles'&&<button className="primary" id="publish" disabled={!valid||!allowed||pending||conflict||!dirty()} onClick={save}>{pending?'Guardando…':tab==='build'||tab==='manage'?'Publicar plano':'Guardar cambios'}</button>}
+ {conflict&&<button onClick={()=>{if(confirm('¿Descartar tu borrador y volver al plano vigente?'))begin(b.snapshot(),tab)}}>Recargar plano</button>}
+ </div></div>
+}

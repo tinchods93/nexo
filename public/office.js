@@ -1,6 +1,5 @@
 'use strict'
 const $=id=>document.getElementById(id),map=$('map'),world=$('world'),stage=$('stage')
-g=stage.getContext('2d')
 const paths={
  mic:'M9 6a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0z M5 11v1a7 7 0 0 0 14 0v-1 M12 19v3 M8 22h8',
  cast:'M3 4h18v13H3z M8 21h8 M12 17v4 M12 14V7 M9 10l3-3 3 3',
@@ -13,6 +12,7 @@ const paths={
  down:'M6 9l6 6 6-6',
  chat:'M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 4v-4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2 M7 11h.1m4.9 0h.1m4.9 0h.1',
  people:'M14 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M2 21v-2a6 5 0 0 1 6-5h4a6 5 0 0 1 6 5v2 M17 4q6 4 0 8 M19 15q4 1 3 6',
+ hand:'M7 12V6a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-6a1.5 1.5 0 0 1 3 0v7-4a1.5 1.5 0 0 1 3 0v7a7 7 0 0 1-7 7c-3 0-4-1-6-4l-3-5c-1-2 1-3 2-2l2 2Z',
  minus:'M5 12h14',plus:'M5 12h14M12 5v14',center:'M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4 M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0',x:'M6 6l12 12M18 6 6 18'
 }
 const icon=k=>'<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[k]+'"/></svg>'
@@ -31,34 +31,13 @@ let me=null,ws,ready=false,joining=false,retry,timer,wait=500,invitation='',look
 const initialZoom=()=>innerWidth<731?Math.max(1,Math.min(3.5,990/innerWidth)):1
 let zoom=initialZoom(),keys={},target=null,last=0,lastSent=0,lastPos='',nearby=''
 if(location.protocol==='https:')connection('Internet')
-// Supabase devuelve la sesión de Google en el hash: se guarda en esta pestaña y se borra de la barra.
-const returned=new URLSearchParams(location.hash.slice(1))
-let auth=null,authError=returned.get('error_description')||''
-if(returned.get('access_token'))sessionStorage.setItem('auth',JSON.stringify({token:returned.get('access_token'),
- refresh:returned.get('refresh_token'),expires:Date.now()+Number(returned.get('expires_in')||3600)*1000}))
-const fromAuth=returned.has('access_token')||returned.has('error')
-const access=fromAuth?'':location.hash.slice(1)||sessionStorage.getItem('key')||''
-if(location.hash){if(!fromAuth)sessionStorage.setItem('key',access);history.replaceState(null,'',location.pathname)}
-async function authToken(){
- const s=JSON.parse(sessionStorage.getItem('auth')||'null')
- if(!s)return ''
- if(s.expires-Date.now()>120000||!s.refresh)return s.token
- try{
-  const r=await fetch(auth.supabaseUrl+'/auth/v1/token?grant_type=refresh_token',{method:'POST',
-   headers:{apikey:auth.anonKey,'content-type':'application/json'},body:JSON.stringify({refresh_token:s.refresh})})
-  if(!r.ok)throw Error()
-  const n=await r.json()
-  sessionStorage.setItem('auth',JSON.stringify({token:n.access_token,refresh:n.refresh_token,expires:Date.now()+n.expires_in*1000}))
-  return n.access_token
- }catch{return s.token}
-}
-function signIn(){location.href=auth.supabaseUrl+'/auth/v1/authorize?provider=google&redirect_to='+encodeURIComponent(location.origin+'/')}
 function lobby(mode){
  $('lobby').dataset.mode=mode
  $('google').hidden=mode!=='login'
  $('loadingOffice').hidden=mode!=='loading'
  $('retryLogin').hidden=mode!=='retry'
  $('enter').hidden=mode!=='local'&&mode!=='setup'
+ $('localRole').hidden=!localPreview
  $('setupAvatar').hidden=mode!=='setup'
  if(mode==='setup')setupAvatar()
 }
@@ -102,122 +81,15 @@ function setupAvatar(){
  pick(look)
 }
 $('shuffle').onclick=()=>pick((look+1+Math.floor(Math.random()*avatars.length))%avatars.length)
-function send(data){
- if(ws?.readyState!==1)return false
- ws.send(JSON.stringify(data));return true
-}
 function fail(error,mode=auth?'login':'local'){
- lobby(mode)
  joining=false;ready=false;clearTimeout(retry)
+ document.body.classList.remove('launching')
+ lobby(mode)
  sessionStorage.removeItem('active')
  document.body.classList.add('joining')
  $('error').textContent=error;$('error').hidden=!error
  $('join').disabled=false;connection(location.protocol==='https:'?'Internet':'Red local')
- show('');clearOffice();me=null
-}
-async function connect(){
- clearTimeout(retry)
- if(!me){$('error').hidden=true;lobby('loading')}
- const token=auth?await authToken():undefined
- connection(me?'Reconectando…':'Conectando…',true)
- const socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/office')
- ws=socket
- socket.onopen=()=>socket.send(JSON.stringify({type:'join',key:access,token,session:sessionStorage.getItem('session'),name:$('name').value,look}))
- socket.onmessage=e=>{
-  if(socket!==ws)return
-  const m=JSON.parse(e.data)
-  if(m.type==='denied'){
-   if(m.login)sessionStorage.removeItem('auth')
-   if(m.setup){fail(m.error||'','setup');return}
-   fail(m.error);return
-  }
-  if(m.type==='welcome'){
-   if(me&&me.id!==m.id){unread.clear();drafts.clear();input.value='';channel='near';badge()}
-   clearOffice();ready=true;wait=500;joining=true;lastPos='';nearby=''
-   sessionStorage.setItem('session',m.session)
-   prepareAvatars()
-   for(const p of m.people)add(p,m.id)
-   me=people.get(m.id)
-   look=me.look
-   if(!auth){
-    sessionStorage.setItem('active',JSON.stringify({name:me.name,look}))
-    localStorage.setItem('officeName',me.name)
-    localStorage.setItem('officeLook',look)
-   }
-   hidePicker();emojiGroups=m.emojis||{};messages=m.messages
-   for(const msg of messages)if(msg.channel!=='near'){
-    if(msg.id===me.id)contacts.set(msg.channel,msg.recipient)
-    else contacts.set(msg.id,msg.name)
-   }
-   invitation=m.link;setIce(m.iceServers)
-   const online=invitation.startsWith('https://')
-   for(const n of $('share').querySelectorAll('.lan,.web'))n.hidden=n.classList.contains('lan')===online
-   $('shareTitle').textContent=online?'Invitar':'Invitar por red local';$('copy').textContent=copyLabel()
-   if(invitation&&!online)document.getElementById('remotePanel').href='http://127.0.0.1:'+(Number(location.port)+1)+'/'
-   $('invite').hidden=!invitation;$('url').value=invitation
-   $('portrait').src=avatars[me.look];$('myName').textContent=me.name
-   document.body.classList.remove('joining')
-   $('error').hidden=true;connection('En línea')
-   $('name').blur()
-   studioWelcome(m);refresh();renderChat();return
-  }
-  if(!ready)return
-  studioEvent(m);mediaEvent(m)
-  if(m.type==='ice')setIce(m.iceServers)
-  if(m.type==='joined'){add(m.person,me.id);syncFloor();refresh();toast(m.person.name+' entró a la oficina')}
-  if(m.type==='left'){
-   const a=people.get(m.id)
-   if(a){remove(a);refresh();toast(a.name+' salió de la oficina')}
-  }
-  if(m.type==='move'){
-   const a=people.get(m.id)
-   if(a){a.tx=m.x;a.ty=m.y;a.dir=m.dir}
-  }
-  if(m.type==='reset'){me.x=m.x;me.y=m.y;me.path=[];target=null}
-  if(m.type==='status'){
-   const a=people.get(m.id)
-   if(a){a.status=m.status;a.dot.style.color=tones[m.status];refresh()}
-  }
-  if(m.type==='renamed'){
-   const a=people.get(m.id)
-   if(a){a.name=m.name;a.badge=null;if(a===me)$('myName').textContent=m.name;else contacts.set(a.id,m.name);refresh()}
-  }
-  if(m.type==='reaction')bubble(m.id,reactions[m.icon],true)
-  if(m.type==='context'){
-   messages=m.messages
-   unread.delete('near');badge();drafts.delete('near')
-   for(const p of people.values())p.bubble.hidden=true
-   if(channel==='near'){input.value='';hidePicker();renderChat()}
-  }
-  if(m.type==='react')updateReactions(m)
-  if(m.type==='message'){
-   messages.push(m)
-   if(messages.length>120){
-    const old=messages.shift()
-    if(pickerTarget?.msg===old)hidePicker()
-    $('reactions-'+old.n)?.closest('.line')?.remove()
-   }
-   const key=thread(m)
-   if(m.channel==='near')bubble(m.id,m.text)
-   if(screen==='chat'&&channel===key)appendMessage(m)
-   else if(me.id!==m.id){
-    unread.set(key,(unread.get(key)||0)+1)
-    badge()
-    if(m.channel!=='near')toast(m.name+' te mandó un mensaje')
-   }
-  }
-  if(m.type==='warning'){
-   toast(m.error)
-   if(m.text&&m.channel===channel&&!input.value)input.value=m.text
-  }
- }
- socket.onclose=e=>{
-  if(socket!==ws||!joining)return
-  if(e.code===4009){resetMedia();fail('Entraste desde otra pestaña o dispositivo.');return}
-  ready=false;keys={};resetMedia();refresh()
-  if(!me){fail('No se pudo conectar. Verificá que el servidor siga abierto.');return}
-  connection('Reconectando…',true);retry=setTimeout(connect,wait);wait=Math.min(5000,wait*2)
- }
+ show('');clearOffice();me=null;window.Nexo?.stop()
 }
 $('google').onclick=()=>signIn()
 $('retryLogin').onclick=()=>location.reload()
@@ -229,10 +101,10 @@ $('enter').onsubmit=e=>{
  joining=true;$('join').disabled=true;connect()
 }
 $('leave').onclick=()=>{
- if(auth){sessionStorage.removeItem('auth');sessionStorage.removeItem('active');$('name').value='';$('looks').replaceChildren();look=0}
+ if(auth){sessionStorage.removeItem('auth');sessionStorage.removeItem('active'); $('name').value='';$('looks').replaceChildren();look=0}
  resetMedia();ws?.close();ws=null;sessionStorage.removeItem('session')
  unread.clear();drafts.clear();messages=[];input.value='';channel='near';badge()
- keys={};zoom=initialZoom();target=null;fail('');$('area').textContent='Oficina central'
+ followPlayer();keys={};zoom=initialZoom();target=null;fail('');$('area').textContent='Oficina central'
 }
 window.addEventListener('pagehide',()=>{resetMedia();clearTimeout(retry);ws?.close();ws=null})
 window.addEventListener('pageshow',e=>{if(e.persisted&&joining)connect()})
@@ -257,18 +129,21 @@ function bubble(id,text,reaction=false){
 }
 function area(a){
  if(me&&a.floor!==me.floor)return a.roomName||'Otro salón'
- return locationName(Plan.locationId(areas,rounded(a)))
+ return locationName(Plan.locationId(areas,rounded(a),roomShape))
 }
 function closePeople(){
  const pos={floor:me.floor,x:Math.round(me.x),y:Math.round(me.y)}
- return [...people.values()].filter(a=>a!==me&&Plan.near(areas,pos,{floor:a.floor,x:a.tx,y:a.ty},meetings))
+ return [...people.values()].filter(a=>a!==me&&Plan.near(areas,pos,{floor:a.floor,x:a.tx,y:a.ty},meetings,roomShape))
 }
 function inspect(a){
  if(a===me)show('account')
  else{setChannel(a.id);show('chat')}
 }
 function show(next){
- if(draft&&next!=='builder')endBuild()
+ if(draft&&next!=='builder'){
+  if(!closingDraft&&ready&&window.Nexo?.dirty&&!confirm('Hay cambios sin publicar. ¿Descartar el borrador?'))return
+  endBuild()
+ }
  hidePicker()
  keys={};screen=next
  $('reactBox').hidden=true
@@ -293,20 +168,7 @@ function dot(status){const d=el('span','dot');d.style.color=tones[status];return
 function refresh(){
  if(!me)return
  $('count').textContent=people.size
- if(screen==='team'){
-  $('members').replaceChildren(el('small','',people.size===1?'Solo vos en línea':people.size+' personas en línea'))
-  for(const a of people.values()){
-   const item=el('div','person'),info=el('div')
-   const name=el('b','',a.name+(a===me?' (vos)':''))
-   info.append(name,el('small','',statuses[a.status]+' · '+area(a)))
-   item.append(image(a.look),dot(a.status),info)
-   if(a!==me)item.append(button('Ir hacia '+a.name,'pin',()=>{
-    visit(a)
-    if(innerWidth<860)show('')
-   }),button('Escribir a '+a.name,'chat',()=>inspect(a)))
-   $('members').append(item)
-  }
- }
+ if(screen==='team')window.Nexo?.people()
  if(screen==='account'){
   customize()
   $('identity').replaceChildren(image(me.look),el('b','',me.name))
@@ -417,58 +279,19 @@ document.addEventListener('pointerdown',e=>{
  if(!picker.hidden&&!picker.contains(e.target)&&!pickerTarget.anchor.contains(e.target))hidePicker()
 })
 window.addEventListener('resize',positionPicker)
-function renderReactions(msg,box){
- const grouped=new Map()
- for(const r of msg.reactions||[]){
-  if(!grouped.has(r.emoji))grouped.set(r.emoji,[])
-  grouped.get(r.emoji).push(r)
- }
- box.replaceChildren()
- for(const [emoji,users] of grouped){
-  const names=users.map(u=>u.id===me.id?'Vos':u.name)
-  const chip=button(emoji+' · '+names.join(', '),null,()=>reactTo(msg,emoji))
-  chip.replaceChildren(el('span','',emoji),el('span','',users.length))
-  chip.setAttribute('aria-pressed',users.some(u=>u.id===me.id))
-  box.append(chip)
- }
-}
 function updateReactions(event){
  const msg=messages.find(m=>m.n===event.n)
  if(!msg)return
  msg.reactions=event.reactions
- if(screen!=='chat'||thread(msg)!==channel)return
- const feed=$('feed'),box=$('reactions-'+event.n)
- if(!box)return
- const bottom=feed.scrollHeight-feed.clientHeight-feed.scrollTop<8
- renderReactions(msg,box)
- if(bottom)feed.scrollTop=feed.scrollHeight
+ if(screen==='chat'&&thread(msg)===channel)window.Nexo?.chat(false)
 }
-function appendMessage(m){
- const feed=$('feed')
- const bottom=feed.scrollHeight-feed.clientHeight-feed.scrollTop<32||m.id===me.id
- feed.querySelector(':scope > small')?.remove()
- const row=el('div','line'),body=el('div','messageBody')
- const heading=el('div','messageHeader')
- const time=el('time','',new Date(m.at).toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'}))
- const add=button('Reaccionar al mensaje de '+m.name,'smile',()=>openPicker(add,m))
- add.className='addReaction';add.setAttribute('aria-expanded','false')
- heading.append(el('b','',m.id===me.id?'Vos':m.name),time,add)
- const box=el('div','reactionChips');box.id='reactions-'+m.n
- renderReactions(m,box)
- body.append(heading,el('p','',m.text),box)
- row.append(image(m.look),body);feed.append(row)
- if(bottom&&!pickerTarget)feed.scrollTop=feed.scrollHeight
-}
+function appendMessage(msg){window.Nexo?.chat(msg.id===me.id)}
 function renderChat(){
  if(!me||screen!=='chat')return
  unread.delete(channel);badge()
  for(const b of $('tabs').children)b.setAttribute('aria-pressed',b.dataset.channel===(isDM(channel)?'private':channel))
  chatInfo()
- const feed=$('feed');feed.replaceChildren()
- const shown=messages.filter(m=>thread(m)===channel)
- if(!shown.length)feed.append(el('small','','Todavía no hay mensajes en este chat.'))
- for(const m of shown)appendMessage(m)
- feed.scrollTop=feed.scrollHeight
+ window.Nexo?.chat(true)
 }
 input.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('compose').requestSubmit()}}
 $('compose').onsubmit=e=>{
@@ -482,43 +305,45 @@ reactions.forEach((s,i)=>$('reactBox').append(button(s,null,()=>{
 })))
 function canMove(x,y){
  const up=me?.floor||0
- if(x<18||x>558||y<54||y>296)return false
+ if(!Plan.inside(x,y,roomShape))return false
  if(me){
   const z=roomOf({x:Math.round(x),y:Math.round(y),floor:up})
   if(locks[z]&&z!==roomOf(me))return false
  }
- return up?Plan.walk(cells[Plan.index(x,y)])&&!blocked.has(Plan.index(x,y)):!walls.some(([l,t,a,b])=>x>l-7&&x<a+7&&y>t-2&&y<b+5)
+ return Plan.modular(up,roomShape)?Plan.walk(cells[Plan.index(Math.round(x),Math.round(y),roomShape)])&&!blocked.has(Plan.index(Math.round(x),Math.round(y),roomShape)):!walls.some(([l,t,a,b])=>x>l-7&&x<a+7&&y>t-2&&y<b+5)
 }
 const grid=[]
-for(let y=0;y<81;y++)for(let x=0;x<144;x++)grid.push(canMove(x*4,y*4))
+let stride=0
+updateGrid()
 function go(a,x,y){
  // Shortest traversable path to the closest reachable point on a 4 px grid.
- let goal=Math.round(y/4)*144+Math.round(x/4),start=Math.round(a.y/4)*144+Math.round(a.x/4)
+ let goal=Math.round(y/4)*stride+Math.round(x/4),start=Math.round(a.y/4)*stride+Math.round(a.x/4)
  let prev=new Int32Array(grid.length).fill(-1),q=[start],best=start,cost=Infinity
  prev[start]=start
  for(let n=0;n<q.length;n++){
-  let v=q[n],d=(v%144*4-x)**2+(Math.floor(v/144)*4-y)**2
+  let v=q[n],d=(v%stride*4-x)**2+(Math.floor(v/stride)*4-y)**2
   if(d<cost){best=v;cost=d}
   if(v===goal)break
-  for(let k of [1,-1,144,-144,143,-143,145,-145]){
+  for(let k of [1,-1,stride,-stride,stride-1,1-stride,stride+1,-stride-1]){
    let i=v+k
    if(!grid[i]||prev[i]!==-1)continue
-   if(Math.abs(k)>1&&Math.abs(k)!==144&&(!grid[v+Math.sign(k)*144]||!grid[v+k-Math.sign(k)*144]))continue
+   if(Math.abs(k)>1&&Math.abs(k)!==stride&&(!grid[v+Math.sign(k)*stride]||!grid[v+k-Math.sign(k)*stride]))continue
    prev[i]=v;q.push(i)
   }
  }
  a.path=[]
- for(let u=best;u!==start;u=prev[u])a.path.push([u%144*4,Math.floor(u/144)*4])
+ for(let u=best;u!==start;u=prev[u])a.path.push([u%stride*4,Math.floor(u/stride)*4])
 }
 
 function move(a,dt){
+ if(a.racing&&raceMode)return raceMode.drive(a,dt,keys,(x,y)=>Plan.road(Math.round(x),Math.round(y),roomShape)&&canMove(x,y))
  let dx=0,dy=0,amt=dt*(105),old=a.x,oy=a.y
  {
   dx=+(!!(keys.d||keys.arrowright))-(!!(keys.a||keys.arrowleft))
   dy=+(!!(keys.s||keys.arrowdown))-(!!(keys.w||keys.arrowup))
  }
  if(dx||dy){
-  a.path=[];let step=amt/Math.hypot(dx,dy)
+  pendingSeat=-1;a.path=[];let step=amt/Math.hypot(dx,dy)
   if(canMove(a.x+dx*step,a.y))a.x+=dx*step
   if(canMove(a.x,a.y+dy*step))a.y+=dy*step
  }else if(a.path.length){
@@ -533,46 +358,127 @@ function move(a,dt){
  a.walk=old!==a.x||oy!==a.y?a.walk+dt:0
 }
 
-function walkTo(x,y){updateGrid();go(me,x,y);target=me.path[0]}
-function scale(factor){zoom=factor?Math.min(3.5,Math.max(.8,zoom*factor)):1}
-$('plus').onclick=()=>scale(1.2);$('minus').onclick=()=>scale(1/1.2);$('center').onclick=()=>scale(0)
+let pendingSeat=-1
+function walkTo(x,y){
+ pendingSeat=-1
+ updateGrid();go(me,x,y);target=me.path[0]
+}
+function inSeatRange(seat,x,y){
+ return Math.hypot(x-seat.x,y-seat.y)<=48&&roomOf(me)===roomOf({floor:me.floor,x:seat.x,y:seat.y})
+}
+function occupied(i){
+ return [...people.values()].some(p=>p.floor===me.floor&&p.sitting===i)
+}
+function nearestSeat(){
+ let best=-1,distance=Infinity
+ for(const [i,s] of seatSpots){
+  const delta=Math.hypot(s.x-me.x,s.y-me.y)
+  if(delta<distance&&inSeatRange(s,me.x,me.y)&&!occupied(i)){best=i;distance=delta}
+ }
+ return best
+}
+function sitAt(i){
+ if(!ready||draft||me.racing||crossing)return
+ if(me.sitting!=null){
+  pendingSeat=-1;send({type:'sit',seat:me.sitting});return
+ }
+ const seat=seatSpots.get(i)
+ if(!seat)return
+ if(occupied(i))return toast('Este asiento está ocupado.')
+ keys={}
+ if(inSeatRange(seat,me.x,me.y)){me.path=[];target=null}
+ else walkTo(seat.x,seat.y)
+ pendingSeat=i
+}
+function finishSeating(x,y){
+ if(pendingSeat<0||me.path.length)return
+ const i=pendingSeat,seat=seatSpots.get(i)
+ pendingSeat=-1
+ if(!seat||!inSeatRange(seat,x,y))return toast('Acercate al asiento desde el mismo espacio.')
+ send({type:'sit',seat:i})
+}
+// La mano sólo cambia el centro de la cámara, nunca la posición enviada al servidor.
+let freeView=null,panDrag=null
+function followPlayer(){
+ if(!freeView)return
+ freeView=panDrag=null
+ map.classList.remove('panReady','panning')
+ $('pan').setAttribute('aria-pressed','false')
+}
+$('pan').onclick=()=>{
+ if(!ready||draft)return
+ if(freeView)return followPlayer()
+ freeView={x:me.x,y:me.y}
+ map.classList.add('panReady')
+ $('pan').setAttribute('aria-pressed','true')
+}
+map.addEventListener('pointerdown',e=>{
+ if(!freeView||panDrag||e.button!==0||![map,world,stage].includes(e.target))return
+ e.preventDefault()
+ map.setPointerCapture(e.pointerId)
+ panDrag={id:e.pointerId,x:e.clientX,y:e.clientY}
+ map.classList.add('panning')
+})
+map.addEventListener('pointermove',e=>{
+ if(panDrag?.id!==e.pointerId)return
+ const {W,H}=Plan.pixels(roomShape)
+ freeView.x-=(e.clientX-panDrag.x)*W/world.clientWidth
+ freeView.y-=(e.clientY-panDrag.y)*H/world.clientHeight
+ panDrag.x=e.clientX;panDrag.y=e.clientY
+})
+map.addEventListener('lostpointercapture',e=>{
+ if(panDrag?.id!==e.pointerId)return
+ panDrag=null;map.classList.remove('panning')
+})
+function scale(factor){zoom=factor?Math.min(3.5,Math.max(modular()&&!me.floor ? .55:.8,zoom*factor)):1}
+$('plus').onclick=()=>scale(1.2);$('minus').onclick=()=>scale(1/1.2);$('center').onclick=()=>freeView?followPlayer():scale(0)
 window.onkeydown=e=>{
  if(!me)return
+ if(draft)return
+ if(e.key==='Escape'&&freeView){followPlayer();return}
  if(e.key==='Escape'){if(pickerTarget)hidePicker(true);else show('');return}
  if(pickerTarget||draft)return
- if(e.target.matches('input,textarea,select')||e.metaKey||e.ctrlKey||e.altKey)return
+ if(e.target.isContentEditable||e.target.matches('input,textarea,select')||e.metaKey||e.ctrlKey||e.altKey)return
  const k=e.key.toLowerCase()
- if(['a','d','s','w','arrowup','arrowright','arrowdown','arrowleft'].includes(k)){keys[k]=true;e.preventDefault()}
+ if(k==='e'&&!e.repeat&&ready&&!me.racing){
+  e.preventDefault();sitAt(me.sitting??nearestSeat());return
+ }
+ if(['a','d','s','w','arrowup','arrowright','arrowdown','arrowleft'].includes(k)){followPlayer();keys[k]=true;e.preventDefault()}
  if(k==='enter'&&!e.target.matches('button')){e.preventDefault();show('chat')}
  if(k==='+'||k==='=')scale(1.2)
  if(k==='-')scale(1/1.2)
 }
 window.onkeyup=e=>delete keys[e.key.toLowerCase()]
 window.onblur=()=>keys={}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)keys={}})
 stage.onclick=e=>{
- if(!ready||draft)return
+ if(!ready||draft||freeView)return
  input.blur();$('reactBox').hidden=true
- const bounds=world.getBoundingClientRect(),x=(e.clientX-bounds.x)*W/bounds.width,y=(e.clientY-bounds.y)*H/bounds.height
+ const bounds=world.getBoundingClientRect(),x=(e.clientX-bounds.x)*Plan.pixels(roomShape).W/bounds.width,y=(e.clientY-bounds.y)*Plan.pixels(roomShape).H/bounds.height
  const a=[...people.values()].find(a=>a.floor===me.floor&&Math.abs(a.x-x)<10&&y>a.y-27&&y<=a.y+4)
- const portal=Plan.gate({floor:me.floor,x,y},cells)
- if(!me.floor&&y>=285&&Math.abs(x-288)<33)walkTo(288,296)
- else if(portal>=0)walkTo(...Plan.center(portal))
- else if(a)inspect(a);else walkTo(x,y)
+ const portal=gateAt(x,y),i=Plan.index(x,y,roomShape)
+ if(!modular()&&y>=285&&Math.abs(x-288)<33)walkTo(288,296)
+ else if(portal>=0){stand=-1;walkTo(...Plan.center(portal,roomShape))}
+ else if(!me.racing&&seatSpots.has(i))sitAt(i)
+ else if(a)inspect(a);else if(!me.racing)walkTo(x,y)
 }
 function draw(now){
- if(!me){requestAnimationFrame(draw);return}
  const dt=Math.max(0,Math.min(.05,(now-last)*.001));last=now
- const w=map.clientWidth,h=map.clientHeight-(me?80:100)
- const sc=Math.max(.3,Math.min((w-36)/W,(h-20)/H))*(me?zoom:1)
+ const w=map.clientWidth
+ const {W:width,H:height}=Plan.pixels(draft?draftShape:roomShape)
+ const view=draft?window.nexoBridge.editorLayout?.(w,map.clientHeight,width,height):null
+ const h=view?.h??(map.clientHeight-(draft?0:me?80:100))
+ const sc=view?.sc??(draft?Math.max(.01,Math.min((w-36)/width,(h-20)/height)):
+  Math.max(.3,Math.min((w-36)/Math.min(width,W),(h-20)/Math.min(height,H)))*(me?zoom*(!me.floor&&modular() ? .7:1):1))
  const offset=(size,limit,center)=>Math.round(size*sc<=limit?(limit-size*sc)/2:Math.min(0,Math.max(limit-size*sc,limit/2-center*sc)))
  if(me&&ready){
   if(!draft&&!crossing)move(me,dt)
   mediaHUD()
   const x=Math.round(me.x),y=Math.round(me.y),sig=[x,y,me.dir].join()
   if(sig!==lastPos&&now-lastSent>=50){
-   send({type:'move',floor:me.floor,x,y,dir:me.dir});lastSent=now;lastPos=sig
+   window.Nexo?.seat();send({type:'move',floor:me.floor,x,y,dir:me.dir});lastSent=now;lastPos=sig
   }
-  if(!draft&&sig===lastPos)checkGate(x,y)
+  if(!draft&&sig===lastPos){checkGate(x,y);if(!crossing)finishSeating(x,y)}
   for(const a of people.values())if(a!==me&&a.floor===me.floor){
    const dx=a.tx-a.x,dy=a.ty-a.y,d=Math.hypot(dx,dy)
    a.walk=d>.4?a.walk+dt:0
@@ -588,32 +494,35 @@ function draw(now){
    refresh()
   }
  }
- world.style.cssText='width:'+Math.round(W*sc)+'px;height:'+Math.round(H*sc)+'px;left:'+offset(W,w,me?.x??288)+'px;top:'+offset(H,h,me?.y??162)+'px'
- g.clearRect(0,0,W,H);g.drawImage(me?.floor?office2:scene,0,0)
- drawOwners()
- if(me&&!me.floor)drawZones(draft||cells,draftAreas||areas)
- if(draft){
-  if(!me.floor)for(const obj of objects)obj.draw()
-  if(hover>=0){const [x,y]=Plan.center(hover);g.strokeStyle=cream;g.lineWidth=2;g.strokeRect(x-15,y-15,30,30);g.lineWidth=1}
-  requestAnimationFrame(draw);return
+ if(freeView){
+  const bound=(v,size,span)=>Math.max(span/2,Math.min(size-span/2,v))
+  freeView.x=bound(freeView.x,width,Math.min(width,w/sc))
+  freeView.y=bound(freeView.y,height,Math.min(height,h/sc))
  }
- if(target&&me?.path.length){const [x,y]=target;oval(x,y,5,3,cream);oval(x,y,3,2,'#8256ed')}
- for(const a of [...(me?.floor?[]:objects),...people.values()].sort((a,b)=>a.y-b.y)){
-  if(a.draw){a.draw();continue}
-  if(a.floor!==me?.floor)continue
+ const camera=freeView||me
+ const left=view?.left??offset(width,w,camera?.x??288),top=view?.top??offset(height,h,camera?.y??162)
+ const style='width:'+Math.round(width*sc)+'px;height:'+Math.round(height*sc)+'px;left:'+left+'px;top:'+top+'px'
+ if(style!==world.dataset.layout){world.style.cssText=style;world.dataset.layout=style}
+ const actors=[]
+ if(!draft&&me)for(const a of people.values()){
+  if(a.floor!==me.floor)continue
   const step=a.walk?Math.sign(Math.sin(18*a.walk)):0
-  oval(a.x,a.y,10,3,shade)
-  sprite(a.look,a.x,a.y-(!a.walk&&Math.sin(now/480+a.look)>0?1:0),step,a.dir)
-  a.tag.style.left=a.x/W*100+'%';a.tag.style.top=(a.y-29)/H*100+'%'
+  const seat=seatSpots.get(a.sitting),{x,y}=seat||a
+  const frame=[a.look,step,a.dir,a.scarf||0,!!a.racing,seat?.key,seat?.color,seat&&blocked.has(a.sitting-roomShape.w)].join('-')
+  actors.push({id:a.id,x:Math.round(x),y:Math.round(y),frame,art:()=>avatarArt(a,step)})
+  a.tag.style.left=x/width*100+'%';a.tag.style.top=(y-29)/height*100+'%'
   if(!a.bubble.hidden){
    a.bubble.hidden=now>a.until
-   a.bubble.style.left=Math.max(a.bubble.offsetWidth/2+4,Math.min(w-a.bubble.offsetWidth/2-4,world.offsetLeft+a.x*sc)) - world.offsetLeft+'px'
-   a.bubble.style.top=Math.max(a.bubble.offsetHeight+5-world.offsetTop,(a.y-30)*sc-32)+'px'
+   a.bubble.style.left=Math.max(a.bubble.offsetWidth/2+4,Math.min(w-a.bubble.offsetWidth/2-4,left+x*sc))-left+'px'
+   a.bubble.style.top=Math.max(a.bubble.offsetHeight+5-top,(y-30)*sc-32)+'px'
   }
  }
- requestAnimationFrame(draw)
+ return {width,height,actors,left,top,sc,w,h,room:me?.floor,stamp:paintVersion,zone:me?roomOf(me):0,
+  aiming:target&&me?.path.length?target:null,hover,selected,highlight,footprint,ghost,valid:previewValid,editing:!!draft,
+  background:sceneArt,shade:()=>bitmap(width,height,shadeMeetings)}
 }
 bindStudio();bindMedia()
+let selected=[],footprint=[],ghost,highlight
 async function revealLobby(){
  const panel=$('lobby')
  if(matchMedia('(prefers-reduced-motion: reduce)').matches){
@@ -636,6 +545,8 @@ async function openLobby(){
  if(!response.ok)throw Error()
  const config=await response.json()
  if(!config.supabaseUrl){
+  localPreview=!!config.preview
+  $('member').checked=sessionStorage.getItem('previewMember')==='true'
   const session=JSON.parse(sessionStorage.getItem('active')||'null')
   $('name').value=session?.name||localStorage.getItem('officeName')||''
   look=session?.look??(Number(localStorage.getItem('officeLook'))||0)
@@ -649,4 +560,24 @@ async function openLobby(){
  joining=true;connect()
 }
 openLobby().catch(()=>fail('No se pudo cargar el acceso a Nexo.','retry'))
-requestAnimationFrame(draw)
+window.addEventListener('beforeunload',e=>{if(draft&&window.Nexo?.dirty){e.preventDefault();e.returnValue=true}})
+
+
+window.nexoBridge={
+ get messages(){return messages.filter(m=>thread(m)===channel)},openPicker,reactTo,
+ get stations(){return stations},get mine(){return mine},get preview(){return localPreview},get user(){return me},get auth(){return accessState},get admin(){return editor},get roster(){return directory},
+ get track(){return track},get library(){return catalog},get destinations(){return destinations},get names(){return gates},
+ get editing(){return !!draft},get online(){return ready},
+ get team(){return [...people.values()]},get model(){return {cells,items,areas,spaces,roomShape,roomName}},
+ get seat(){return reservation},get controls(){return {avatars,statuses,tones,tints,palette,grounds}},
+ get panel(){return screen},get plan(){return Plan},get kits(){return kits},
+ openDraft,toDraft,snapshot,previewPiece,bitmap,
+ hover(i,valid,tiles=[],preview){hover=i;previewValid=valid;footprint=tiles;ghost=preview},
+ select(tiles,item){selected=tiles;highlight=item},
+ ghost(v){
+  const p=Plan.part(v.code,catalog)
+  return bitmap(p.ancho*32+32,p.alto*32+48,()=>drawFurniture(v.code,v.detail,32,48))
+ },
+ action(...args){return send(...args)},toast,show,visit,inspect,area,walkTo,sitAt,nearestSeat,walkExit,icon,
+ frame:draw, installRace(mod){if(track){raceMode=mod;mod.reset();paintStudio()}},
+}

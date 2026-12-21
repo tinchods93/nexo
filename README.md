@@ -1,5 +1,7 @@
 # Nexo Equipo
 
+**Rama de prueba Phaser 4** · [Guía de prueba local](PRUEBA-PHASER.md). Abrí **Iniciar Phaser.cmd** y entrá en [la oficina aislada](http://127.0.0.1:4794/). El resto de los modos requiere compilar con `npm ci` y `npm run build` antes de iniciar el servidor.
+
 Oficina multijugador para una red local de confianza. Esta versión independiente usa WebSocket para sincronizar el mapa, los avatares y el chat. Incluye voz, pantalla compartida en reuniones y un constructor de salones. El micrófono arranca apagado.
 
 ## Entrar en Windows
@@ -36,13 +38,13 @@ En una instalación nueva, descargá el ejecutable de Windows x64 desde https://
 
 ## Construir
 
-1. Entrá desde la PC anfitriona y abrí **Construir → Reunión**. Las casillas tienen los mismos identificadores que el pin superior. Al inicio están marcadas la sala central de reuniones y los estudios Coral y Azul. Para habilitar reuniones en el living, marcá **Living** y pulsá **Publicar plano**.
-2. La planta original conserva el dibujo de Nexo. Bajá por la escalera o usá **↓ Taller** para llegar al plano editable con 11 puestos. En el perfil elegí un escritorio libre y su color.
-3. En **Diseño** pintá y quitá suelos, muebles y paredes. Usá **Vaciar** para construir desde la entrada. **Deshacer** revierte trazos de la edición en curso. En **Reunión** pintá las zonas por color y marcá sus casillas para activar el modo reunión. Un mismo color debe formar una zona conectada.
-4. En **Puertas** elegí Nueva puerta y hacé clic en suelo libre. Publicá y caminá hasta la puerta para cargar el nuevo salón. Volvé por la estrella o el botón superior. Eliminar una puerta también elimina sus salones interiores tras confirmar. No se eliminan salones ocupados.
-5. Hay hasta 24 salones de 18 × 8 casillas. Cada cliente recibe el plano y los movimientos de su salón. Al cruzar conserva tres minutos el dibujo anterior. La lista de personas y los mensajes directos funcionan entre salones. Los planos publicados se guardan en `plano.json` en la carpeta del servidor. Los cambios en borrador se descartan al cerrar el constructor.
+- La planta baja conserva el dibujo original. En **Construir → Construcción → Espacios** elegí una zona y activá **Modo reunión** para que el chat, la voz y la pantalla lleguen a ese espacio. Fuera de él se usan voz y chat por proximidad. Los privados funcionan entre salones.
+- Bajá al **Taller** para decorar. En Construcción podés ampliar, desplazar, trazar paredes y, en Espacios, conectar otro salón por una puerta. Elegí el tamaño antes de colocarla. Publicá para compartir el plano.
+- Pintá la zona y elegí uso y titular. La asignación de un escritorio se conserva aunque el usuario quite la mesa. El titular puede usar **Mi perfil → Decorar mi espacio**. La asignación limita la edición. Para restringir el acceso a una reunión usá **Cerrar sala**.
+- **Decoración** incluye objetos, conjuntos y acabados. Arrastrá una pieza o elegila y tocá el mapa. Probá poner dos monitores y un teclado sobre un escritorio largo. Al seleccionar un mueble clásico podés convertirlo en una pieza editable. Revisá el resultado antes de guardar y usá Deshacer si querés conservar el diseño original.
+- **Permisos** en el engranaje del constructor permite cambiar roles y excepciones por persona. Las reglas se verifican en el servidor. Las asignaciones persisten en la prueba local y con Supabase. Las identidades del modo LAN sin cuentas son temporales.
 
-Admite 15 conexiones de usuarios. Se conservan en memoria los últimos 120 mensajes entre todos los canales. Cada sesión recibe solo lo que le corresponde. Al recargar la pestaña o reconectar dentro de 15 minutos podés recuperar posición e historial si el servidor sigue encendido y el nombre está libre.
+Admite 20 conexiones de usuarios. Se conservan en memoria los últimos 120 mensajes entre todos los canales. Cada sesión recibe solo lo que le corresponde. Al recargar la pestaña o reconectar dentro de 15 minutos podés recuperar posición e historial si el servidor sigue encendido y el nombre está libre.
 
 ## Privacidad
 
@@ -66,17 +68,18 @@ El modo de Windows (Iniciar.cmd, Iniciar Internet.cmd) no cambia.
 
 ### Backoffice de sprites
 
-Con Supabase, el administrador (correo con `es_admin`) entra a `https://<dominio>/admin` con la misma cuenta de Google. Ahí sube PNG de hasta 512 KB, con lados múltiplos de 32 px y de 1 a 4 casillas por lado (los pisos son de 32 × 32), y les pone nombre, tipo (piso, pared, mueble u objeto), si se puede caminar encima y si es escritorio. También puede editarlos, activarlos o desactivarlos y borrarlos. Los activos aparecen en **Construir → Diseño → Catálogo** de los salones editables y se dibujan sobre el plano. Agregá `https://<dominio>/admin` a las Redirect URLs de Supabase.
+Con Supabase, el administrador (correo con `es_admin`) entra a `https://<dominio>/admin` con la misma cuenta de Google. Ahí sube PNG de hasta 512 KB, con lados múltiplos de 32 px y de 1 a 4 casillas por lado (los pisos son de 32 × 32), y les pone nombre, tipo (piso, pared, mueble u objeto), si se puede caminar encima y si es escritorio. También puede editarlos, activarlos o desactivarlos y borrarlos. Los activos aparecen en **Construir → Decoración** o en la sección de estructura para paredes de los salones editables y se dibujan sobre el plano. Agregá `https://<dominio>/admin` a las Redirect URLs de Supabase.
 
-Las imágenes se guardan en el bucket privado `sprites` y el servidor las entrega desde `/sprites/<código>.png`. Cada salón guarda dos capas opcionales con los códigos del catálogo: `tiles` (pisos) e `items` (objetos anclados en su esquina superior izquierda). Los planos anteriores no cambian. Si un elemento se desactiva o se borra, deja de dibujarse y su casilla vuelve a ser el suelo de abajo.
+Las imágenes se guardan en el bucket privado `sprites` y el servidor las entrega desde `/sprites/<código>.png`. Cada salón guarda dos capas opcionales con los códigos del catálogo: `tiles` (pisos) e `items` (objetos anclados en su esquina superior izquierda). Los planos anteriores no cambian. Desactivar una pieza en uso la retira del catálogo para nuevas colocaciones. Los planos la conservan. Para reemplazar su imagen creá una variante. Solo se pueden borrar piezas sin uso.
 
 ## Desarrollo
 
-Se requiere Node.js 22 o superior. En una copia nueva del repositorio ejecutá `npm install`. Esta instalación local ya incluye las dependencias.
+Usá Node.js 22.12+ o 24, `npm ci` y `npm run build`. Reiniciá el proceso luego de compilar. El servidor carga los archivos de `dist/assets` al inicio.
 
 - `node server.mjs` inicia la oficina solo en esta PC.
 - `node server.mjs --lan` habilita invitaciones en la red local. Podés definir la variable de entorno `NEXO_EQUIPO_PORT` para cambiar el puerto. Usá el mismo valor para detenerla.
 - `node server.mjs --stop` pide el cierre de la instancia de esta carpeta.
+- `Iniciar develop.cmd` (o `node develop.mjs`) levanta la oficina en http://127.0.0.1:4780 con login de Google contra el Supabase de develop, sin Cloudflare ni TURN. Necesita `.env.develop` con `SUPABASE_PROYECTO` y `SUPABASE_ACCESS_TOKEN`; las claves del proyecto las pide solo. Por dentro usa `NEXO_PUBLIC_HOST=localhost:4780`: con `localhost` o `127.0.0.1` el modo servidor funciona por http y ws.
 - `node --test` comprueba el protocolo con 11 sesiones. Definí `LAN_TEST=1` para probar también la invitación con la IP local.
-- `node smoke-social.cjs` comprueba dos sesiones, con dispositivos simulados y un dibujo de prueba en lugar de capturar el escritorio. Requiere Playwright y Chrome.
+- `node smoke-social.cjs` prueba los salones, la cámara, el editor y la pista. `node smoke-phaser.cjs` prueba tres perfiles con captura y micrófono simulados. Ambos requieren Chrome y la compilación de la rama.
 - `node smoke.cjs` ejecuta la prueba visual opcional con Playwright y Chrome instalados. Usa un servidor temporal en un puerto libre y guarda capturas en una carpeta temporal. Con `LAN_TEST=1` usa la invitación para dos de los participantes.

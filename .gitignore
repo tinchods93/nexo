@@ -7,3 +7,6 @@ node_modules/
 .bin/
 plano.json
 plano.json.tmp
+
+.preview/
+dist/

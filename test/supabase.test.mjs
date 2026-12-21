@@ -6,6 +6,8 @@ import WebSocket from 'faye-websocket'
 import {office} from '../server.mjs'
 import {supabase} from '../supabase.mjs'
 import crypto from 'node:crypto'
+import {social} from '../social.mjs'
+import Plan from '../public/plan.js'
 
 const publicHost='oficina.ejemplo.com'
 const anonKey='anon-publica',serviceKey='sb_secret_servicio'
@@ -14,7 +16,7 @@ const ids={martin:'00000000-0000-0000-0000-000000000001',ana:'00000000-0000-0000
 // Supabase falso: /auth/v1/user y las tablas de /rest/v1 en memoria.
 async function fakeSupabase(){
  const tokens={'t-martin':{id:ids.martin,email:'Martin@Gmail.com'},'t-ana':{id:ids.ana,email:'ana@gmail.com'},'t-intruso':{id:ids.intruso,email:'otro@gmail.com'}}
- const db={usuarios_habilitados:[{email:'martin@gmail.com',es_admin:true},{email:'ana@gmail.com',es_admin:false}],perfiles:[],mensajes:[],actividad:[],salones:[],catalogo:[]}
+ const db={usuarios_habilitados:[{email:'martin@gmail.com',es_admin:true},{email:'ana@gmail.com',es_admin:false}],perfiles:[],puestos:[],mensajes:[],actividad:[],salones:[],catalogo:[]}
  const keys={perfiles:'user_id',salones:'id'},storage=new Map()
  let seq=0,codigo=0
  const server=http.createServer(async(req,res)=>{
@@ -33,6 +35,13 @@ async function fakeSupabase(){
    if(req.method==='DELETE'){for(const p of JSON.parse(body).prefixes)storage.delete(p);return json(200,[])}
   }
   const table=url.pathname.replace('/rest/v1/','')
+  if(table==='rpc/guardar_oficina'){
+   const {planos,reservas}=JSON.parse(body)
+   if(db.rejectWrite)return json(409,{})
+   if(planos)db.salones=Object.entries(planos).map(([id,datos])=>({id:Number(id),datos}))
+   for(const r of reservas)db.puestos=[...db.puestos.filter(a=>a.user_id!==r.user_id),r]
+   return json(204)
+  }
   if(!db[table])return json(404,{})
   let rows=db[table]
   for(const [k,v] of url.searchParams){
@@ -108,7 +117,7 @@ test('login con Supabase: lista habilitada, primer ingreso, admin, perfil, chat 
  assert.equal(martin.editor,true)
  assert.equal(martin.link,'')
  await until(()=>fake.db.perfiles.length===1)
- assert.deepEqual({...fake.db.perfiles[0],actualizado:undefined},{id:fake.db.perfiles[0].id,creado:fake.db.perfiles[0].creado,user_id:ids.martin,email:'martin@gmail.com',nickname:'Martín',look:3,tint:0,desk:null,actualizado:undefined})
+ assert.deepEqual({...fake.db.perfiles[0],actualizado:undefined},{id:fake.db.perfiles[0].id,creado:fake.db.perfiles[0].creado,user_id:ids.martin,email:'martin@gmail.com',nickname:'Martín',look:3,tint:0,actualizado:undefined})
 
  await client(app,'t-ana',{name:'martín',look:1}).then(r=>{assert.equal(r.type,'denied');assert.equal(r.setup,true)})
  const ana=await client(app,'t-ana',{name:'Ana',look:1})
@@ -232,4 +241,65 @@ test('backoffice: solo admin, validaciones, Storage y catálogo en los clientes'
  assert.equal(fake.db.catalogo.length,1);assert.equal(fake.storage.size,1)
  assert.equal((await call(app,'DELETE','/api/catalogo/'+made.json.id,{token:'t-martin'})).status,404)
  ana.socket.close()
+})
+
+test('asignación solo por admin, diseño personal, publicación y reinicio con la cuenta desconectada',async t=>{
+ const fake=await fakeSupabase()
+ t.after(()=>fake.close())
+ const db=supabase({url:fake.url,anonKey,serviceKey})
+ const users=new Map(),log=[]
+ const load=async()=>social({
+  users,send:(ws,m)=>log.push({ws,...m}),syncChat:()=>{},
+  saved:await db.rooms(),...await db.desks(),persist:(world,changes)=>db.saveRooms(world,changes)
+ })
+ const ana={id:ids.ana,name:'Ana',x:272,y:284,floor:1}
+ const admin={id:ids.martin,name:'Martín',x:272,y:284,floor:1}
+ fake.db.perfiles.push({user_id:ana.id,nickname:ana.name},{user_id:admin.id,nickname:admin.name})
+ let s=await load()
+ const join=p=>{
+  const layout=s.join(p)
+  users.set(p.id,{person:p,ws:p.id,editor:p===admin})
+  return layout
+ }
+ join(ana)
+ const layout=join(admin)
+ assert.equal(layout.cells.filter(Plan.desk).length,20)
+ const plan={...layout,type:'plan',floor:1,spaces:{8:{name:'Soporte',kind:'desk',owner:ana.id}},meetings:[8]}
+ plan.areas=[...layout.areas];plan.areas[1]=8;plan.areas[19]=8
+ await s.handle(ana,plan,false)
+ await s.handle(ana,{type:'profile',desk:1},false)
+ assert.equal(ana.desk,null)
+ assert.equal(fake.db.puestos.length,0)
+ await s.handle(admin,plan,true)
+ assert.equal(ana.desk,1)
+ await s.handle(ana,{type:'profile',style:{monitor:2,chair:3,rug:999,owner:'x'}},false)
+ assert.deepEqual(fake.db.puestos[0].diseno,{monitor:2,chair:3})
+ s.handle(ana,{type:'floor',from:1,tile:134},false)
+ assert.equal(ana.floor,0);assert.equal(ana.desk,null)
+ assert.equal(log.findLast(m=>m.type==='enter').reservation.seat,1)
+ users.delete(ana.id);s.leave(ana)
+ const from=Plan.base,to=Plan.shape(30,14)
+ const shift={...plan,rev:1,ancho:30,alto:14,mover:{dx:1,dy:1},
+  cells:Plan.reshape(plan.cells,from,to,1,1,1),areas:Plan.reshape(plan.areas,from,to,1,1)}
+ fake.db.rejectWrite=true
+ await s.handle(admin,shift,true)
+ assert.equal(log.at(-1).reservation.room,null)
+ assert.equal(fake.db.puestos[0].casilla,1)
+ fake.db.rejectWrite=false
+ await s.handle(admin,shift,true)
+ assert.equal(fake.db.puestos[0].casilla,32)
+ users.clear();s=await load()
+ const back=join({...ana,floor:1,x:80,y:124})
+ assert.equal(back.stations[0].name,'Ana')
+ assert.equal(back.reservation.seat,32)
+ assert.equal(back.reservation.style.monitor,2)
+ assert.equal(s.zone(users.get(ana.id).person),8)
+ join(admin)
+ const invalid={...shift,rev:2,mover:{},cells:[...shift.cells]}
+ invalid.cells[32]=1
+ await s.handle(admin,invalid,true)
+ assert.match(log.at(-1).error,/solo escritorio/)
+ await s.handle(admin,{...invalid,spaces:{}},true)
+ assert.equal(fake.db.puestos[0].salon,null)
+ assert.equal(fake.db.puestos[0].diseno.monitor,2)
 })

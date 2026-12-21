@@ -14,6 +14,7 @@
  <div class="location"><i data-icon="pin"></i><span id="area">Oficina central</span></div>
  <button class="liveOnly" id="floorSwitch">Ir a la escalera</button>
  <button class="liveOnly" id="build" hidden>Construir</button>
+ <button class="liveOnly" id="decorate" hidden>Decorar</button><span class="liveOnly" id="actions"></span>
  <span class="space"></span>
  <span class="pill" id="connection" role="status">Red local</span>
  <button class="liveOnly" id="invite" hidden><i data-icon="link"></i>Invitar</button>
@@ -21,7 +22,7 @@
 </header>
 <main>
  <section id="map" aria-label="Mapa de la oficina">
-  <div id="world"><canvas width="576" height="324" id="stage"></canvas></div>
+  <div id="world"><canvas width="576" height="324" id="stage"></canvas><div id="spaceOwners"></div></div>
   <div class="liveOnly" id="roomBar"><button id="door" hidden></button><span id="audience"></span><button id="hear" hidden>Activar sonido</button></div>
   <div id="screenView" hidden><div class="row"><b id="presenter"></b><button id="nextVideo" hidden>Siguiente</button><button id="expand">Ampliar</button><button id="minimize">Ocultar</button></div><video autoplay muted playsinline></video></div>
   <div id="toast" role="status" hidden></div>
@@ -35,7 +36,7 @@
     <button id="chat"><i data-icon="chat"></i>Chat <span id="unread" hidden></span></button>
     <button id="react" title="Reacciones" aria-label="Reacciones"><i data-icon="smile"></i></button>
    </nav>
-   <div id="zoom"><button id="minus" title="Alejar" aria-label="Alejar"><i data-icon="minus"></i></button><button id="center" title="Centrar mapa" aria-label="Centrar mapa"><i data-icon="center"></i></button><button id="plus" title="Acercar" aria-label="Acercar"><i data-icon="plus"></i></button></div>
+   <div id="zoom"><button id="pan" title="Mover mapa · Esc para volver" aria-label="Mover mapa" aria-pressed="false"><i data-icon="hand"></i></button><button id="minus" title="Alejar" aria-label="Alejar"><i data-icon="minus"></i></button><button id="center" title="Centrar mapa" aria-label="Centrar mapa"><i data-icon="center"></i></button><button id="plus" title="Acercar" aria-label="Acercar"><i data-icon="plus"></i></button></div>
   </footer>
  </section>
  <section id="lobby" aria-label="Bienvenida a Nexo" data-mode="loading" data-intro="waiting">
@@ -75,6 +76,7 @@
       <div id="looks" role="group" aria-label="Elegí tu personaje"></div>
      </div>
      <button type="submit" id="join">Entrar <i data-icon="arrow"></i></button>
+     <label id="localRole" hidden><input type="checkbox" id="member"> Probar como miembro</label>
     </form>
     <p id="error" role="alert" hidden></p>
    </div>
@@ -93,19 +95,11 @@
    </section>
    <form id="compose"><div class="writing"><textarea rows="2" maxlength="600" placeholder="Escribí un mensaje…" aria-label="Mensaje"></textarea><button id="addEmoji" type="button" title="Insertar emoji" aria-label="Insertar emoji" aria-expanded="false"><i data-icon="smile"></i></button></div><button class="primary" aria-label="Enviar mensaje"><i data-icon="send"></i></button></form>
   </section>
-  <section id="account" hidden><div class="row" id="identity"></div><div id="rename" class="authOnly"><h3>Tu nombre</h3><div class="row"><input id="newName" maxlength="22" aria-label="Tu nombre"><button id="saveName" type="button">Guardar</button></div></div><h3>Tu personaje</h3><div id="changeLook"></div><h3>Tu escritorio</h3><div id="personal"></div><h3>Tu estado</h3><div id="states"></div><button id="leave"><i data-icon="leave"></i>Salir de la oficina</button></section>
-  <section id="builder" hidden>
-   <div class="row"><b>Editar salón</b><button id="undo">Deshacer</button></div><div id="editorTabs"><button data-tab="mode">Reunión</button><button data-tab="surface">Diseño</button><button data-tab="gate">Puertas</button></div><div id="editorBody">
-   <input maxlength="24" aria-label="Nombre del salón" id="roomName">
-   <p id="buildGuide">Arrastrá para pintar. Las puertas crean otro salón al publicar.</p>
-   <h3 id="meetingHeading">Modo reunión</h3><div id="meetingModes"></div><div id="tools"></div>
-   </div><p id="planInfo" role="status"></p>
-   <button class="primary" id="publish">Publicar plano</button>
-   <div class="row"><button id="emptyLot">Vaciar</button><button id="restore">Plano inicial</button><button id="discard">Cancelar</button></div>
-  </section>
+  <section id="account" hidden><div class="row" id="identity"></div><div id="rename" class="authOnly"><h3>Tu nombre</h3><div class="row"><input id="newName" maxlength="22" aria-label="Tu nombre"><button id="saveName" type="button">Guardar</button></div></div><h3>Tu personaje</h3><div id="changeLook"></div><h3>Personalización</h3><div id="personal"></div><h3>Tu estado</h3><div id="states"></div><button id="leave"><i data-icon="leave"></i>Salir de la oficina</button></section>
+  <section id="builder" hidden></section>
   <section id="share" hidden><h3 id="shareTitle">Invitar por red local</h3><p class="lan">Compartí el enlace con quienes estén en tu misma red de confianza.</p><input id="url" readonly aria-label="Enlace de invitación"><button class="primary" id="copy">Copiar enlace LAN</button><p class="hint lan">El enlace cambia cada vez que reiniciás el servidor. Cualquiera que lo tenga y esté en la red puede entrar a la oficina.</p><p class="hint web" hidden>Compartilo en privado. Cualquiera que tenga el enlace puede entrar a la oficina.</p><h3 class="lan">Por Internet</h3><p class="lan">Abrí Iniciar Internet.cmd en esta PC y copiá la invitación desde el panel.</p><a class="lan" id="remotePanel" style="color:var(--mint)" target="_blank" rel="noreferrer">Abrir panel de Internet ↗</a></section>
  </aside>
 </main>
-<script src="/art.js"></script><script src="/rooms.js"></script><script src="/plan.js"></script><script src="/studio.js"></script><script src="/media.js"></script><script src="/office.js"></script>
+<script src="/art.js"></script><script src="/rooms.js"></script><script src="/plan.js"></script><script src="/studio.js"></script><script src="/desks.js"></script><script src="/media.js"></script><script src="/media-controls.js"></script><script src="/session.js"></script><script src="/office.js"></script><script type="module" src="/assets/main.js"></script>
 </body>
 </html>
