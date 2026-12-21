@@ -21,14 +21,26 @@ document.querySelectorAll('[data-icon]').forEach(i=>i.innerHTML=icon(i.dataset.i
 const statuses=['Disponible','Concentrado','Ocupado','Ausente']
 const tones=['#64efb9','#b499ff','#ff947c','#f9d370']
 const reactions=['👋','👍','❤️','🎉','😂','☕']
-const avatars=palettes.map((_,i)=>portrait(i))
+const avatars=[]
+function prepareAvatars(){
+ if(!avatars.length)palettes.forEach((_,i)=>avatars.push(portrait(i)))
+}
 const people=new Map(),contacts=new Map(),unread=new Map(),drafts=new Map()
 const input=$('compose').querySelector('textarea')
 let me=null,ws,ready=false,joining=false,retry,timer,wait=500,invitation='',look=0,screen='',channel='near',messages=[]
 const initialZoom=()=>innerWidth<731?Math.max(1,Math.min(3.5,990/innerWidth)):1
 let zoom=initialZoom(),keys={},target=null,last=0,lastSent=0,lastPos='',nearby=''
 if(location.protocol==='https:')connection('Internet')
-function lobby(mode){document.body.classList.toggle('login',mode==='login');document.body.classList.toggle('setup',mode==='setup')}
+function lobby(mode){
+ $('lobby').dataset.mode=mode
+ $('google').hidden=mode!=='login'
+ $('loadingOffice').hidden=mode!=='loading'
+ $('retryLogin').hidden=mode!=='retry'
+ $('enter').hidden=mode!=='local'&&mode!=='setup'
+ $('localRole').hidden=!localPreview
+ $('setupAvatar').hidden=mode!=='setup'
+ if(mode==='setup')setupAvatar()
+}
 function el(tag,cls,text){
  const node=document.createElement(tag)
  if(cls)node.className=cls
@@ -57,37 +69,40 @@ function connection(text,waiting=false){
 }
 function pick(n){
  look=n
- $('hero').src=portrait(n,true)
  Array.from($('looks').children).forEach((b,i)=>b.setAttribute('aria-pressed',i===n))
 }
-avatars.forEach((_,i)=>{
- const b=button('Personaje '+(i+1),null,()=>pick(i))
- b.type='button';b.replaceChildren(image(i));$('looks').append(b)
-})
-$('shuffle').onclick=()=>pick((look+1+Math.floor(Math.random()*11))%12)
-$('name').oninput=()=>{$('heroName').textContent=$('name').value.trim()||'Vos'}
-$('name').value=localStorage.getItem('officeName')||''
-$('name').oninput()
-pick(Number(localStorage.getItem('officeLook'))||0)
-function fail(error){
- ensureBase();joining=false;ready=false;clearTimeout(retry)
+// El servidor pide completar el perfil recién después de validar la cuenta de Google.
+function setupAvatar(){
+ prepareAvatars()
+ if(!$('looks').childElementCount)avatars.forEach((_,i)=>{
+  const b=button('Personaje '+(i+1),null,()=>pick(i))
+  b.type='button';b.replaceChildren(image(i));$('looks').append(b)
+ })
+ pick(look)
+}
+$('shuffle').onclick=()=>pick((look+1+Math.floor(Math.random()*avatars.length))%avatars.length)
+function fail(error,mode=auth?'login':'local'){
+ joining=false;ready=false;clearTimeout(retry)
+ document.body.classList.remove('launching')
+ lobby(mode)
  sessionStorage.removeItem('active')
  document.body.classList.add('joining')
  $('error').textContent=error;$('error').hidden=!error
  $('join').disabled=false;connection(location.protocol==='https:'?'Internet':'Red local')
- show('');clearOffice();me=null;window.Nexo?.stop();coverLobby()
+ show('');clearOffice();me=null;window.Nexo?.stop()
 }
 $('google').onclick=()=>signIn()
+$('retryLogin').onclick=()=>location.reload()
 $('enter').onsubmit=e=>{
  e.preventDefault()
  if(joining)return
  if(auth&&!sessionStorage.getItem('auth')){lobby('login');return}
- if(!$('name').value.trim()){fail('Escribí tu nombre.');return}
+ if(!$('name').value.trim()){fail('Escribí tu nombre.',auth?'setup':'local');return}
  joining=true;$('join').disabled=true;connect()
 }
 $('leave').onclick=()=>{
- if(auth){sessionStorage.removeItem('auth');sessionStorage.removeItem('active');lobby('login')}
- resetMedia();ensureBase();ws?.close();ws=null;sessionStorage.removeItem('session')
+ if(auth){sessionStorage.removeItem('auth');sessionStorage.removeItem('active'); $('name').value='';$('looks').replaceChildren();look=0}
+ resetMedia();ws?.close();ws=null;sessionStorage.removeItem('session')
  unread.clear();drafts.clear();messages=[];input.value='';channel='near';badge()
  followPlayer();keys={};zoom=initialZoom();target=null;fail('');$('area').textContent='Oficina central'
 }
@@ -507,31 +522,27 @@ function draw(now){
   background:sceneArt,shade:()=>bitmap(width,height,shadeMeetings)}
 }
 bindStudio();bindMedia()
-fetch('/config.json').then(r=>r.ok?r.json():null).catch(()=>null).then(config=>{
- if(!config?.supabaseUrl){
-  localPreview=!!config?.preview
-  $('localRole').hidden=!localPreview
+let selected=[],footprint=[],ghost,highlight
+async function openLobby(){
+ const response=await fetch('/config.json')
+ if(!response.ok)throw Error()
+ const config=await response.json()
+ if(!config.supabaseUrl){
+  localPreview=!!config.preview
   $('member').checked=sessionStorage.getItem('previewMember')==='true'
   const session=JSON.parse(sessionStorage.getItem('active')||'null')
-  if(session){$('name').value=session.name;$('name').oninput();pick(session.look);$('enter').requestSubmit()}
+  $('name').value=session?.name||localStorage.getItem('officeName')||''
+  look=session?.look??(Number(localStorage.getItem('officeLook'))||0)
+  lobby('local')
+  if(session)$('enter').requestSubmit()
   return
  }
  auth=config;document.body.classList.add('auth')
- if(authError)fail('No se pudo entrar con Google: '+authError)
+ if(authError){fail('No se pudo entrar con Google: '+authError);return}
  if(!sessionStorage.getItem('auth')){lobby('login');return}
- // Con cuenta: se entra directo. Si todavía no hay perfil, el servidor pide nombre y personaje.
- joining=true;$('join').disabled=true;connect()
-})
-// La portada no necesita el motor ni una sesión.
-let selected=[],footprint=[],ghost,highlight
-function coverLobby(){
- if(me)return
- draw(performance.now())
- const picture=sceneArt()
- world.style.backgroundImage='url('+picture.toDataURL()+')';world.style.backgroundSize='100% 100%'
+ joining=true;connect()
 }
-coverLobby()
-window.addEventListener('resize',()=>{if(!me)coverLobby()})
+openLobby().catch(()=>fail('No se pudo cargar el acceso a Nexo.','retry'))
 window.addEventListener('beforeunload',e=>{if(draft&&window.Nexo?.dirty){e.preventDefault();e.returnValue=true}})
 
 

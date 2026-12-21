@@ -39,6 +39,7 @@ function send(data){
 
 async function connect(){
  clearTimeout(retry)
+ if(!me){$('error').hidden=true;lobby('loading')}
  const token=auth?await authToken():undefined
  connection(me?'Reconectando…':'Conectando…',true)
  const socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/office')
@@ -48,19 +49,23 @@ async function connect(){
   if(socket!==ws)return
   const m=JSON.parse(e.data)
   if(m.type==='denied'){
-   if(m.login){sessionStorage.removeItem('auth');lobby('login')}
-   if(m.setup){lobby('setup');fail(m.error||'Elegí cómo te van a ver en la oficina. Queda guardado en tu cuenta.');return}
+   if(m.login)sessionStorage.removeItem('auth')
+   if(m.setup){fail(m.error||'','setup');return}
    fail(m.error);return
   }
   if(m.type==='welcome'){
    if(me&&me.id!==m.id){unread.clear();drafts.clear();input.value='';channel='near';badge()}
    clearOffice();ready=true;wait=500;joining=true;lastPos='';nearby=''
    sessionStorage.setItem('session',m.session)
-   sessionStorage.setItem('active',JSON.stringify({name:$('name').value,look}))
-   localStorage.setItem('officeName',$('name').value)
-   localStorage.setItem('officeLook',look)
+   prepareAvatars()
    for(const p of m.people)add(p,m.id)
    me=people.get(m.id)
+   look=me.look
+   if(!auth){
+    sessionStorage.setItem('active',JSON.stringify({name:me.name,look}))
+    localStorage.setItem('officeName',me.name)
+    localStorage.setItem('officeLook',look)
+   }
    hidePicker();emojiGroups=m.emojis||{};messages=m.messages
    for(const msg of messages)if(msg.channel!=='near'){
     if(msg.id===me.id)contacts.set(msg.channel,msg.recipient)
@@ -73,6 +78,7 @@ async function connect(){
    if(invitation&&!online)document.getElementById('remotePanel').href='http://127.0.0.1:'+(Number(location.port)+1)+'/'
    $('invite').hidden=!invitation;$('url').value=invitation
    $('portrait').src=avatars[me.look];$('myName').textContent=me.name
+   if(document.body.classList.contains('joining'))document.body.classList.add('launching')
    document.body.classList.remove('joining')
    $('error').hidden=true;connection('En línea')
    $('name').blur()

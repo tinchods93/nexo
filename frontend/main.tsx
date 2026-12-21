@@ -79,7 +79,7 @@ const api={
     const mod=await import('./world')
     if(b.user)game=mod.start(document.getElementById('stage') as HTMLCanvasElement)
    }catch(e){console.error(e);b.toast('No se pudo iniciar Phaser. Recargá la oficina.')}
-   finally{loading=false}
+   finally{loading=false;document.body.classList.remove('launching')}
   }
   api.update()
  },

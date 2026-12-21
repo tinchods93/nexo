@@ -3,13 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2234%22%20height%3D%2234%22%20viewBox%3D%220%200%2032%2032%22%20shape-rendering%3D%22crispEdges%22%3E%3Cpath%20fill%3D%22%23ae94ff%22%20d%3D%22M2%209h4V5h6v4h4v4h4V5h10v19h-4v4h-6v-4h-4v-4h-4v8H2z%22%2F%3E%3Cpath%20fill%3D%22%237451ec%22%20d%3D%22M2%2018h10v10H2zm14-5h4v4h6v7h-6v-4h-4z%22%2F%3E%3Cpath%20fill%3D%22%235cf2c2%22%20d%3D%22M22%203h8v8h-8z%22%2F%3E%3C%2Fsvg%3E">
+<link rel="icon" href="/nexo.svg" type="image/svg+xml">
 <title>Nexo Equipo · Oficina central</title>
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/welcome.css">
 </head>
 <body class="joining">
 <header>
- <div class="brand"><svg width="34" height="34" viewBox="0 0 32 32" shape-rendering="crispEdges"><path fill="#ae94ff" d="M2 9h4V5h6v4h4v4h4V5h10v19h-4v4h-6v-4h-4v-4h-4v8H2z"/><path fill="#7451ec" d="M2 18h10v10H2zm14-5h4v4h6v7h-6v-4h-4z"/><path fill="#5cf2c2" d="M22 3h8v8h-8z"/></svg>Nexo <span>Equipo</span></div>
+ <div class="brand"><span class="nexoMark" aria-hidden="true"><img src="/nexo.svg" alt=""></span>Nexo <span>Equipo</span></div>
  <div class="location"><i data-icon="pin"></i><span id="area">Oficina central</span></div>
  <button class="liveOnly" id="floorSwitch">Ir a la escalera</button>
  <button class="liveOnly" id="build" hidden>Construir</button>
@@ -25,7 +26,6 @@
   <div class="liveOnly" id="roomBar"><button id="door" hidden></button><span id="audience"></span><button id="hear" hidden>Activar sonido</button></div>
   <div id="screenView" hidden><div class="row"><b id="presenter"></b><button id="nextVideo" hidden>Siguiente</button><button id="expand">Ampliar</button><button id="minimize">Ocultar</button></div><video autoplay muted playsinline></video></div>
   <div id="toast" role="status" hidden></div>
-  <div id="welcome"><div><b>Oficina central</b><span>Elegí tu personaje para entrar</span></div></div>
   <footer class="liveOnly">
    <div class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> o clic para moverte</div>
    <div id="reactBox" hidden></div>
@@ -39,20 +39,47 @@
    <div id="zoom"><button id="pan" title="Mover mapa · Esc para volver" aria-label="Mover mapa" aria-pressed="false"><i data-icon="hand"></i></button><button id="minus" title="Alejar" aria-label="Alejar"><i data-icon="minus"></i></button><button id="center" title="Centrar mapa" aria-label="Centrar mapa"><i data-icon="center"></i></button><button id="plus" title="Acercar" aria-label="Acercar"><i data-icon="plus"></i></button></div>
   </footer>
  </section>
- <section id="lobby">
-  <form id="enter">
-   <div class="preview"><div class="sky"></div><div class="grass"></div><img id="hero" alt="Personaje elegido"><b id="heroName">Vos</b></div>
-   <div class="entry">
-    <h1>Entrá a la oficina</h1>
-    <button class="primary" type="button" id="google">Entrar con Google</button>
-    <label id="localRole" hidden><input type="checkbox" id="member"> Probar como miembro</label><label for="name">Tu nombre</label>
-    <input id="name" name="name" placeholder="¿Cómo te llaman?" autocomplete="nickname" maxlength="22" required>
-    <div class="row"><label>Tu personaje</label><button type="button" id="shuffle" title="Elegir al azar"><i data-icon="shuffle"></i>Al azar</button></div>
-    <div id="looks" role="group" aria-label="Elegí tu personaje"></div>
+ <section id="lobby" aria-label="Bienvenida a Nexo" data-mode="loading">
+  <div class="night" aria-hidden="true">
+   <i></i><i></i><i></i><i></i><i></i><i></i>
+   <div class="ripples"><b></b><b></b><b></b><b></b></div>
+  </div>
+  <div class="arrival">
+   <h1>
+    <span class="nexoMark" aria-hidden="true"><img src="/nexo.svg" alt=""><span class="glow"></span></span>
+    <svg class="wordmark" role="img" aria-label="Nexo" viewBox="0 0 68 17" fill="currentColor" fill-rule="evenodd">
+     <path transform="scale(.97 1)" d="M0 0h4v1h1v1h1v1h1v1h1v1h1v1h1v1h1v1h1v1h1v1h1V0h4v17h-4v-1h-1v-1h-1v-1h-1v-1h-1v-1H9v-1H8v-1H7v-1H6V8H5V7H4v10H0Z"/>
+     <path transform="translate(3 0) scale(.9 1)" d="M24 4h7v1h2v1h1v2h1v3h-1v.6H24v1.2h1v.9h8v.8h1v1.5h-1v1h-9v-1h-2v-1h-1v-1h-1V8h1V6h1V5h2Zm1.5 3v1H24.5v1.2H31V8h-1V7Z"/>
+     <path d="M37 4h4v1h1v1h1v1h2V6h1V5h1V4h4.5v3h-1v1h-1v1h-1v1h-1v1h1v1h1v1h1v1h1v3H47v-1h-1v-1h-1v-1h-2v1h-1v1h-1v1h-4v-3h1v-1h1v-1h1v-1h1v-1h-1V9h-1V8h-1V7h-1Z"/>
+     <path d="M58 4h6v1h2v1h1v2h1v5h-1v2h-1v1h-2v1h-6v-1h-2v-1h-1v-2h-1V8h1V6h1V5h2Zm1 3v1h-1v5h1v1h4v-1h1V8h-1V7Z"/>
+    </svg>
+   </h1>
+   <p class="tagline">Tu oficina virtual</p>
+   <div class="signin">
+    <button type="button" id="google" hidden>
+     <svg aria-hidden="true" viewBox="0 0 24 24">
+      <path fill="#4285f4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.76h3.57c2.09-1.92 3.27-4.75 3.27-8.09Z"/>
+      <path fill="#34a853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.76c-.98.66-2.23 1.05-3.71 1.05-2.86 0-5.29-1.93-6.16-4.53H2.15v2.84A11 11 0 0 0 12 23Z"/>
+      <path fill="#fbbc05" d="M5.84 14.1a6.6 6.6 0 0 1 0-4.2V7.06H2.15a11 11 0 0 0 0 9.88Z"/>
+      <path fill="#ea4335" d="M12 5.37c1.62 0 3.07.56 4.21 1.65l3.15-3.15A10.56 10.56 0 0 0 12 1a11 11 0 0 0-9.85 6.06L5.84 9.9C6.71 7.3 9.14 5.37 12 5.37Z"/>
+     </svg>
+     Continuar con Google
+    </button>
+    <p id="loadingOffice" role="status">Cargando Nexo…</p>
+    <button type="button" id="retryLogin" hidden>Reintentar</button>
+    <form id="enter" hidden>
+     <label for="name">Tu nombre</label>
+     <input id="name" name="name" placeholder="¿Cómo te llaman?" autocomplete="nickname" maxlength="22" required>
+     <div id="setupAvatar" hidden>
+      <div class="row"><label>Tu personaje</label><button type="button" id="shuffle" title="Elegir al azar"><i data-icon="shuffle"></i>Al azar</button></div>
+      <div id="looks" role="group" aria-label="Elegí tu personaje"></div>
+     </div>
+     <button type="submit" id="join">Entrar <i data-icon="arrow"></i></button>
+     <label id="localRole" hidden><input type="checkbox" id="member"> Probar como miembro</label>
+    </form>
     <p id="error" role="alert" hidden></p>
-    <button class="primary" type="submit" id="join">Entrar <i data-icon="arrow"></i></button>
    </div>
-  </form>
+  </div>
  </section>
  <aside hidden>
   <div class="panelTitle"><h2 id="title"></h2><button id="close" aria-label="Cerrar"><i data-icon="x"></i></button></div>

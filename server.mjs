@@ -32,10 +32,13 @@ export function cloudflareTurn(env=process.env,{ttl=86400,request=fetch}={}){
   return list.map(({urls,username,credential})=>({urls,...(username?{username,credential}:{})}))
  }
 }
-const files=new Map(['index.html','style.css','art.js','rooms.js','plan.js','studio.js','desks.js','media.js','media-controls.js','session.js','office.js','admin.html','admin.js'].map(name=>[
+const files=new Map(['index.html','style.css','welcome.css','art.js','rooms.js','plan.js','studio.js','desks.js','media.js','media-controls.js','session.js','office.js','admin.html','admin.js'].map(name=>[
  name==='index.html'?'/':name==='admin.html'?'/admin':'/'+name,
  [name.endsWith('.css')?'text/css':name.endsWith('.js')?'text/javascript':'text/html',readFileSync(new URL('public/'+name,import.meta.url))]
 ]))
+for(const [name,type] of [['nexo.svg','image/svg+xml'],['atardecer.png','image/png']]){
+ files.set('/'+name,[type,readFileSync(new URL('public/'+name,import.meta.url))])
+}
 const generated=new URL('./dist/assets/',import.meta.url)
 if(existsSync(generated))for(const name of readdirSync(generated)){
  if(/^[\w.-]+\.(js|css)$/.test(name))files.set('/assets/'+name,[name.endsWith('.css')?'text/css':'text/javascript',readFileSync(new URL(name,generated))])
@@ -314,7 +317,8 @@ export async function office({preview=false,port=4780,lan=false,invite=secret(),
    if(catalog&&validHost(req)&&(req.url.startsWith('/api/')||req.url.startsWith('/sprites/')))return backoffice(req,res)
    const file=files.get(req.url)
    if(!validHost(req)||req.method!=='GET'||!file||!catalog&&/^\/admin/.test(req.url)){res.writeHead(404);res.end();return}
-   res.writeHead(200,{'Content-Type':file[0]+'; charset=utf-8','Cache-Control':req.url.startsWith('/assets/')&&!req.url.includes('/main.')?'public, max-age=31536000, immutable':'no-store',
+   res.writeHead(200,{'Content-Type':file[0].startsWith('image/')?file[0]:file[0]+'; charset=utf-8',
+    'Cache-Control':file[0].startsWith('image/')?'public, max-age=3600':req.url.startsWith('/assets/')&&!req.url.includes('/main.')?'public, max-age=31536000, immutable':'no-store',
     'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
     'Content-Security-Policy':"default-src 'self'; connect-src 'self' "+(publicHost?'wss://':'ws://')+req.headers.host+(db?' '+db.origin:'')+"; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"})
    res.end(file[1])
