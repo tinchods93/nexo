@@ -1,0 +1,118 @@
+#!/bin/bash
+# Actualiza la oficina cuando cambia la rama main de tinchods93/nexo.
+# Lo corre el timer nexo-actualizar cada 2 minutos. Cada versión queda en /opt/nexo-versiones/<commit>
+# mientras se prepara, y /opt/nexo pasa a ser la nueva. Si la nueva no arranca, vuelve a la anterior.
+set -euo pipefail
+exec 9>/run/lock/nexo-actualizar.lock
+flock -n 9 || exit 0
+REPO=tinchods93/nexo
+RAMA=main
+DIR=/opt/nexo-versiones
+LOG() { echo "$(date -Is) $*"; }
+
+sha=$(curl -fsS -m 20 -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$REPO/commits/$RAMA" | python3 -c 'import sys,json;print(json.load(sys.stdin)["sha"])')
+[[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+[ -z "${EXPECTED_SHA:-}" ] || [ "$EXPECTED_SHA" = "$sha" ]
+actual=$(cat /opt/nexo/VERSION 2>/dev/null || true)
+[[ "$actual" =~ ^[0-9a-f]{40}$ ]]
+[ "$sha" = "$actual" ] && exit 0
+# Una versión que ya falló no se reintenta: espera al próximo merge.
+[ "$sha" = "$(cat /var/lib/nexo-actualizar/fallida 2>/dev/null || true)" ] && exit 0
+
+LOG "Nueva versión de $RAMA: ${sha:0:7} (antes ${actual:0:7})"
+nuevo="$DIR/${sha:0:7}"
+if ! [ -f "$nuevo/.preparado" ] || [ "$(cat "$nuevo/.preparado")" != "$sha" ]; then
+  tmp=$(mktemp -d "$DIR/build-XXXXXXXX")
+  trap 'rm -rf -- "$tmp"' EXIT
+  chown nobody:nogroup "$tmp"
+  curl -fsSL -m 120 "https://codeload.github.com/$REPO/tar.gz/$sha" | runuser -u nobody -- tar -xz --strip-components=1 -C "$tmp"
+  (
+    cd "$tmp"
+    runuser -u nobody -- env HOME="$tmp" npm ci --include=dev --no-audit --no-fund --loglevel=error
+    runuser -u nobody -- env HOME="$tmp" NODE_OPTIONS=--max-old-space-size=640 npm run build
+    test -s dist/assets/main.js
+    runuser -u nobody -- env HOME="$tmp" node --check server.mjs
+    runuser -u nobody -- env HOME="$tmp" npm prune --omit=dev --no-audit --no-fund --loglevel=error
+  )
+  rm -rf -- "$tmp/.npm"
+  chown -R root:nexo "$tmp"
+  chmod 750 "$tmp"
+  test ! -L "$tmp/VERSION" && test ! -L "$tmp/.preparado" || exit 1
+  echo "$sha" > "$tmp/VERSION"
+  echo "$sha" > "$tmp/.preparado"
+  if [ -e "$nuevo" ]; then mv "$nuevo" "$nuevo-prev-$(date +%s)"; fi
+  mv "$tmp" "$nuevo"
+  trap - EXIT
+fi
+test -s "$nuevo/dist/assets/main.js"
+if [ "${NEXO_PREPARAR:-0}" = 1 ]; then LOG "Compilado: $sha"; exit 0; fi
+
+puerto=$(grep -oP '^NEXO_EQUIPO_PORT=\K\d+' /etc/nexo/nexo.env || echo 4780)
+host=$(grep -oP '^NEXO_PUBLIC_HOST=\K.+' /etc/nexo/nexo.env)
+datos=$(grep -oP '^NEXO_DATA_DIR=\K.+' /etc/nexo/nexo.env)
+base="http://127.0.0.1:$puerto"
+control() {
+  local key
+  key=$(cat "$datos/.control-$puerto") || return 1
+  [[ "$key" =~ ^[a-zA-Z0-9_-]{32}$ ]] || return 1
+  printf 'Authorization: Bearer %s\n' "$key" |
+    curl -fsS --noproxy '*' -m 8 -X POST -H @- "$base/deploy/$1/$2"
+}
+healthy() {
+  curl -fsS --noproxy '*' -m 5 -H "Host: $host" "$base/" | grep -F "data-release=\"$sha\"" >/dev/null &&
+  curl -fsS --noproxy '*' -m 5 -H "Host: $host" "$base/v/$sha/assets/main.js" -o /dev/null
+}
+
+# La primera instalación requiere detener manualmente la versión que aún no sabe esperar.
+# Nunca interpretar un 404 o un error de conexión como una oficina vacía.
+if [ "${NEXO_INICIAL:-0}" = 1 ]; then
+  [ "$(systemctl is-active nexo || true)" = inactive ] || exit 1
+  modo=restart
+else
+  modo=$(control prepare "$sha")
+fi
+case "$modo" in
+  waiting) LOG "Hay conexiones o una desconexión reciente. Se reevalúa en el próximo ciclo."; exit 0 ;;
+  frontend|restart) LOG "Activando $sha ($modo)" ;;
+  *) LOG "Respuesta de despliegue inesperada"; exit 1 ;;
+esac
+
+anterior=$(mktemp -d "$DIR/${actual:0:7}-anterior-XXXXXXXX")
+mv -T /opt/nexo "$anterior"
+if ! mv -T "$nuevo" /opt/nexo; then
+  mv -T "$anterior" /opt/nexo
+  control cancel "$actual" || true
+  exit 1
+fi
+activate() {
+  if [ "$modo" = frontend ]; then
+    [ "$(control activate "$sha")" = active ] && healthy
+  else
+    systemctl restart nexo || return 1
+    for i in $(seq 1 15); do
+      sleep 2
+      if healthy; then return 0; fi
+    done
+    return 1
+  fi
+}
+if activate; then
+  LOG "Listo: corriendo $sha ($modo)"
+  # Conservar los tres paquetes más recientes, incluso después de varios merges pendientes.
+  find "$DIR" -mindepth 1 -maxdepth 1 -type d -name '[0-9a-f]*' -printf '%T@ %p\0' |
+    sort -znr | tail -z -n +4 | cut -z -d ' ' -f 2- | xargs -0r rm -rf --
+  exit 0
+fi
+
+LOG "Falló $sha. Restaurando $actual."
+mv -T /opt/nexo "$nuevo"
+mv -T "$anterior" /opt/nexo
+if [ "$modo" = frontend ]; then
+  # Aun si se perdió la respuesta de activación, nunca reiniciar con usuarios conectados.
+  [ "$(control activate "$actual")" = active ] || { LOG "Revisar la restauración del frontend"; exit 1; }
+else
+  systemctl restart nexo
+fi
+mkdir -p /var/lib/nexo-actualizar
+echo "$sha" > /var/lib/nexo-actualizar/fallida
+exit 1
