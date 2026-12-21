@@ -27,15 +27,57 @@ const Plan=(()=>{
   ['Escritorio',1,1,true],['Escritorio largo',3,1,true],['Mesa grande',3],['Mesa baja',2],
   ['Mesa redonda'],['Silla'],['Sofá',2],['Planta'],['Cajonera'],['Biblioteca'],['Pizarra',2],
   ['Pared'],['Mampara'],['Ventana',2],['Cuadro'],['Arcade'],['Cafetera'],['Mesada',2],
-  ['Heladera'],['Lámpara'],['Monitor'],['Doble monitor'],['Notebook'],['Taza'],['Florero'],
-  ['Macetero',2],['Alfombra',1,1,false,true],['Taburete'],['Teclado'],['Libros']
- ].map(([nombre,ancho=1,alto=1,escritorio=false,caminable=false],i)=>({key:i+1,nombre,ancho,alto,escritorio,caminable,tipo:caminable?'piso':'mueble'}))]
+  ['Heladera'],['Lámpara'],['Monitor'],['Doble monitor compacto'],['Notebook'],['Taza'],['Florero'],
+  ['Macetero',2],['Alfombra',1,1,false,true],['Taburete'],['Teclado'],['Libros'],['Mate'],['Monitor panorámico'],['Tres monitores compactos'],['Sillón'],
+  ['Mouse'],['Planta de escritorio'],['Sofá de tres cuerpos',3],
+  ['Puerta de madera'],['Puerta de vidrio'],['Puerta doble',2],['Puerta corrediza',2],['Ascensor',2],['Escalera ascendente',2],['Escalera descendente',2],
+  ['Mesa de equipo',6],['Barra de cocina',4],['Panel de pared'],['Lámina de sol'],['Lámina de código'],['Panel de vidrio'],
+  ['Gabinete con cajones'],['Ventana amplia',3],['Planta de interior'],['Bandeja de café'],['Cartelera de equipo',2],['Divisor vertical'],['Carpeta'],['Baldosa de cerámica',1,1,false,true],
+  ['Árbol con banco circular',4,3],['Jardín vertical Nexo',5],['Listones con enredadera'],['Librero empotrado'],
+  ['Reloj de pared'],['Mural de montañas',3],['Ventanal de estudio',2],['Lámpara colgante'],
+  ['Macetero de madera',2],['Puf'],['Barra de café',3],['Señal de colores',1,1,false,true],
+  ['Mampara lateral'],['Alfombra tejida',1,1,false,true],['Lámpara de pie'],['Panel de notas',2],
+  ['Rincón de lectura',2],['Cuadro botánico'],['Mural de formas',3],['Banco de roble',2],['Alfombra de bienvenida',4,2]
+ ].map(([nombre,ancho=1,alto=1,escritorio=false,caminable=false],i)=>({key:i+1,nombre,ancho,alto,escritorio,caminable:caminable||i+1===6||i+1===28||i+1===79||(i+1>=38&&i+1<=44),tipo:caminable?'piso':[47,50,56,71].includes(i+1)?'pared':'mueble'}))]
  const code=(key,color=0,top=0,accent=0)=>-(key*1000+color*100+top*10+accent)
  function part(c,catalog){
   if(c>=0)return catalog?.get(c)
   const key=Math.floor(-c/1000),color=Math.floor(-c/100)%10,top=Math.floor(-c/10)%10,accent=-c%10
   if(!pieces[key]||color>6||accent>6||top>5||top&&key>5)return
   return {...pieces[key],color,top,accent}
+ }
+ // Huella de apoyo en píxeles de la superficie, independiente de la altura visual.
+ const pads={8:[30,10],17:[28,14],20:[18,8],21:[31,6],22:[31,7],23:[20,12],24:[10,7],25:[16,7],29:[26,6],30:[21,10],31:[13,9],32:[30,7],33:[31,8],35:[6,6],36:[14,7],54:[24,9],57:[14,8]}
+ const screen=code=>[21,22,32,33].includes(part(code)?.key)
+ const support=code=>pads[part(code)?.key]
+ const position=child=>({x:child.x??child.slot*16+8,y:child.y??-3})
+ function fitsTop(base,parts,code,x,y){
+  const obj=part(base),pad=support(code)
+  if(!obj||![1,2,3,4,5,45,46].includes(obj.key)||!pad||!Number.isInteger(x)||!Number.isInteger(y))return false
+  const [w,h]=pad
+  if(x<Math.floor(w/2)||x+Math.ceil(w/2)>obj.ancho*32||y< -12+Math.floor(h/2)||y+Math.ceil(h/2)>9)return false
+  return parts.every(c=>{
+   const [cw,ch]=support(c.code),p=position(c)
+   return Math.abs(x-p.x)>=(w+cw)/2||!(screen(code)&&screen(c.code))&&Math.abs(y-p.y)>=(h+ch)/2
+  })
+ }
+ function accessory(base,parts,code,px,py){
+  const width=part(base).ancho*32
+  let slot=0
+  while(parts.some(c=>c.slot===slot))slot++
+  const cx=Math.max(0,Math.min(width,Math.round(px))),cy=Math.max(-12,Math.min(8,Math.round(py)))
+  let best,dist=Infinity
+  for(let y=-12;y<9;y++){
+   const dy=(y-cy)**2
+   for(let dx=0;dx<=width&&dy+dx*dx<dist;dx++){
+    for(const x of dx?[cx-dx,cx+dx]:[cx]){
+     if(!fitsTop(base,parts,code,x,y))continue
+     best={code,slot,x,y};dist=dy+dx*dx;break
+    }
+   }
+  }
+  if(best&&slot<32)return best
+  throw Error('No hay lugar suficiente sobre esta mesa.')
  }
  const desk=v=>Math.floor(v/10)===1
  const walk=v=>v>0&&(v<10||v>=60)
@@ -90,9 +132,10 @@ const Plan=(()=>{
  }
  const baseNames=['','Living','Estudio Azul','Cafetería','Estudio Coral','Oficina central','Sala de reuniones']
  const defaults=floor=>floor?[1,2,3,4,5,6]:[2,4,6]
+ const modular=(floor,d=base)=>!!floor||d.w!==base.w||d.h!==base.h
  function locationId(areas,p,d=base){
   const painted=areas[index(p.x,p.y,d)]
-  if(p.floor)return painted||7
+  if(modular(p.floor,d))return painted||7
   if(painted>=8)return painted
   if(p.y<151)return p.x<190?4:p.x>386?2:6
   if(p.y>191&&p.x<190)return 1
@@ -109,9 +152,9 @@ const Plan=(()=>{
   return z===zone(cells,b,meetings,d)&&(z!==0||Math.hypot(a.x-b.x,a.y-b.y)<=92)
  }
  function gate(p,cells,d=base){
-  if(!p.floor&&p.y>=288&&Math.abs(p.x-288)<=32)return d.start
+  if(!modular(p.floor,d)&&p.y>=288&&Math.abs(p.x-288)<=32)return d.start
   const i=index(p.x,p.y,d)
-  return i<0?-1:(p.floor&&i===d.start)||cells[i]>=60?i:-1
+  return i<0?-1:(modular(p.floor,d)&&i===d.start)||cells[i]>=60?i:-1
  }
  // Celdas que ocupa un objeto anclado en i, o null si no entra en el plano.
  function span(i,item,d=base){
@@ -121,8 +164,10 @@ const Plan=(()=>{
   return out
  }
  // catalog: Map código → {tipo,ancho,alto,caminable,escritorio}. Devuelve celdas bloqueadas y escritorios.
+ // Cada plaza se identifica por una casilla. La posición visual sigue al cojín.
+ const seatsFor=new Set([6,7,28,34,37,59,68,75,78])
  function cover(items,catalog,d=base){
-  const blocked=new Set(),desks=new Set()
+  const blocked=new Set(),desks=new Set(),seats=new Map()
   for(const [i,c] of (items||[]).entries()){
    const item=c&&part(c,catalog)
    if(!item||item.tipo==='piso')continue
@@ -130,8 +175,16 @@ const Plan=(()=>{
    if(!cells)continue
    if(!item.caminable)for(const j of cells)blocked.add(j)
    if(item.escritorio)desks.add(i)
+   if(c<0&&seatsFor.has(item.key)){
+    // El banco del árbol sólo tiene plazas en el borde frontal.
+    for(const j of cells.slice(-item.ancho)){
+     const [x,y]=center(j,d),offset=(j-i)%item.ancho-(item.ancho-1)/2
+     const spacing=item.key===37?22:item.key===7?26:item.key===59?27:32
+     seats.set(j,{key:item.key,color:item.color,x:x+offset*(spacing-32),y:y+(item.key===59?-4:0)})
+    }
+   }
   }
-  return {blocked,desks}
+  return {blocked,desks,seats}
  }
  const layer=(a,d)=>a==null||Array.isArray(a)&&a.length===d.size&&a.every(c=>Number.isSafeInteger(c)&&(c>=0||!!part(c)))
  // Revisa las capas del catálogo de un plano y quita los códigos que ya no existen.
@@ -160,7 +213,12 @@ const Plan=(()=>{
   for(const [i,v] of list.entries()){const j=remap(i,from,to,dx,dy);if(j>=0)out[j]=v}
   return out
  }
- return {pieces,code,part,desk,span,cover,cleanLayers,defaults,locationId,baseNames,gate,initial,initialAreas,colors,validAreas,valid,index,center,start,walk,labels,zone,near,
+ function road(x,y,d){
+  const {W,H}=pixels(d)
+  return x>=27&&x<=W-27&&y>=67&&y<=H-51&&
+   (x<=105||x>=W-105||y<=145||y>=H-129)
+ }
+ return {modular,road,pieces,code,part,support,position,accessory,fitsTop,desk,span,cover,cleanLayers,defaults,locationId,baseNames,gate,initial,initialAreas,colors,validAreas,valid,index,center,start,walk,labels,zone,near,
   base,shape,of,fits,limits,entry,pixels,inside,remap,reshape,width}
 })()
 if(typeof module!=='undefined')module.exports=Plan

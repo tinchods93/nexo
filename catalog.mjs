@@ -23,13 +23,13 @@ const clean=s=>typeof s==='string'?s.replace(/[\u0000-\u001f\u007f]/g,' ').trim(
 const publicView=({codigo,nombre,tipo,ancho,alto,caminable,escritorio,actualizado})=>
  ({codigo,nombre,tipo,ancho,alto,caminable,escritorio,v:Date.parse(actualizado)||0})
 
-export function catalogService({db,onChange=()=>{}}){
+export function catalogService({db,inUse=()=>false,onChange=()=>{}}){
  let all=[],active=[],map=new Map()
  const images=new Map()
  async function load(){
   all=await db.catalog()
-  active=all.filter(i=>i.activo)
-  map=new Map(active.map(i=>[i.codigo,publicView(i)]))
+  active=all.filter(i=>i.activo||inUse(i.codigo))
+  map=new Map(active.map(i=>[i.codigo,i.activo?publicView(i):{...publicView(i),archived:true}]))
  }
  async function changed(){await load();onChange(list())}
  const list=()=>[...map.values()]
@@ -67,6 +67,7 @@ export function catalogService({db,onChange=()=>{}}){
  async function update(id,body){
   const old=(await db.catalog()).find(i=>i.id===id)
   if(!old)return null
+  if(inUse(old.codigo)&&['png','tipo','caminable','escritorio'].some(k=>body[k]!==undefined&&body[k]!==old[k]))throw Error('Solo se puede cambiar el nombre de una pieza en uso. Publicá una variante.')
   const row=fields(body,old)
   let bytes
   if(body.png!==undefined){
@@ -81,6 +82,7 @@ export function catalogService({db,onChange=()=>{}}){
  async function remove(id){
   const old=(await db.catalog()).find(i=>i.id===id)
   if(!old)return false
+  if(inUse(old.codigo))throw Error('Solo se pueden quitar piezas sin uso en los planos.')
   await db.deleteItem(id)
   await db.remove([old.archivo]).catch(()=>{})
   images.delete(old.codigo)

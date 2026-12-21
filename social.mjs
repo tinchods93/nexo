@@ -1,3 +1,7 @@
+import {authorize,metadata,initial,updateRights,effective,labels} from './permissions.mjs'
+import {portalList,installPortals,verifyPortals,exits} from './portals.mjs'
+import {navigation,deleteRoom,enabled} from './connections.mjs'
+import {reconcile} from './reservas.mjs'
 import {puestos} from './puestos.mjs'
 import Plan from './public/plan.js'
 import {randomUUID} from 'node:crypto'
@@ -9,6 +13,23 @@ function newRoom(id,parent,size){
  return {id,parent,meetings:Plan.defaults(id),rev:0,name:id===0?'Planta baja':id===1?'Taller':'Salón '+id,
   cells:id===1?Plan.initial():Array(d.size).fill(1),areas:Plan.initialAreas(id,d),gates:{},
   ...(d===Plan.base?{}:{ancho:d.w,alto:d.h,entrada:d.start})}
+}
+export function demoWorld(){
+ const base=newRoom(0,null),workshop=newRoom(1,0),large=newRoom(2,1,[30,14]),race=newRoom(3,1,[22,12])
+ for(const i of [115,117])workshop.cells[i]=61
+ workshop.gates={115:2,117:3}
+ large.name='Estudio libre';race.name='Circuito GP';race.track=true;race.meetings=[]
+ const small=newRoom(4,2,[8,6]),hall=newRoom(5,2,[40,24])
+ small.name='Reunión chica';small.meetings=[7];hall.name='Gran salón'
+ large.gates={373:4,375:5}
+ for(const i of [373,375])large.cells[i]=61
+ large.spaces={1:{kind:'common',owner:null,name:'Diseño'},2:{kind:'common',owner:null,name:'Producto'}}
+ for(let y=1;y<=4;y++)for(let x=9;x<21;x++){
+  const i=y*30+x
+  large.areas[i]=x<15?1:2
+  large.cells[i]=x<15?3:4
+ }
+ return {next:6,rooms:{0:base,1:workshop,2:large,3:race,4:small,5:hall}}
 }
 export function social({users,send,syncChat,planFile,saved,persist,profiles,records,catalog=()=>new Map()}){
  let world={next:2,rooms:{0:newRoom(0,null),1:newRoom(1,0)}}
@@ -23,11 +44,43 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
   // Las sesiones LAN se crean con identificadores temporales en cada arranque.
   if(!persist)for(const s of Object.values(r.spaces||{}))s.owner=null
  }
+ const report=reconcile(world,records,catalog())
+ world=report.world
+ const review=new Set(report.review.map(r=>r.room))
+ if(report.review.length)console.warn('Puestos para revisar antes de editar:',report.review.length)
+ let policy=world.rooms[0].policy??initial()
+ const role=p=>users.get(p.id)?.editor?'Admin':policy.members[p.id]?.role||'Miembro'
+ const nav=navigation(()=>world,(p,r,tile)=>!r.portals||r.portals.some(a=>a.tiles[0]===tile&&a.roles.includes(role(p))))
+ const destinations=(p,admin)=>{
+  const rights=effective(policy,p.id,admin)
+  return rights.build&&(rights.doors||rights.remove)?Object.values(world.rooms).map(r=>({id:r.id,name:r.name,rev:r.rev,w:Plan.of(r).w,h:Plan.of(r).h})):[]
+ }
+ const permits=(p,admin)=>({rights:effective(policy,p.id,admin),destinations:destinations(p,admin),...(admin?{labels,policy}:{})})
  const links=new Map(),doors=new Map()
  const room=p=>world.rooms[p.floor]
  const shape=p=>Plan.of(room(p))
+ const modular=p=>Plan.modular(p.floor,shape(p))
+ function spawn(){
+  const r=world.rooms[0],d=Plan.of(r)
+  if(!Plan.modular(0,d))return
+  const blocked=cover(r).blocked
+  const occupied=new Set([...users.values()].filter(u=>!u.person.floor).map(u=>Plan.index(u.person.x,u.person.y,d)))
+  const access=new Set(Object.keys(exits(world,0,'Admin')).map(Number))
+  const candidates=r.cells.map((_,i)=>i).filter(i=>Plan.walk(r.cells[i])&&i!==d.start&&!blocked.has(i)&&!access.has(i)&&!r.meetings.includes(r.areas[i]||7))
+  const dist=i=>Math.abs(i%d.w-d.start%d.w)+Math.abs(Math.floor(i/d.w)-Math.floor(d.start/d.w)+2)
+  candidates.sort((a,b)=>dist(a)-dist(b))
+  const [x,y]=Plan.center(candidates.find(i=>!occupied.has(i))??candidates[0]??d.start,d)
+  return [Math.max(18,Math.min(Plan.pixels(d).W-18,x)),y]
+ }
  // Capas del catálogo: lo que bloquea el paso y los escritorios extra de cada salón.
- const cover=r=>Plan.cover(r.items,catalog(),Plan.of(r))
+ // Evitar reconstruir las colisiones de todas las oficinas por cada paso.
+ const footprints=new WeakMap()
+ function cover(r){
+  if(footprints.has(r))return footprints.get(r)
+  const value=Plan.cover(r.items,catalog(),Plan.of(r))
+  if(!r.items?.some(code=>code>0))footprints.set(r,value)
+  return value
+ }
  const walkable=(r,i)=>Plan.walk(r.cells[i])&&!cover(r).blocked.has(i)
  const isDesk=(r,i)=>Number.isInteger(i)&&(Plan.desk(r.cells[i])||cover(r).desks.has(i))
  const locks=p=>{if(!doors.has(p.floor))doors.set(p.floor,{});return doors.get(p.floor)}
@@ -35,6 +88,9 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
  const zone=p=>Plan.zone(room(p).areas,p,room(p).meetings,shape(p))
  const tell=(id,data)=>{const u=users.get(id);if(u)send(u.ws,data)}
  const notice=(p,error)=>tell(p.id,{type:'warning',error})
+ const assigned=p=>Object.values(world.rooms).flatMap(r=>Object.entries(r.spaces||{}).filter(([,s])=>s.owner===p.id).map(([zone,s])=>{
+  return {room:r.id,roomName:r.name,name:s.name,zone:+zone,door:nav.first(p,r.id)}
+ }))
  const seats=puestos({profiles,records,users,send,room:id=>world.rooms[id],isDesk,save:persist,notice})
  // Serializar reservas con las publicaciones evita leer el plano a mitad de un traslado.
  let pending=Promise.resolve(),publishing=false
@@ -54,17 +110,21 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
   const {id,name,look,status}=p
   return {id,name,look,status,floor:p.floor,roomName:room(p).name}
  }
- function layout(p){
+ function connections(p){
   const r=room(p),gates={}
-  for(const [i,id] of Object.entries(r.gates))gates[i]=world.rooms[id].name
+  const triggers=exits(world,r.id,role(p))
+  for(const [i,a] of Object.entries(triggers))if(a.open&&a.anchor===+i)gates[i]=world.rooms[a.target].name
+  return {gates,triggers,accessAreas:portalList(r),doorTargets:r.gates,closedDoors:r.closedDoors||[],exitName:world.rooms[nav.back(p).from].name}
+ }
+ function layout(p){
+  const r=room(p)
   const d=Plan.of(r)
   const spaces=Object.fromEntries(Object.entries(r.spaces||{}).map(([key,s])=>[key,{...s,ownerName:s.owner?seats.directory().find(a=>a.id===s.owner)?.name:null}]))
-  return {spaces,size:{w:d.w,h:d.h,start:d.start},meetings:r.meetings,cells:r.cells,areas:r.areas,tiles:r.tiles||null,items:r.items||null,rev:r.rev,roomName:r.name,locks:locks(p),gates,
-   exitName:world.rooms[r.parent??1].name}
+  return {spaces,operation:r.operation,format:r.format||1,details:r.details||{},track:!!r.track,size:{w:d.w,h:d.h,start:d.start},meetings:r.meetings,cells:r.cells,areas:r.areas,tiles:r.tiles||null,items:r.items||null,rev:r.rev,roomName:r.name,locks:locks(p),...connections(p)}
  }
  function arrived(p){
   for(const u of users.values()){
-   if(u.person===p)send(u.ws,{type:'enter',...layout(p),...seats.state(p),people:here(p).map(v=>view(v.person,p.floor))})
+   if(u.person===p)send(u.ws,{type:'enter',mine:assigned(p),...layout(p),...seats.state(p),people:here(p).map(v=>view(v.person,p.floor))})
    else send(u.ws,{type:'floor',person:view(p,u.person.floor)})
   }
   routes()
@@ -92,7 +152,10 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
   }
  }
  function announce(p){
-  local(p,{type:'presence',id:p.id,mic:p.mic,cast:p.cast,look:p.look,desk:p.desk,tint:p.tint})
+  local(p,{type:'presence',id:p.id,mic:p.mic,cast:p.cast,look:p.look,desk:p.desk,tint:p.tint,scarf:p.scarf,sitting:p.sitting??null,racing:!!p.racing,checkpoint:p.checkpoint||0,lap:p.lap||null})
+ }
+ function release(p){
+  p.sitting=null;p.racing=false;p.checkpoint=0;p.lap=null;delete p.started
  }
  function leave(p){
   const keys=locks(p)
@@ -100,87 +163,182 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
    delete keys[k];local(p,{type:'locks',locks:keys})
   }
  }
+ function home(){const [x,y]=spawn()||[288,184];return {floor:0,x,y}}
  function join(p){
-  p.floor??=0
-  if(!room(p))Object.assign(p,{floor:0,x:288,y:184})
+  release(p);p.floor??=0
+  if(!room(p))Object.assign(p,home())
   p.mic=false;p.cast=false;p.tint??=0
-  if(p.floor&&(!inside(p,p.x,p.y)||!walkable(room(p),Plan.index(p.x,p.y,shape(p))))||locks(p)[zone(p)])Object.assign(p,{floor:0,x:288,y:184})
+  if(modular(p)&&(!inside(p,p.x,p.y)||!walkable(room(p),Plan.index(p.x,p.y,shape(p))))||locks(p)[zone(p)])Object.assign(p,home())
   seats.join(p)
-  return {...layout(p),...seats.state(p)}
+  return {mine:assigned(p),...layout(p),...seats.state(p)}
  }
  function moved(p,old){
+  if(p.sitting!=null){p.sitting=null;announce(p)}
+  if(p.racing&&room(p).track){
+   const {W,H}=Plan.pixels(shape(p))
+   const targets=[[65,H-91],[65,106],[W-65,106],[W-65,H-91],[W/2,H-91]]
+   const [x,y]=targets[p.checkpoint]
+   if(Math.hypot(p.x-x,p.y-y)<31){
+    if(++p.checkpoint===targets.length){
+     p.lap=Date.now()-p.started;p.racing=false;p.checkpoint=0;delete p.started
+    }
+    announce(p)
+   }
+  }
   if(zone(p)!==old){leave(p);if(p.cast){p.cast=false;announce(p)}syncChat(p)}
   routes()
  }
  function allowed(p,x,y){
-  if(p.floor&&!walkable(room(p),Plan.index(x,y,shape(p))))return false
+  if(p.racing&&!Plan.road(x,y,shape(p)))return false
+  if(modular(p)&&!walkable(room(p),Plan.index(x,y,shape(p))))return false
   const dest=zone({floor:p.floor,x,y})
   return !locks(p)[dest]||dest===zone(p)
  }
  function cross(p,m){
-  const r=room(p),tile=Plan.gate(p,r.cells,shape(p))
+  const r=room(p),d=shape(p),idx=Plan.index(p.x,p.y,d)
+  const edge=exits(world,p.floor,role(p))[idx]
+  const tile=edge?idx:Plan.gate(p,r.cells,d)
+  if(p.racing)return notice(p,'Bajá del auto antes de salir.')
   if(m.from!==p.floor||tile<0||tile!==m.tile)return notice(p,'Acercate a la puerta para cruzar.')
-  const next=tile===shape(p).start?r.parent??1:r.gates[tile]
+  const returning=tile===shape(p).start
+  if(!returning&&!edge?.open)return notice(p,'Esta puerta está deshabilitada o tu rol no tiene acceso.')
+  const entry=nav.back(p)
+  const next=returning?entry.from:edge.target
   const dest=world.rooms[next]
   if(!dest)return
   const there=Plan.of(dest)
-  const portal=next===r.parent?Number(Object.keys(dest.gates).find(k=>dest.gates[k]===p.floor)??there.start):there.start
-  const [x,y]=next===0&&portal===there.start?[288,276]:Plan.center(portal,there)
+  const portal=(returning?entry.tile:edge.arrival)??there.start
+  const [x,y]=!Plan.modular(next,there)&&portal===there.start?[288,276]:Plan.center(portal,there)
   const pos={x:Math.max(18,Math.min(Plan.pixels(there).W-18,x)),y,floor:next}
   if(locks(pos)[zone(pos)])return notice(p,'La sala está cerrada.')
-  leave(p);p.cast=false
+  nav.travel(p,edge?.anchor??tile,next,returning||edge.both)
+  leave(p);release(p);p.cast=false
   Object.assign(p,pos);seats.locate(p);arrived(p);syncChat(p)
  }
  // Forma nueva pedida al publicar: ancho × alto y un corrimiento de todo el contenido (dx, dy casillas).
- // La planta baja no cambia de forma. Devuelve null si el pedido no es válido.
+ // Para reemplazar el dibujo fijo se requiere la conversión explícita desde el constructor.
  function reshaped(r,m){
   const from=Plan.of(r),dx=m.mover?.dx??0,dy=m.mover?.dy??0
   const w=m.ancho??from.w,h=m.alto??from.h
-  if(!r.id)return w===from.w&&h===from.h&&!dx&&!dy?{from,to:from,dx,dy}:null
+  if(!Plan.modular(r.id,from)&&!m.campus)return w===from.w&&h===from.h&&!dx&&!dy?{from,to:from,dx,dy}:null
   if(w<from.w||h<from.h||!Plan.fits(w,h)||!Number.isInteger(dx)||!Number.isInteger(dy))return null
   const start=Plan.remap(from.start,from,Plan.shape(w,h),dx,dy)
   return start<0?null:{from,to:Plan.shape(w,h,start),dx,dy}
  }
- function publish(p,m){
+ function changePermissions(p,m){
+  if(users.get(p.id)?.person!==p||!users.get(p.id)?.editor)return notice(p,'Solo administración puede modificar los permisos.')
+  let next
+  try{next=updateRights(policy,m,new Set(seats.directory().map(a=>a.id)))}
+  catch(e){return notice(p,e.message)}
+  const copy=structuredClone(world)
+  next.audit=[{actor:p.name,target:m.member?seats.directory().find(a=>a.id===m.member)?.name:m.role,
+   role:m.role,at:Date.now(),rules:m.member?next.members[m.member].rules:next.roles[m.role]},...(policy.audit||[])].slice(0,40)
+  copy.rooms[0].policy=next
+  copy.rooms[0].epoch=(world.rooms[0].epoch||0)+1
+  function apply(){
+   world=copy;policy=next
+   for(const {person:q,editor} of users.values())tell(q.id,{type:'rights',...permits(q,editor),...connections(q)})
+  }
+  if(persist)return persist(copy,new Map(),p,0).then(apply)
+  try{
+   if(planFile){writeFileSync(planFile+'.tmp',JSON.stringify(copy));renameSync(planFile+'.tmp',planFile)}
+   apply()
+  }catch{notice(p,'No se pudieron guardar los permisos.')}
+ }
+ function publish(p,m,host){
   const r=room(p)
+  if(users.get(p.id)?.person!==p)return
+  if(m.format===2&&r.items?.some((code,i)=>code>0&&!catalog().has(code)&&m.items?.[i]===code))
+   return notice(p,'Hay piezas del catálogo que todavía no están disponibles.')
+  if(review.has(r.id))return notice(p,'Hay reservas ambiguas en este salón. Revisá las asignaciones antes de publicar.')
+  if(r.track)return notice(p,'La pista tiene un plano protegido.')
+  if(r.format===2&&m.format!==2)return notice(p,'Actualizá Nexo antes de editar este plano.')
   if(m.rev!==r.rev||m.floor!==r.id)return notice(p,'Cambió el plano. Volvé a abrir el constructor.')
+  if(m.campus&&(!host||r.id||Plan.modular(0,Plan.of(r))||m.ancho!==40||m.alto!==24||Object.keys(r.gates).length||Object.values(r.spaces||{}).some(s=>s.owner)))return notice(p,'Revisá la planta baja y las asignaciones antes de convertirla.')
   const s=reshaped(r,m)
   if(!s)return notice(p,'Ese tamaño no entra: va de '+Plan.limits.min.join(' × ')+' a '+Plan.limits.max.join(' × ')+' casillas y la entrada tiene que quedar adentro.')
   const d=s.to
   if(!Array.isArray(m.cells)||!Array.isArray(m.areas)||m.cells.length!==d.size||
    [m.tiles,m.items].some(layer=>layer!=null&&!Array.isArray(layer)))return notice(p,'Plano incompleto.')
-  const layers=r.id?Plan.cleanLayers(m.cells,m.tiles,m.items,catalog(),d):m.tiles?.some(Boolean)||m.items?.some(Boolean)?null:{}
+  const layers=Plan.modular(r.id,d)?Plan.cleanLayers(m.cells,m.tiles,m.items,catalog(),d):m.tiles?.some(Boolean)||m.items?.some(Boolean)?null:{}
+  if(layers&&m.format===2)for(const k of ['tiles','items']){
+   const prev=Plan.reshape(r[k]||[],s.from,d,s.dx,s.dy)
+   if(m[k]?.some((code,i)=>code>0&&(!catalog().has(code)||catalog().get(code).archived&&code!==prev[i])))
+    return notice(p,'El catálogo cambió. Quitá las piezas retiradas antes de publicar.')
+  }
   if(!layers)return notice(p,'Revisá los elementos del catálogo: no pueden superponerse ni tapar puertas, muebles o la entrada.')
-  if(!Plan.valid(m.cells,m.areas,undefined,d)||!Plan.valid(m.cells,m.areas,Plan.cover(layers.items,catalog(),d).blocked,d)||m.cells.some((v,i)=>v>=60&&m.areas[i]||!r.id&&v!==1&&v!==61))return notice(p,'Revisá los accesos, las puertas y los caminos.')
+  if(!Plan.valid(m.cells,m.areas,undefined,d)||!Plan.valid(m.cells,m.areas,Plan.cover(layers.items,catalog(),d).blocked,d)||m.cells.some((v,i)=>v>=60&&m.areas[i]||!Plan.modular(r.id,d)&&v!==1&&v!==61))return notice(p,'Revisá los accesos, las puertas y los caminos.')
   if(here(p).some(u=>u.person.mic||u.person.cast)||Object.keys(locks(p)).length)
    return notice(p,'Apaguen la voz y las pantallas en este salón y abran las salas antes de publicar.')
   const copy=structuredClone(world),edit=copy.rooms[r.id]
-  const removed=new Set()
-  function drop(id){
-   removed.add(id)
-   for(const n of Object.values(copy.rooms[id].gates))drop(n)
-   delete copy.rooms[id]
+  if(m.format===2){
+   edit.format=2
+   edit.operation={actor:p.id,id:typeof m.operation==='string'&&/^[a-f0-9-]{36}$/.test(m.operation)?m.operation:randomUUID()}
   }
-  // Las puertas se guardan por casilla: si el salón cambió de forma, cada una se busca en su lugar nuevo.
-  const gates={}
-  for(const [i,id] of Object.entries(r.gates)){
-   const j=Plan.remap(Number(i),s.from,d,s.dx,s.dy)
-   if(j<0||!(m.cells[j]>=60)){
-    if(!m.confirmRemoval)return notice(p,'Confirmá que querés quitar ese salón.')
-    drop(id)
-   }else gates[j]=id
+  copy.rooms[0].epoch=(world.rooms[0].epoch||0)+1
+  const removed=new Set(),affected=new Set()
+  const rights=effective(policy,p.id,host)
+  const mayEdit=rights.build&&rights.doors
+  if(m.portals!==undefined){
+   try{installPortals(copy,edit,r,m,s,mayEdit,newRoom)}catch(e){return notice(p,e.message)}
+  }else{
+   if(r.portals)return notice(p,'Actualizá Nexo para editar los accesos.')
+   const gates={},closed=new Set()
+   for(const [i,id] of Object.entries(r.gates)){
+    const j=Plan.remap(Number(i),s.from,d,s.dx,s.dy)
+    if(j<0||m.cells[j]<60){
+     if(!mayEdit&&m.deleteRoom?.id!==id)return notice(p,'No podés eliminar puertas.')
+     continue
+    }
+    if(m.puertas?.[j]!=null){
+     if(!mayEdit)return notice(p,'No podés reemplazar puertas.')
+     continue
+    }
+    gates[j]=id
+    if(!enabled(r,i))closed.add(j)
+   }
+   edit.gates=gates
+   edit.closedDoors=[...closed]
+   edit.cells=m.cells.slice()
+   for(const [i,v] of m.cells.entries())if(v>=60&&!Object.hasOwn(edit.gates,i)){
+    const dest=m.doorTargets?.[i]
+
+    if(!mayEdit)return notice(p,'No podés crear puertas.')
+    if(dest!=null){
+     if(!Number.isInteger(dest)||dest===r.id||!copy.rooms[dest]||dest>=world.next)
+      return notice(p,'Elegí otro salón existente.')
+     edit.gates[i]=dest
+     continue
+    }
+    const id=copy.next++,size=m.puertas?.[i]
+    if(size!=null&&(!Array.isArray(size)||size.length!==2||!Plan.fits(...size)))return notice(p,'Tamaño de salón inválido.')
+    const track=Array.isArray(m.trackDoors)&&m.trackDoors.includes(i)
+    edit.gates[i]=id
+    const child=copy.rooms[id]=newRoom(id,r.id,track?[22,12]:Array.isArray(size)?size:null)
+    if(track){child.track=true;child.name='Circuito';child.meetings=[]}
+    if(typeof m.doorNames?.[i]==='string'&&m.doorNames[i].trim())child.name=m.doorNames[i].trim().slice(0,24)
+   }
+   if(m.closedDoors!==undefined){
+    if(!Array.isArray(m.closedDoors)||m.closedDoors.some(i=>!Number.isInteger(i)||!Object.hasOwn(edit.gates,i)))return notice(p,'Revisá las puertas deshabilitadas.')
+    const next=new Set(m.closedDoors.filter(i=>Object.hasOwn(edit.gates,i)))
+    if(!mayEdit&&(edit.closedDoors.length!==next.size||edit.closedDoors.some(i=>!next.has(i))))return notice(p,'No podés cambiar el estado de las puertas.')
+    edit.closedDoors=[...next]
+   }
   }
-  edit.gates=gates
+  if(m.deleteRoom){
+   if(!Object.hasOwn(world.rooms,m.deleteRoom.id))return notice(p,'Ese salón ya no existe.')
+   if(!rights.build||!rights.remove)return notice(p,'No podés eliminar salones.')
+   if(m.deleteRoom.name!=null&&m.deleteRoom.name!==world.rooms[m.deleteRoom.id].name)return notice(p,'Cambió el salón a eliminar. Actualizá el plano.')
+   try{deleteRoom(copy,edit,m.deleteRoom,removed,affected)}
+   catch(e){return notice(p,e.message)}
+  }
+  if([...removed].some(id=>review.has(id)))return notice(p,'Hay reservas pendientes de revisión.')
+  if([...removed].some(id=>Object.values(world.rooms[id].spaces||{}).some(s=>s.owner)))return notice(p,'Liberá las asignaciones de los salones afectados antes de borrar.')
   if([...users.values()].some(u=>removed.has(u.person.floor)))return notice(p,'Todavía hay personas dentro del salón que querés quitar.')
-  for(const [i,v] of m.cells.entries())if(v>=60&&!edit.gates[i]){
-   const id=copy.next++,size=m.puertas?.[i]
-   if(size!=null&&(!Array.isArray(size)||size.length!==2||!Plan.fits(...size)))return notice(p,'Tamaño de salón inválido.')
-   edit.gates[i]=id;copy.rooms[id]=newRoom(id,r.id,Array.isArray(size)?size:null)
-  }
   if(Object.keys(copy.rooms).length>24)return notice(p,'Máximo de 24 salones.')
-  if(!Array.isArray(m.meetings)||m.meetings.length>32||!m.meetings.every(i=>Number.isInteger(i)&&i>=1&&i<=32&&(i!==7||r.id)))return notice(p,'Configuración de reunión inválida.')
+  if(!Array.isArray(m.meetings)||m.meetings.length>32||!m.meetings.every(i=>Number.isInteger(i)&&i>=1&&i<=32&&(i!==7||Plan.modular(r.id,d))))return notice(p,'Configuración de reunión inválida.')
   edit.meetings=[...new Set(m.meetings)]
-  edit.cells=m.cells;edit.areas=m.areas;edit.rev++
+  edit.areas=m.areas;edit.rev++
   if(layers.items){edit.tiles=layers.tiles;edit.items=layers.items}
   if(d.w===18&&d.h===8&&d.start===Plan.base.start){delete edit.ancho;delete edit.alto;delete edit.entrada}
   else Object.assign(edit,{ancho:d.w,alto:d.h,entrada:d.start})
@@ -192,11 +350,17 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
     return notice(p,'Espacio inválido.')
    const owner=value.owner||null
    if(owner&&id===7&&value.kind!=='office')return notice(p,'Para asignar un escritorio pintá una zona en el plano.')
-   if(owner&&id!==7&&(value.kind==='common'||!edit.areas.includes(id)&&!(id<=6&&!r.id)))return notice(p,'Pintá el espacio antes de asignarlo.')
-   edit.spaces[id]={name:value.name.trim().slice(0,32),kind:value.kind,owner}
+   if(owner&&id!==7&&(value.kind==='common'||!edit.areas.includes(id)&&!(id<=6&&!Plan.modular(r.id,d))))return notice(p,'Pintá el espacio antes de asignarlo.')
+   const uid=r.spaces?.[key]?.uid
+   edit.spaces[id]={name:value.name.trim().slice(0,32),kind:value.kind,owner,...(uid||m.format===2?{uid:uid||randomUUID()}:{})}
   }
   let changes
-  try{changes=seats.remap(edit,removed)}catch(e){return notice(p,e.message)}
+  try{
+   verifyPortals(copy,edit,s,catalog(),affected)
+   edit.details=metadata(m.details,edit,catalog())
+   if(!host)authorize(m.portals?{...r,cells:r.cells.map(v=>v>=60?v%10:v)}:r,edit,s,p.id,effective(policy,p.id,false),catalog(),removed)
+   changes=seats.remap(edit,removed)
+  }catch(e){return notice(p,e.message)}
   if(persist){
    publishing=true
    return persist(copy,changes,p,r.id).then(apply).finally(()=>{publishing=false})
@@ -209,19 +373,26 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
   function apply(){
    world=copy
    seats.update(changes)
+   for(const {person:q,editor} of users.values()){
+    nav.remap(q,r.id,s)
+    tell(q.id,{type:'mine',mine:assigned(q),destinations:destinations(q,editor),...connections(q)})
+    if(affected.has(q.floor))tell(q.id,{type:'plan',...layout(q),by:p.id})
+   }
    for(const i of removed)doors.delete(i)
    // Quien está adentro se corre junto con el contenido, y su escritorio también.
    for(const {person:q} of here(p)){
-    if(s.dx||s.dy){q.x+=s.dx*32;q.y+=s.dy*32}
+    if(q.sitting!=null){q.sitting=null;announce(q)}
+    if(m.campus)Object.assign(q,home())
+    else if(s.dx||s.dy){q.x+=s.dx*32;q.y+=s.dy*32}
    }
-   local(p,{type:'plan',...layout(p),by:p.id})
+   for(const {person:q} of here(p))tell(q.id,{type:'plan',...layout(q),by:p.id})
    for(const {person:q} of here(p)){
     if(s.dx||s.dy)announce(q)
-    if(q.floor&&(!Plan.inside(q.x,q.y,d)||!walkable(edit,Plan.index(q.x,q.y,d)))){
+    if(modular(q)&&(!Plan.inside(q.x,q.y,d)||!walkable(edit,Plan.index(q.x,q.y,d)))){
      ;[q.x,q.y]=Plan.center(d.start,d)
      q.x=Math.max(18,Math.min(Plan.pixels(d).W-18,q.x))
     }
-    if(q.floor)local(p,{type:'floor',person:view(q,p.floor)})
+    if(modular(q))local(p,{type:'floor',person:view(q,p.floor)})
     syncChat(q)
    }
    routes()
@@ -232,8 +403,24 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
  function handle(p,m,host){
   const id=p.id,z=zone(p),locks=keysFor(p),cells=room(p).cells
   if(publishing&&['floor','media','lock'].includes(m.type))return notice(p,'Se está guardando el plano. Intentá en un momento.')
-  if(m.type==='directory'&&host)return tell(p.id,{type:'directory',directory:seats.directory()})
-  if(m.type==='plan'&&!host)return notice(p,'Solo administración puede publicar espacios y asignar puestos.')
+  if(m.type==='directory'&&(host||effective(policy,p.id,false).assign))return tell(p.id,{type:'directory',directory:seats.directory()})
+  if(m.type==='rights'&&host)return write(p,()=>changePermissions(p,m))
+  if(m.type==='sit'){
+   const r=room(p),i=m.seat
+   if(p.sitting!=null)p.sitting=null
+   else{
+    const seat=cover(r).seats.get(i)
+    if(!seat)return notice(p,'Acercate a un asiento libre.')
+    const {x,y}=seat
+    if(Math.hypot(p.x-x,p.y-y)>48||here(p).some(u=>u.person.sitting===i)||zone({...p,x,y})!==z)return notice(p,'El asiento está ocupado o fuera de tu espacio.')
+    p.sitting=i
+   }
+   announce(p);return
+  }
+  if(m.type==='race'&&room(p).track){
+   if(!p.racing&&(!Plan.road(p.x,p.y,shape(p))||Math.hypot(p.x-Plan.pixels(shape(p)).W/2,p.y-(Plan.pixels(shape(p)).H-91))>45))return notice(p,'Acercate a la línea de salida.')
+   p.racing=!p.racing;p.started=Date.now();p.lap=null;p.checkpoint=0;announce(p);return
+  }
   if(m.type==='signal'){
    const pipe=[...links.values()].find(s=>s.key===m.key)
    if(!pipe||![pipe.from,pipe.to].includes(id)||typeof m.data!=='object'||!m.data)return
@@ -241,7 +428,7 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
    tell(other,{type:'signal',key:pipe.key,data:m.data})
   }else if(m.type==='floor'){
    cross(p,m)
-  }else if(m.type==='lock'&&z&&z!==(p.floor?7:5)){
+  }else if(m.type==='lock'&&z&&z!==(modular(p)?7:5)){
    if(locks[z]&&locks[z]!==id)return notice(p,'Solo quien cerró la sala puede abrirla.')
    if(locks[z])delete locks[z];else locks[z]=id
    local(p,{type:'locks',locks})
@@ -254,10 +441,11 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
    if(Number.isInteger(m.look)&&m.look>=0&&m.look<12)p.look=m.look
    if(m.look!==undefined)announce(p)
    if(m.desk!==undefined||m.style||m.tint!==undefined)return write(p,()=>seats.change(p,m))
-  }else if(m.type==='plan'&&host){
-   return write(p,()=>publish(p,m))
+  }else if(m.type==='plan'){
+   if(!host&&m.format!==2)return notice(p,'Solo administración puede publicar espacios y asignar puestos.')
+   return write(p,()=>publish(p,m,host))
   }
  }
  const keysFor=locks
- return {rename:seats.rename,near,allowed,inside,join,moved,zone,handle,routes,leave,view,local,locked:(x,y)=>!!locks({floor:0})[zone({x,y,floor:0})]}
+ return {spawn,inUse:code=>Object.values(world.rooms).some(r=>r.items?.includes(code)||r.tiles?.includes(code)),permits,rename:seats.rename,near,allowed,inside,join,moved,zone,handle,routes,leave,view,local,locked:(x,y)=>!!locks({floor:0})[zone({x,y,floor:0})]}
 }

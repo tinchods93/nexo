@@ -3,16 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2234%22%20height%3D%2234%22%20viewBox%3D%220%200%2032%2032%22%20shape-rendering%3D%22crispEdges%22%3E%3Cpath%20fill%3D%22%23ae94ff%22%20d%3D%22M2%209h4V5h6v4h4v4h4V5h10v19h-4v4h-6v-4h-4v-4h-4v8H2z%22%2F%3E%3Cpath%20fill%3D%22%237451ec%22%20d%3D%22M2%2018h10v10H2zm14-5h4v4h6v7h-6v-4h-4z%22%2F%3E%3Cpath%20fill%3D%22%235cf2c2%22%20d%3D%22M22%203h8v8h-8z%22%2F%3E%3C%2Fsvg%3E">
+<link rel="icon" href="/nexo.svg" type="image/svg+xml">
 <title>Nexo Equipo · Oficina central</title>
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/welcome.css">
 </head>
 <body class="joining">
 <header>
- <div class="brand"><svg width="34" height="34" viewBox="0 0 32 32" shape-rendering="crispEdges"><path fill="#ae94ff" d="M2 9h4V5h6v4h4v4h4V5h10v19h-4v4h-6v-4h-4v-4h-4v8H2z"/><path fill="#7451ec" d="M2 18h10v10H2zm14-5h4v4h6v7h-6v-4h-4z"/><path fill="#5cf2c2" d="M22 3h8v8h-8z"/></svg>Nexo <span>Equipo</span></div>
+ <div class="brand"><span class="nexoMark" aria-hidden="true"><img src="/nexo.svg" alt=""></span>Nexo <span>Equipo</span></div>
  <div class="location"><i data-icon="pin"></i><span id="area">Oficina central</span></div>
  <button class="liveOnly" id="floorSwitch">Ir a la escalera</button>
  <button class="liveOnly" id="build" hidden>Construir</button>
+ <button class="liveOnly" id="decorate" hidden>Decorar</button><span class="liveOnly" id="actions"></span>
  <span class="space"></span>
  <span class="pill" id="connection" role="status">Red local</span>
  <button class="liveOnly" id="invite" hidden><i data-icon="link"></i>Invitar</button>
@@ -20,11 +22,10 @@
 </header>
 <main>
  <section id="map" aria-label="Mapa de la oficina">
-  <div id="world"><canvas width="576" height="324" id="stage"></canvas></div>
+  <div id="world"><canvas width="576" height="324" id="stage"></canvas><div id="spaceOwners"></div></div>
   <div class="liveOnly" id="roomBar"><button id="door" hidden></button><span id="audience"></span><button id="hear" hidden>Activar sonido</button></div>
   <div id="screenView" hidden><div class="row"><b id="presenter"></b><button id="nextVideo" hidden>Siguiente</button><button id="expand">Ampliar</button><button id="minimize">Ocultar</button></div><video autoplay muted playsinline></video></div>
   <div id="toast" role="status" hidden></div>
-  <div id="welcome"><div><b>Oficina central</b><span>Elegí tu personaje para entrar</span></div></div>
   <footer class="liveOnly">
    <div class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> o clic para moverte</div>
    <div id="reactBox" hidden></div>
@@ -35,23 +36,51 @@
     <button id="chat"><i data-icon="chat"></i>Chat <span id="unread" hidden></span></button>
     <button id="react" title="Reacciones" aria-label="Reacciones"><i data-icon="smile"></i></button>
    </nav>
-   <div id="zoom"><button id="minus" title="Alejar" aria-label="Alejar"><i data-icon="minus"></i></button><button id="center" title="Centrar mapa" aria-label="Centrar mapa"><i data-icon="center"></i></button><button id="plus" title="Acercar" aria-label="Acercar"><i data-icon="plus"></i></button></div>
+   <div id="zoom"><button id="pan" title="Mover mapa · Esc para volver" aria-label="Mover mapa" aria-pressed="false"><i data-icon="hand"></i></button><button id="minus" title="Alejar" aria-label="Alejar"><i data-icon="minus"></i></button><button id="center" title="Centrar mapa" aria-label="Centrar mapa"><i data-icon="center"></i></button><button id="plus" title="Acercar" aria-label="Acercar"><i data-icon="plus"></i></button></div>
   </footer>
  </section>
- <section id="lobby">
-  <form id="enter">
-   <div class="preview"><div class="sky"></div><div class="grass"></div><img id="hero" alt="Personaje elegido"><b id="heroName">Vos</b></div>
-   <div class="entry">
-    <h1>Entrá a la oficina</h1>
-    <button class="primary" type="button" id="google">Entrar con Google</button>
-    <label for="name">Tu nombre</label>
-    <input id="name" name="name" placeholder="¿Cómo te llaman?" autocomplete="nickname" maxlength="22" required>
-    <div class="row"><label>Tu personaje</label><button type="button" id="shuffle" title="Elegir al azar"><i data-icon="shuffle"></i>Al azar</button></div>
-    <div id="looks" role="group" aria-label="Elegí tu personaje"></div>
+ <section id="lobby" aria-label="Bienvenida a Nexo" data-mode="loading" data-intro="waiting">
+  <div class="night" aria-hidden="true">
+   <i></i><i></i><i></i><i></i><i></i><i></i>
+   <div class="ripples"><b></b><b></b><b></b><b></b></div>
+   <img id="landscape" src="/atardecer.png" alt="" fetchpriority="high">
+  </div>
+  <div class="arrival">
+   <h1>
+    <span class="nexoMark" aria-hidden="true"><img src="/nexo.svg" alt=""><span class="glow"></span></span>
+    <svg class="wordmark" role="img" aria-label="Nexo" viewBox="0 0 68 17" fill="currentColor" fill-rule="evenodd">
+     <path transform="scale(.97 1)" d="M0 0h4v1h1v1h1v1h1v1h1v1h1v1h1v1h1v1h1v1h1v1h1V0h4v17h-4v-1h-1v-1h-1v-1h-1v-1h-1v-1H9v-1H8v-1H7v-1H6V8H5V7H4v10H0Z"/>
+     <path transform="translate(3 0) scale(.9 1)" d="M24 4h7v1h2v1h1v2h1v3h-1v.6H24v1.2h1v.9h8v.8h1v1.5h-1v1h-9v-1h-2v-1h-1v-1h-1V8h1V6h1V5h2Zm1.5 3v1H24.5v1.2H31V8h-1V7Z"/>
+     <path d="M37 4h4v1h1v1h1v1h2V6h1V5h1V4h4.5v3h-1v1h-1v1h-1v1h-1v1h1v1h1v1h1v1h1v3H47v-1h-1v-1h-1v-1h-2v1h-1v1h-1v1h-4v-3h1v-1h1v-1h1v-1h1v-1h-1V9h-1V8h-1V7h-1Z"/>
+     <path d="M58 4h6v1h2v1h1v2h1v5h-1v2h-1v1h-2v1h-6v-1h-2v-1h-1v-2h-1V8h1V6h1V5h2Zm1 3v1h-1v5h1v1h4v-1h1V8h-1V7Z"/>
+    </svg>
+   </h1>
+   <p class="tagline">Tu oficina virtual</p>
+   <div class="signin">
+    <button type="button" id="google" hidden>
+     <svg aria-hidden="true" viewBox="0 0 24 24">
+      <path fill="#4285f4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.76h3.57c2.09-1.92 3.27-4.75 3.27-8.09Z"/>
+      <path fill="#34a853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.76c-.98.66-2.23 1.05-3.71 1.05-2.86 0-5.29-1.93-6.16-4.53H2.15v2.84A11 11 0 0 0 12 23Z"/>
+      <path fill="#fbbc05" d="M5.84 14.1a6.6 6.6 0 0 1 0-4.2V7.06H2.15a11 11 0 0 0 0 9.88Z"/>
+      <path fill="#ea4335" d="M12 5.37c1.62 0 3.07.56 4.21 1.65l3.15-3.15A10.56 10.56 0 0 0 12 1a11 11 0 0 0-9.85 6.06L5.84 9.9C6.71 7.3 9.14 5.37 12 5.37Z"/>
+     </svg>
+     Continuar con Google
+    </button>
+    <p id="loadingOffice" role="status">Cargando Nexo…</p>
+    <button type="button" id="retryLogin" hidden>Reintentar</button>
+    <form id="enter" hidden>
+     <label for="name">Tu nombre</label>
+     <input id="name" name="name" placeholder="¿Cómo te llaman?" autocomplete="nickname" maxlength="22" required>
+     <div id="setupAvatar" hidden>
+      <div class="row"><label>Tu personaje</label><button type="button" id="shuffle" title="Elegir al azar"><i data-icon="shuffle"></i>Al azar</button></div>
+      <div id="looks" role="group" aria-label="Elegí tu personaje"></div>
+     </div>
+     <button type="submit" id="join">Entrar <i data-icon="arrow"></i></button>
+     <label id="localRole" hidden><input type="checkbox" id="member"> Probar como miembro</label>
+    </form>
     <p id="error" role="alert" hidden></p>
-    <button class="primary" type="submit" id="join">Entrar <i data-icon="arrow"></i></button>
    </div>
-  </form>
+  </div>
  </section>
  <aside hidden>
   <div class="panelTitle"><h2 id="title"></h2><button id="close" aria-label="Cerrar"><i data-icon="x"></i></button></div>
@@ -66,42 +95,11 @@
    </section>
    <form id="compose"><div class="writing"><textarea rows="2" maxlength="600" placeholder="Escribí un mensaje…" aria-label="Mensaje"></textarea><button id="addEmoji" type="button" title="Insertar emoji" aria-label="Insertar emoji" aria-expanded="false"><i data-icon="smile"></i></button></div><button class="primary" aria-label="Enviar mensaje"><i data-icon="send"></i></button></form>
   </section>
-  <section id="account" hidden><div class="row" id="identity"></div><div id="rename" class="authOnly"><h3>Tu nombre</h3><div class="row"><input id="newName" maxlength="22" aria-label="Tu nombre"><button id="saveName" type="button">Guardar</button></div></div><h3>Tu personaje</h3><div id="changeLook"></div><h3>Tu escritorio</h3><div id="personal"></div><h3>Tu estado</h3><div id="states"></div><button id="leave"><i data-icon="leave"></i>Salir de la oficina</button></section>
-  <section id="builder" hidden>
-   <div class="row"><b>Editar salón</b><button id="undo">Deshacer</button></div><div id="editorTabs"><button data-tab="mode">Espacios</button><button data-tab="surface">Diseño</button><button data-tab="gate">Puertas</button></div><div id="editorBody">
-   <input maxlength="24" aria-label="Nombre del salón" id="roomName">
-   <p id="buildGuide">Arrastrá para pintar. Las puertas crean otro salón al publicar.</p>
-   <div id="roomSize">
-    <h3>Tamaño del salón</h3>
-    <div class="dimensions"><label>Ancho<input id="roomWidth" type="number" min="6" max="40" value="18"></label><label>Alto<input id="roomHeight" type="number" min="4" max="24" value="8"></label></div>
-    <button id="grow">Ampliar a la derecha y abajo</button>
-    <h3>Correr todo una casilla</h3>
-    <div id="shift"><button data-x="-1" data-y="0" aria-label="Mover todo hacia izquierda">←</button><button data-x="0" data-y="-1" aria-label="Mover todo hacia arriba">↑</button><button data-x="0" data-y="1" aria-label="Mover todo hacia abajo">↓</button><button data-x="1" data-y="0" aria-label="Mover todo hacia derecha">→</button></div>
-   </div>
-   <div id="doorSize"><h3>Tamaño del nuevo salón</h3><div class="dimensions"><label>Ancho<input id="doorWidth" type="number" min="6" max="40" value="18"></label><label>Alto<input id="doorHeight" type="number" min="4" max="24" value="8"></label></div><small>De 6 × 4 a 40 × 24 casillas. Elegí antes de colocar cada puerta.</small></div>
-   <div id="spacesPanel">
-    <div class="row"><select id="spaceSelect" aria-label="Espacio"></select><button id="addSpace">+ Nuevo</button></div>
-    <label>Nombre<input id="spaceName" maxlength="32" placeholder="Ej. Producto"></label>
-    <label>Uso<select id="spaceKind"><option value="common">Espacio común</option><option value="office">Oficina de…</option><option value="desk">Escritorio de…</option></select></label>
-    <label id="ownerField">Asignar a<select id="spaceOwner"></select></label>
-    <label class="meetingCheck"><input type="checkbox" id="spaceMeeting"> Reunión · voz, chat y pantalla</label>
-    <div class="row"><button id="paintSpace">Pintar zona</button><button id="eraseSpace">Borrar zona</button><button id="deleteSpace">Eliminar</button></div>
-    <p id="spaceHint"></p>
-   </div>
-   <h3 id="meetingHeading">Reuniones activas por espacio</h3><div id="meetingModes"></div><div id="kit">
-    <h3>Objetos y color</h3><div id="paintColors" class="colors"></div>
-    <div id="pieceActions" class="tools"></div>
-    <p id="pieceHint">Elegí una pieza y hacé clic en el suelo.</p>
-    <div id="pieces" class="tools"></div>
-    <h3>Ambientes editables</h3><div class="tools" id="templates"></div>
-   </div><div id="tools"></div>
-   </div><p id="planInfo" role="status"></p>
-   <button class="primary" id="publish">Publicar plano</button>
-   <div class="row"><button id="emptyLot">Vaciar</button><button id="restore">Plano inicial</button><button id="discard">Cancelar</button></div>
-  </section>
+  <section id="account" hidden><div class="row" id="identity"></div><div id="rename" class="authOnly"><h3>Tu nombre</h3><div class="row"><input id="newName" maxlength="22" aria-label="Tu nombre"><button id="saveName" type="button">Guardar</button></div></div><h3>Tu personaje</h3><div id="changeLook"></div><h3>Personalización</h3><div id="personal"></div><h3>Tu estado</h3><div id="states"></div><button id="leave"><i data-icon="leave"></i>Salir de la oficina</button></section>
+  <section id="builder" hidden></section>
   <section id="share" hidden><h3 id="shareTitle">Invitar por red local</h3><p class="lan">Compartí el enlace con quienes estén en tu misma red de confianza.</p><input id="url" readonly aria-label="Enlace de invitación"><button class="primary" id="copy">Copiar enlace LAN</button><p class="hint lan">El enlace cambia cada vez que reiniciás el servidor. Cualquiera que lo tenga y esté en la red puede entrar a la oficina.</p><p class="hint web" hidden>Compartilo en privado. Cualquiera que tenga el enlace puede entrar a la oficina.</p><h3 class="lan">Por Internet</h3><p class="lan">Abrí Iniciar Internet.cmd en esta PC y copiá la invitación desde el panel.</p><a class="lan" id="remotePanel" style="color:var(--mint)" target="_blank" rel="noreferrer">Abrir panel de Internet ↗</a></section>
  </aside>
 </main>
-<script src="/art.js"></script><script src="/rooms.js"></script><script src="/plan.js"></script><script src="/studio.js"></script><script src="/desks.js"></script><script src="/media.js"></script><script src="/office.js"></script>
+<script src="/art.js"></script><script src="/rooms.js"></script><script src="/plan.js"></script><script src="/studio.js"></script><script src="/desks.js"></script><script src="/media.js"></script><script src="/media-controls.js"></script><script src="/session.js"></script><script src="/office.js"></script><script type="module" src="/assets/main.js"></script>
 </body>
 </html>

@@ -1,6 +1,7 @@
 // Sprites y mobiliario de Nexo. Coordenadas en píxeles del mundo.
 const W=576,H=324,scene=document.createElement('canvas')
-scene.width=W; scene.height=H
+// ensureBase() prepara la planta fija al entrar en ella.
+scene.width=scene.height=0
 let g=scene.getContext('2d'), seed=811
 const ink='#242243',shade='#21174738',cream='#fff5d5',objects=[],walls=[]
 const rand=n=>{ seed=seed*16807%2147483647;return seed%n }

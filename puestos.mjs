@@ -1,4 +1,4 @@
-const limits={monitor:5,chair:4,wood:4,plant:4,extra:6,rug:5,tint:6}
+const limits={monitor:5,chair:4,wood:4,plant:4,extra:6,rug:5,tint:6,scarf:7}
 function styleOf(input){
  const result={}
  for(const [key,max] of Object.entries(limits)){
@@ -19,7 +19,7 @@ export function puestos({profiles=[],records=[],users,send,room,isDesk,save,noti
  function locate(p){
   const rec=data(p.id)
   p.desk=rec.room===p.floor?rec.seat:null
-  p.tint=rec.style.tint??p.tint
+  p.tint=rec.style.tint??p.tint;p.scarf=rec.style.scarf??0
  }
  function join(p){
   names.set(p.id,p.name)
@@ -43,7 +43,7 @@ export function puestos({profiles=[],records=[],users,send,room,isDesk,save,noti
   for(const [id,r] of changes)seats.set(id,r)
   for(const {person:p} of users.values())locate(p)
   for(const {person:p,ws,editor} of users.values()){
-   send(ws,{type:'desks',...state(p),...(editor?{directory:directory()}:{})})
+   send(ws,{type:'desks',scarves:Object.fromEntries([...users].filter(([,u])=>u.person.floor===p.floor).map(([id,u])=>[id,u.person.scarf])),...state(p),...(editor?{directory:directory()}:{})})
   }
  }
  // Una zona de escritorio contiene un único anclaje. La asignación viaja con el plano.
@@ -61,9 +61,9 @@ export function puestos({profiles=[],records=[],users,send,room,isDesk,save,noti
    if(assigned.has(id)||prev.room!=null&&prev.room!==edit.id)throw Error('Esa persona ya tiene un puesto. Liberalo antes de trasladarla.')
    const anchors=[]
    for(const [i,v] of edit.areas.entries())if(v===+key&&isDesk(edit,i))anchors.push(i)
-   if(anchors.length!==1)throw Error('Pintá un solo escritorio dentro del espacio asignado, incluida su esquina superior izquierda.')
+   if(anchors.length!==1&&!edit.format)throw Error('Pintá un solo escritorio dentro del espacio asignado, incluida su esquina superior izquierda.')
    assigned.add(id)
-   changes.set(id,{room:edit.id,seat:anchors[0],style:prev.style})
+   changes.set(id,{room:anchors.length?edit.id:null,seat:anchors[0]??null,style:prev.style})
   }
   return changes
  }
