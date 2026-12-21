@@ -36,7 +36,7 @@ export function demoWorld(){
 function sameSpacesAndAccess(a,b){
  const before=Plan.of(a),after=Plan.of(b)
  return before.w===after.w&&before.h===after.h&&(before.start===after.start||a.returnAccess===null)
-  &&a.name===b.name&&same(a.areas,b.areas)&&same(a.meetings,b.meetings)
+  &&same(a.areas,b.areas)&&same(a.meetings,b.meetings)
   &&same(returnAccess(a),returnAccess(b))&&same(portalList(a),portalList(b))
 }
 function sameDecoration(a,b){
@@ -415,7 +415,8 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
    seats.update(changes)
    for(const {person:q,editor} of users.values()){
     nav.remap(q,r.id,s)
-    tell(q.id,{type:'mine',mine:assigned(q),destinations:destinations(q,editor),...connections(q)})
+    tell(q.id,{type:'mine',mine:assigned(q),destinations:destinations(q,editor),...connections(q),
+     ...(edit.name!==r.name?{renamedRoom:{id:r.id,name:edit.name}}:{})})
     if(affected.has(q.floor))tell(q.id,{type:'plan',...layout(q),by:p.id})
    }
    for(const i of removed)doors.delete(i)

@@ -316,7 +316,8 @@ function syncFloor(){
  $('floorSwitch').textContent=(me.floor?'↩ ':'↓ ')+exitName
  $('floorSwitch').title='Caminar a la puerta de '+exitName
  const rights=accessState.rights
- $('build').hidden=track||!rights.build
+ $('build').hidden=track||!(rights.build||rights.rename)
+ $('build').textContent=rights.build?'Construir':'Renombrar'
  $('decorate').hidden=track||!(rights.own||rights.common||rights.other)
  window.Nexo?.update()
  for(const p of people.values()){
@@ -330,6 +331,7 @@ function updatePosition(p,data){
 function studioEvent(m){
  if(m.triggers){triggers=m.triggers;gates=m.gates;exitName=m.exitName}
  if(m.destinations)destinations=m.destinations
+ if(m.renamedRoom)for(const a of people.values())if(a.floor===m.renamedRoom.id)a.roomName=m.renamedRoom.name
  if(m.mine){mine=m.mine;window.Nexo?.update()}
  if(m.type==='mine'){gates=m.gates;exitName=m.exitName;syncFloor()}
  deskEvent(m)
