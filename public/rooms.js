@@ -149,4 +149,3 @@ function portrait(id,clear=false){
  let p=document.createElement('canvas'),old=g;p.width=32;p.height=32;g=p.getContext('2d')
  if(!clear)r(0,0,32,32,shades[id]);sprite(id,16,29);g=old;return p.toDataURL()
 }
-paintMap()
