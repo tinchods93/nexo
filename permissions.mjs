@@ -3,7 +3,7 @@ import {isDeepStrictEqual as same} from 'node:util'
 
 export const labels={
  build:'Abrir Construcción',structure:'Pisos, paredes y tamaño',doors:'Gestionar puertas',remove:'Eliminar salones',
- zones:'Editar espacios',assign:'Asignar titulares',meet:'Configurar reuniones',
+ rename:'Renombrar espacios y salones',zones:'Editar espacios',assign:'Asignar titulares',meet:'Configurar reuniones',
  own:'Decorar mi espacio',common:'Decorar espacios comunes',other:'Decorar espacios ajenos',
  finishes:'Cambiar revestimientos',lock:'Bloquear muebles'
 }
@@ -61,7 +61,8 @@ export function authorize(r,e,shape,id,rights,catalog,removed){
  const can=k=>rights.build&&rights[k]
  const {from,to,dx,dy}=shape
  const shifted=dx||dy||from.w!==to.w||from.h!==to.h
- if(shifted||r.name!==e.name)check(can('structure'))
+ if(shifted)check(can('structure'))
+ if(r.name!==e.name)check(rights.rename)
  if(removed.size)check(can('remove'))
  if(!same([...e.meetings].sort(),[...r.meetings].sort()))check(can('meet'))
  const before=key=>shifted?Plan.reshape(r[key]||[],from,to,dx,dy,key==='cells'?1:0):r[key]
@@ -69,7 +70,15 @@ export function authorize(r,e,shape,id,rights,catalog,removed){
  if(!same(e.areas,areas))check(can('zones'))
  for(const key of new Set([...Object.keys(r.spaces||{}),...Object.keys(e.spaces)])){
   const a=r.spaces?.[key],b=e.spaces[key]
-  if(!same(a&&!a.uid?{...a,uid:b?.uid}:a,b))check(can('zones')||can('assign')&&a?.kind===b?.kind&&a?.name===b?.name)
+  // Un espacio pintado puede usar el nombre predeterminado sin tener aún metadatos.
+  const implicit=areas.includes(+key)||(Plan.modular(r.id,to)?+key===7:+key<=6)
+  if(a&&b){
+   if(a.name!==b.name)check(rights.rename)
+   if(a.kind!==b.kind)check(can('zones'))
+  }else if(!a&&b&&implicit){
+   if(b.name)check(rights.rename)
+   if(b.kind!=='common')check(can('zones'))
+  }else check(can('zones'))
   if((a?.owner||null)!==(b?.owner||null))check(can('assign'))
  }
  const prior={}

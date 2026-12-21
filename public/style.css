@@ -238,3 +238,24 @@ body.auth .authOnly{display:block}
 #personal .swatches{display:flex;gap:6px}
 #personal .swatches button{height:28px;width:28px;padding:0;border-radius:50%;display:grid;place-items:center}
 #personal .swatches [aria-pressed=true]{outline:2px solid #cbb9ff}
+
+#releaseNotice{position:absolute;top:54px;right:16px;z-index:6;display:flex;gap:12px;align-items:flex-start;max-width:calc(100% - 32px);padding:16px;border:1px solid #61538c;border-radius:16px;background:#1d1e39;box-shadow:0 8px 28px #09091e66;touch-action:manipulation}
+#releaseNotice p{margin:4px 0 12px;font-size:13px;color:var(--muted)}
+#releaseNotice .row{justify-content:flex-start;flex-wrap:wrap;gap:6px}
+#releaseNotice button{padding:8px 10px;font-size:13px}
+#profileReload{color:var(--mint)}
+#map:has(#screenView.large:not([hidden])) #releaseNotice{display:none}
+@media(max-width:540px){#releaseNotice img{display:none}}
+
+#recallCars{position:absolute;z-index:4;transform:translateY(-50%);background:#252443;border:2px solid #ffde73;color:#fff6d8;box-shadow:0 3px #22203977;padding:6px 10px;min-height:32px;font-size:13px;white-space:nowrap}
+#recallCars:hover{background:#514796}
+
+#actions .carIcon{width:33px;height:21px;image-rendering:pixelated}
+#actions #carDesigns{position:fixed;inset:auto;margin:0;width:min(260px,96vw);max-height:calc(100dvh - 16px);padding:14px;background:#1b1b34;color:#fbfaff;border:1px solid #494973;border-radius:16px;box-shadow:0 12px 28px #07071a88;font-size:14px}
+.carOptions{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:10px}
+#actions .carOptions button{background:#292943;flex-direction:column;gap:2px;border:1px solid #404062;padding:6px}
+#actions .carOptions button:hover{background:#39395b}
+#actions .carOptions button[aria-pressed=true],#actions .hoverCar[aria-pressed=true]{background:#493890;border-color:#b69aff;box-shadow:inset 0 0 0 1px #b69aff}
+.carOptions img{width:88px;height:56px;image-rendering:pixelated}
+@media(max-width:1370px){#actions:has(.carIcon) .race-note{display:none}}
+@media(max-width:730px){#actions:has(.carIcon){flex-wrap:wrap;justify-content:center;width:max-content;max-width:96vw}#actions .carIcon+span,#actions .hoverCar kbd{display:none}}

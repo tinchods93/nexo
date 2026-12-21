@@ -19,6 +19,13 @@ test('la silla permite pasar y cada plaza del sofá se ocupa de forma independie
  assert.ok(space.allowed(a,x,y))
  assert.ok(!space.allowed(a,...Plan.center(18,shape)))
  const sit=(p,seat)=>space.handle(p,{type:'sit',seat})
+ b.x=x+20
+ sit(a,10)
+ assert.equal(space.allowed(b,x,y),false)
+ assert.ok(space.allowed(b,x,y+12))
+ sit(a,10)
+ assert.ok(space.allowed(b,x,y))
+ b.x=x
  sit(a,18);sit(b,18)
  assert.equal(a.sitting,18)
  assert.equal(b.sitting,null)

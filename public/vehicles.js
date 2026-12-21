@@ -1,0 +1,209 @@
+let parkedCars=[]
+function nearCar(){
+ if(!me||me.car||me.sitting!=null)return
+ let best,range=46
+ for(const car of parkedCars){
+  const d=Math.hypot(car.x-me.x,car.y-me.y)
+  if(d<=range&&roomOf(me)===roomOf(car)){range=d;best=car.id}
+ }
+ return best
+}
+function useCar(){
+ if(!ready||draft||crossing)return
+ const id=me.car||nearCar()
+ if(!id)return
+ keys={};pendingSeat=-1;target=null;me.path=[]
+ followPlayer()
+ send({type:'car',id})
+}
+
+// Sprites de tamaño nativo. El punto (0, 0) coincide con el apoyo de las ruedas.
+const carPaint={
+ classic:['#ffdc36','#ffad25','#e76c23','#fff499'],
+ formula:['#ff5357','#e52f4e','#a8264b','#ffb175'],
+ buggy:['#49e6be','#14af9d','#117480','#cdf881'],
+ delorean:['#dce8f3','#acbfd6','#697490','#faffff']
+}
+const steel='#565975',hub='#99a8c7',glass='#69caed',ice='#adf8ff',tireColor='#15162e'
+function flightFrame(a,dt,now){
+ if(!a.car||a.carDesign!=='delorean'){a.lift=0;return 0}
+ // Transición reversible de 350 ms. Los cuadros se reutilizan en la caché de Phaser.
+ a.lift=Math.max(0,Math.min(1,(a.lift||0)+(a.hovering?1:-1)*dt/.35))
+ return a.lift===1?5+Math.floor(now/95)%12:Math.round(a.lift*5)
+}
+function wheel(x,step,big){
+ const y=big?-2:-1,size=big?5:4
+ oval(x,y,size,size,tireColor)
+ r(x-size+2,y-size,2*size-3,1,steel)
+ oval(x,y,size-2,size-2,steel)
+ oval(x,y,2,2,hub)
+ const angle=step*Math.PI/4
+ r(x+2*Math.cos(angle),y+2*Math.sin(angle),1,1,ink)
+ r(x-2*Math.cos(angle),y-2*Math.sin(angle),1,1,ink)
+ r(x-1,y-1,3,3,tireColor);r(x,y,1,1,cream)
+}
+function jet(x,y,flight){
+ if(flight<3){
+  // La rueda gira hasta dejar el aro horizontal antes de encenderse.
+  oval(x,y,4+flight,4-flight,tireColor)
+  oval(x,y,2+flight,3-flight,steel)
+  r(x-2,y,5,1,flight===1?hub:ice)
+  return
+ }
+ const reach=flight<5?flight:4+flight%3
+ const w=5
+ box(x-w,y-2,2*w+1,5,tireColor)
+ r(x-w+1,y-1,2*w-1,1,steel)
+ r(x-w+2,y,2*w-3,2,'#51b7dc')
+ r(x-2,y,5,1,ice)
+ g.globalAlpha=.35;r(x-3,y+2,7,reach-1,glass)
+ g.globalAlpha=.9;r(x-2,y+2,5,reach-2,glass)
+ r(x-1,y+2,3,reach,ice);g.globalAlpha=1
+}
+function carArt(look,dir,step,design='classic',flight=0){
+ const [paint,mid,low,shine]=carPaint[design]
+ const delorean=design==='delorean',formula=design==='formula',buggy=design==='buggy'
+ const back=dir==='up',side=dir==='left'||dir==='right'
+ const rise=flight?Math.min(5,flight)+(flight>=5?Math.round(Math.sin((flight-5)*Math.PI/6)):0):0
+ const bounce=step&&(!formula&&step%4===1||buggy&&step%4===2)?1:0
+ const stripe=formula?cream:buggy?'#13626c':ink
+ function profile(){
+  // Capó y chasis. El piloto ocupa el mismo hueco que la butaca.
+  box(-17,-15,34,16,mid);box(-18,-12,36,12,low)
+  r(-16,-15,30,2,ink);r(-15,-16,27,2,ink)
+  r(-16,-13,31,9,paint);r(-14,-15,26,3,shine)
+  r(13,-13,3,2,mid);r(15,-11,2,6,paint)
+  if(delorean){
+   // Reactores traseros, conductos, capó de acero y guía luminosa.
+   box(-20,-15,6,11,steel)
+   for(const y of [-14,-9]){r(-20,y,1,3,'#ff9e39');r(-18,y,4,1,hub);r(-18,y+2,4,2,tireColor)}
+   box(-15,-20,5,9,hub);r(-14,-19,2,7,cream);r(-14,-16,3,1,ink)
+   r(-14,-21,3,1,glass)
+   box(-15,-12,8,9,steel)
+   for(let y=-11;y< -4;y+=2)r(-14,y,7,1,mid)
+   r(9,-13,5,8,mid);r(11,-14,1,10,steel);r(10,-10,6,1,steel)
+   r(9,-14,4,1,shine);r(14,-12,1,6,shade)
+  }else if(formula){
+   box(-19,-17,5,14,low);r(-18,-16,3,11,paint)
+   r(-16,-16,1,11,cream);r(-14,-12,7,5,stripe)
+   r(8,-12,8,5,stripe);r(13,-11,4,3,paint)
+   box(15,-12,4,11,low);r(16,-11,1,9,cream)
+  }else if(buggy){
+   box(-17,-17,7,13,tireColor)
+   for(let i=-16;i< -4;i+=3)r(-16,i,5,1,steel)
+   box(-11,-19,4,13,steel);r(-10,-18,2,7,hub)
+   box(-12,-20,15,4,tireColor)
+   for(let i=-11;i<3;i+=4)r(i,-19,2,2,cream)
+   r(9,-11,6,3,stripe);r(12,-13,2,7,stripe)
+  }else{
+   for(const y of [-12,-8]){
+    r(-16,y,9,3,stripe);r(8,y,8,3,stripe)
+    r(-16,y,9,1,steel);r(8,y,7,1,steel)
+   }
+  }
+  box(-9,-16,18,13,tireColor)
+  box(-8,-14,9,10,steel);r(-6,-12,6,7,ink);r(-7,-13,7,1,hub)
+  r(4,-11,2,6,steel)
+  if(look!=null){
+   sprite(look,-3,-2,0,'right')
+   if(look===11){
+    r(-3,-17,7,3,tireColor);r(-2,-17,3,1,glass)
+    r(-11,-19,4,5,'#89ce45');r(-10,-18,2,2,'#dcff94')
+   }
+   r(1,-8,5,3,tireColor);r(2,-8,4,2,'#ffbe8e')
+  }
+  for(let i=0;i<12;i++){
+   const x=6+Math.floor(i/4)
+   r(x,-17+i,4,1,ink);r(x+1,-17+i,2,1,i%6<3?ice:glass)
+  }
+  r(7,-16,2,1,cream)
+  // Panel lateral y distintivos.
+  r(-16,-5,33,6,tireColor);r(-15,-5,31,4,mid);r(-15,-2,31,1,low)
+  r(-15,-5,31,1,shine);box(-7,-6,15,7,mid);r(-6,-5,13,1,shine)
+  r(-6,-2,13,2,low);r(-5,-4,4,1,steel)
+  if(delorean){
+   for(const x of [-14,-11,-8,8,11,14])r(x,-4,2,1,ice)
+   r(-5,-4,3,1,ink);r(-7,1,15,1,steel)
+  }else if(formula){
+   r(-2,-5,6,5,cream);r(0,-5,2,5,ink);r(-1,-4,1,1,ink)
+  }else if(buggy){
+   for(const x of [-6,-2,2])r(x,-5,2,4,ink)
+  }else{
+   r(0,-5,2,5,cream);r(-1,-4,4,3,cream);r(-2,-3,6,1,cream);r(1,-2,1,1,glass)
+  }
+  r(-16,-5,2,3,'#ff5c49');r(15,-5,2,3,'#fff9c1')
+  for(const x of [-11,11]){
+   if(flight)jet(x,0,flight)
+   else wheel(x,step,buggy)
+  }
+ }
+ function end(){
+  for(const x of [-12,7]){
+   if(!flight)box(x,-18,6,8,tireColor)
+   if(!flight){box(x,-5,6,9,tireColor);r(x+1,step%3,4,1,steel)}
+  }
+  box(-10,-22,21,23,low);box(-11,-19,23,18,mid)
+  r(-9,-20,19,17,paint);r(-8,-21,17,1,shine)
+  if(!delorean)for(const x of [-5,2])r(x,-21,4,19,stripe)
+  box(-9,-18,19,12,tireColor);box(-6,-17,13,10,steel)
+  if(look!=null)sprite(look,0,-5,0,dir)
+  box(-9,-10,19,5,back?steel:glass);r(-8,-9,17,1,back?hub:ice)
+  if(!back){r(-6,-9,2,1,cream);r(-7,-8,2,1,cream)}
+  r(-10,-5,21,5,mid);r(-10,-5,21,1,shine)
+  if(delorean){
+   r(-9,-4,19,1,ice);r(0,-5,1,4,steel)
+   if(back)for(const x of [-8,3]){box(x,-9,6,5,ink);r(x+1,-7,4,1,'#ff913f')}
+  }
+  if(formula)box(-13,back?-9:-2,27,4,paint)
+  if(buggy){
+   for(const x of [-9,-4,1,6])box(x,-7,4,4,cream)
+   if(back)oval(0,-6,5,5,tireColor)
+  }
+  for(const x of [-10,6])box(x,-5,5,4,back?'#ff5147':cream)
+  box(-5,-3,11,4,ink);r(-3,-2,7,1,hub)
+  if(flight)for(const x of [-9,9])jet(x,1,flight)
+ }
+ return bitmap(48,48,()=>{
+  g.translate(24,40)
+  if(dir==='left')g.scale(-1,1)
+  oval(0,3,side?17:12,2,flight?'#25233888':'#252338b0')
+  g.translate(0,-rise-bounce)
+  if(side)profile()
+  else end()
+ })
+}
+function trailArt(dir,step,design){
+ return bitmap(48,48,()=>{
+  g.translate(24,32)
+  g.rotate(['right','down','left','up'].indexOf(dir)*Math.PI/2)
+  if(design==='formula'){
+   for(const y of [-4,3]){
+    const length=6+step%4
+    r(8-length,y,length,2,'#ff7245');r(11-length,y,length-3,1,'#ffec8c')
+    r(-length,y,2,1,'#ffc361')
+   }
+   return
+  }
+  for(let i=0;i<5;i++){
+   const age=(step+3*i)%8,x=10-3*age,y=(i%2?1:-1)*(3+age+i)
+   g.globalAlpha=(9-age)*.09
+   const size=(design==='buggy'?3:1)+(age>>2)
+   oval(x,y,size,size,design==='delorean'?'#b4b5d1':'#ffdfac')
+   r(x-1,y-1,2,1,cream)
+  }
+ })
+}
+function addTrail(actors,a,step){
+ const dx=a.dir==='right'?1:a.dir==='left'?-1:0,dy=a.dir==='down'?1:a.dir==='up'?-1:0
+ const design=a.carDesign
+ actors.push({id:'dust:'+a.id,x:Math.round(a.x)-dx*26,y:Math.round(a.y)-dy*23-2,
+  frame:'trail-'+design+a.dir+step,art:()=>trailArt(a.dir,step,design)})
+}
+const previews=new Map()
+function carPreview(design){
+ if(!previews.has(design)){
+  const art=carArt(null,'right',0,design)
+  previews.set(design,bitmap(44,28,()=>g.drawImage(art,-2,-18)).toDataURL())
+ }
+ return previews.get(design)
+}

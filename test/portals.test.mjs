@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import Plan from '../public/plan.js'
-import {social} from '../social.mjs'
+import {demoWorld,social} from '../social.mjs'
 import {exits,verifyPortals} from '../portals.mjs'
 
 const link={tiles:[98,99],target:null,arrival:10,mode:'both',roles:['Miembro'],enabled:true,w:8,h:6}
@@ -61,4 +61,51 @@ test('dos monitores de tamaño completo y accesorios independientes caben en el 
  assert.equal(Plan.fitsTop(desk,parts,Plan.code(35),95,0),false)
  const one=Plan.code(1),screen=Plan.code(21)
  assert.throws(()=>Plan.accessory(one,[Plan.accessory(one,[],screen,16,0)],screen,16,0),/lugar/)
+})
+
+test('el retorno heredado se puede mover, restringir y quitar sin perder el salón ni reservar su casilla',async()=>{
+ const users=new Map(),events=[],saved=demoWorld()
+ let stored
+ const open=world=>social({users,saved:world,send:(_,message)=>events.push(message),syncChat(){},persist:async w=>{stored=structuredClone(w)}})
+ const space=open(saved),d=Plan.of(saved.rooms[4])
+ const join=(id,editor)=>{
+  const [x,y]=Plan.center(17,d),p={id,x,y,floor:4}
+  users.set(id,{ws:id,person:p,editor});space.join(p);return p
+ }
+ const admin=join('admin',true),member=join('member',false)
+ const publish=(p,returnAccess,patch={})=>space.handle(p,{...space.join(p),type:'plan',floor:4,format:2,portals:[],returnAccess,...patch},p===admin)
+ const cross=p=>space.handle(p,{type:'floor',from:4,tile:17})
+ assert.ok(space.join(member).exitName)
+ await publish(member,null)
+ assert.match(events.at(-1).error,/retorno/)
+ assert.equal(stored,undefined)
+ const restricted={tile:17,enabled:true,roles:['Admin']}
+ await publish(admin,restricted)
+ assert.equal(space.join(admin).size.start,17,events.at(-1).error)
+ assert.equal(space.join(member).exitName,'')
+ cross(member)
+ assert.equal(member.floor,4)
+ await publish(admin,{...restricted,enabled:false})
+ assert.equal(space.join(admin).exitName,'')
+ cross(admin)
+ assert.equal(admin.floor,4)
+ const items=Array(d.size).fill(0)
+ items[17]=items[d.start]=Plan.code(8)
+ await publish(admin,null,{items})
+ assert.equal(stored.rooms[4].returnAccess,null,events.at(-1).error)
+ const reopened=open(stored),layout=reopened.join(admin)
+ assert.equal(layout.exitName,'')
+ assert.equal(layout.returnSettings,null)
+ assert.deepEqual(layout.items,items)
+ assert.equal(items[layout.size.start],0)
+ ;[admin.x,admin.y]=Plan.center(layout.size.start,d)
+ reopened.handle(admin,{type:'floor',from:4,tile:layout.size.start})
+ assert.equal(admin.floor,4)
+ // El piso liberado también puede tener un destino explícito.
+ items[17]=0
+ await reopened.handle(admin,{...layout,items,type:'plan',floor:4,format:2,returnAccess:null,
+  portals:[{...link,tiles:[17],target:2,mode:'out',roles:['Admin']}]},true)
+ ;[admin.x,admin.y]=Plan.center(17,d)
+ reopened.handle(admin,{type:'floor',from:4,tile:17})
+ assert.equal(admin.floor,2,events.at(-1).error)
 })

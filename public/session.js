@@ -1,5 +1,22 @@
 'use strict'
 let localPreview=false
+const pageRelease=document.documentElement.dataset.release
+let postponed=''
+function offerUpdate(id){
+ const pending=!!id&&id!==pageRelease
+ $('releaseNotice').hidden=!pending||postponed===id
+ $('profileReload').hidden=!pending
+ $('reloadLater').onclick=()=>{
+  postponed=id
+  $('releaseNotice').hidden=true
+  toast('Podés actualizar Nexo desde tu perfil.')
+ }
+ $('profileReload').onclick=$('reloadNow').onclick=()=>{
+  if(draft&&window.Nexo?.dirty)return toast('Guardá el plano antes de actualizar.')
+  if((streams.mic||streams.cast||pipes.size)&&!confirm('Al recargar vas a salir de la llamada. ¿Actualizar ahora?'))return
+  location.reload()
+ }
+}
 function previewIdentity(){
  if(!localPreview)return {}
  const member=$('member').checked
@@ -44,7 +61,7 @@ async function connect(){
  connection(me?'Reconectando…':'Conectando…',true)
  const socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/office')
  ws=socket
- socket.onopen=()=>socket.send(JSON.stringify({type:'join',...previewIdentity(),key:access,token,session:sessionStorage.getItem('session'),name:$('name').value,look}))
+ socket.onopen=()=>socket.send(JSON.stringify({type:'join',release:pageRelease,...previewIdentity(),key:access,token,session:sessionStorage.getItem('session'),name:$('name').value,look}))
  socket.onmessage=e=>{
   if(socket!==ws)return
   const m=JSON.parse(e.data)
@@ -82,9 +99,11 @@ async function connect(){
    document.body.classList.remove('joining')
    $('error').hidden=true;connection('En línea')
    $('name').blur()
+   offerUpdate(m.release)
    studioWelcome(m);window.Nexo?.start();refresh();renderChat();return
   }
   if(!ready)return
+  if(m.type==='update'){offerUpdate(m.release);return}
   studioEvent(m);mediaEvent(m)
   if(m.type==='ice')setIce(m.iceServers)
   if(m.type==='joined') {add(m.person,me.id);syncFloor();refresh();toast(m.person.name+' entró a la oficina')}

@@ -13,7 +13,7 @@ let editor:typeof import('./editor')|undefined
 let mode='build'
 let model:Draft|undefined
 let recovered:{user:string,draft:Draft}|undefined
-let lastSeat=-2
+let lastSeat=-2,lastCar:string|undefined
 function Chat({scroll}:{scroll:boolean}){
  useLayoutEffect(()=>{const el=document.getElementById('feed')!;if(scroll)el.scrollTop=el.scrollHeight})
  const messages=b.messages
@@ -47,17 +47,52 @@ function People(){
  </div>)}</>
 }
 const Profile=React.lazy(()=>import('./profile'))
+function CarDesign(){
+ const me=b.user
+ const menu=React.useRef<HTMLDivElement>(null)
+ function place(button:HTMLButtonElement){
+  const rect=button.getBoundingClientRect(),panel=menu.current!
+  panel.style.left=Math.max(8,Math.min(window.innerWidth-268,rect.left+rect.width/2-130))+'px'
+  panel.style.top=Math.max(8,Math.min(innerHeight-246,rect.bottom+10))+'px'
+ }
+ return <>
+  <button popoverTarget="carDesigns" aria-label="Diseño del auto" title="Diseño del auto" onClick={e=>place(e.currentTarget)}>
+   <img className="carIcon" alt="" src={b.carPreview(me.carDesign||'classic')}/><span>Diseño</span>
+  </button>
+  <div id="carDesigns" ref={menu} popover="auto" role="group" aria-label="Diseños de auto">
+   <strong>Diseño del auto</strong>
+   <div className="carOptions">
+    {Object.entries(b.plan.carDesigns).map(([design,label])=>
+     <button key={design} aria-pressed={design===me.carDesign} onClick={()=>{
+      if(design!==me.carDesign)b.action({type:'carDesign',id:me.car,design})
+      menu.current?.hidePopover()
+      if(document.activeElement instanceof HTMLButtonElement)document.activeElement.blur()
+     }}><img alt="" src={b.carPreview(design)}/>{label}</button>)}
+   </div>
+  </div>
+  {me.carDesign==='delorean'&&<button className="hoverCar" aria-keyshortcuts="Space" aria-pressed={!!me.hovering} onClick={()=>b.action({type:'carHover',id:me.car})}>
+   {me.hovering?'Aterrizar':'Flotar'} <kbd aria-hidden="true">Espacio</kbd>
+  </button>}
+ </>
+}
 function Actions(){
  const me=b.user
  if(b.editing)return null
- if(b.track)return <><button onClick={()=>{
-  const {W,H}=b.plan.pixels(b.model.roomShape)
-  if(!me.racing&&(!b.plan.road(me.x,me.y,b.model.roomShape)||Math.hypot(me.x-W/2,me.y-H+91)>45)){
-   b.walkTo(W/2,H-91);b.toast('Cuando llegues a la bandera, subí al auto.');return
-  }
-  b.action({type:'race'})
- }}>{me.racing?'Bajar del auto':me.lap?'Otra vuelta':'Subir al auto'}</button>
- <span className="race-note">{me.racing?'W/S acelerar · A/D girar · '+((me.checkpoint||0)+1)+'/5':me.lap?(me.lap/1000).toFixed(2)+' s':'Espectador · acercate a la bandera'}</span></>
+ if(me.car||b.nearCar())return <>
+  <button aria-keyshortcuts="E" onClick={b.useCar}>{me.car?'Bajar del auto':'Subir al auto'} <kbd aria-hidden="true">E</kbd></button>
+  {me.car&&<CarDesign/>}
+  {me.car&&b.track&&<>
+   <button onClick={()=>{
+    const {W,H}=b.plan.pixels(b.model.roomShape)
+    if(!me.racing&&(!b.plan.road(me.x,me.y,b.model.roomShape)||Math.hypot(me.x-W/2,me.y-H+91)>45)){
+     b.walkTo(W/2,H-91);b.toast('En la bandera, tocá Iniciar vuelta.');return
+    }
+    b.action({type:'race'})
+   }}>{me.racing?'Cancelar vuelta':'Iniciar vuelta'}</button>
+   <span className="race-note">{me.racing?'W/S acelerar · A/D girar · '+((me.checkpoint||0)+1)+'/5':me.lap?(me.lap/1000).toFixed(2)+' s':'WASD o flechas'}</span>
+  </>}
+ </>
+ if(b.track)return <button onClick={()=>{const pos=b.plan.garage[0];b.walkTo(pos.x,pos.y+20)}}>Ir a la cochera</button>
  if(lastSeat<0&&me.sitting==null){
   if(!b.preview||!me.floor)return null
   return <>{Object.entries(b.names).slice(0,2).map(([i,name])=><button key={i} onClick={()=>b.walkTo(...(b.plan.center(+i,b.model.roomShape) as [number,number]))}>{name} →</button>)}</>
@@ -93,9 +128,9 @@ const api={
   const floor=b.user.floor
   editor=await import('./editor')
   if(!b.user||floor!==b.user.floor||b.editing)return
-  model=b.openDraft()
+  model=b.openDraft(tab)
   if(!model)return
-  mode=tab||(b.auth.rights.build?'build':'decorate')
+  mode=tab||(b.auth.rights.build||b.auth.rights.rename?'build':'decorate')
   if(tab==='own'){
    const z=Object.entries(model.spaces).find(([,s])=>s.owner===b.user.id)
    if(!z){b.toast(b.seat?.roomName?'Tu espacio está en '+b.seat.roomName+' · usá la puerta':'No tenés un espacio asignado en este salón.');return}
@@ -112,7 +147,7 @@ const api={
   if(item.draft.operation&&item.draft.operation===current.lastOperation?.id&&current.lastOperation.actor===b.user.id){
    b.toast('El servidor confirmó tu publicación.');return
   }
-  editor.begin(item.draft,b.auth.rights.build?'build':'decorate')
+  editor.begin(item.draft,b.auth.rights.build||b.auth.rights.rename?'build':'decorate')
   editor.recovered(current);api.update()
  },
  close(){editor?.end();mount('builder',null)},
@@ -125,8 +160,8 @@ const api={
  },
  seat(){
   if(!b.user||b.editing)return
-  const i=b.nearestSeat()
-  if(i!==lastSeat){lastSeat=i;api.update()}
+  const i=b.nearestSeat(),car=b.nearCar()
+  if(i!==lastSeat||car!==lastCar){lastSeat=i;lastCar=car;api.update()}
  }
 }
 ;(window as any).Nexo=api

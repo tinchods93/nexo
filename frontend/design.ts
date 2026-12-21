@@ -13,7 +13,8 @@ export function editable(d:Draft,i:number){
 }
 export function validate(d:Draft){
  const blocked=P.cover(d.items,b.library,d.size).blocked
- return P.valid(d.cells,d.areas,blocked,d.size)&&P.cleanLayers(d.cells,d.tiles,d.items,b.library,d.size)&&!d.cells.some((v,i)=>v>=60&&d.areas[i])
+ const size=d.size.start<0?{...d.size,start:P.landing(d.cells,d.areas,d.items,d.portals,d.size,b.library)}:d.size
+ return size.start>=0&&P.valid(d.cells,d.areas,blocked,size)&&P.cleanLayers(d.cells,d.tiles,d.items,b.library,size)&&!d.cells.some((v,i)=>v>=60&&d.areas[i])
 }
 function assert(ok:unknown,msg:string):asserts ok{if(!ok)throw Error(msg)}
 export function check(d:Draft,i:number){
@@ -24,8 +25,8 @@ export function resize(d:Draft,w:number,h:number,dx=0,dy=0){
  const a=d.size,to=P.shape(w,h)
  assert(P.fits(w,h)&&w>=a.w&&h>=a.h,'Revisá las medidas. Máximo 40 × 24, solo se puede ampliar.')
  const dest=(i:number)=>P.remap(i,a,to,dx,dy)
- to.start=dest(a.start)
- assert(to.start>=0&&!d.cells.some((c,i)=>dest(i)<0&&(c>1||d.items[i]||d.tiles[i]||d.areas[i])),'El desplazamiento recortaría el plano.')
+ to.start=a.start<0?-1:dest(a.start)
+ assert((a.start<0||to.start>=0)&&!d.cells.some((c,i)=>dest(i)<0&&(c>1||d.items[i]||d.tiles[i]||d.areas[i])),'El desplazamiento recortaría el plano.')
  for(const k of ['cells','areas','items','tiles'] as const)d[k]=P.reshape(d[k],a,to,dx,dy,k==='cells'?1:0)
  for(const k of ['puertas','details','doorNames','doorTargets'] as const)d[k]=Object.fromEntries(Object.entries(d[k]).map(([i,v])=>[dest(+i),v]))
  for(const a of d.portals){

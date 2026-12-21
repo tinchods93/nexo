@@ -1,0 +1,68 @@
+const {chromium}=require('playwright')
+const assert=require('node:assert/strict')
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path')
+
+;(async()=>{
+ const {office}=await import('./server.mjs'),{previewData}=await import('./local.mjs')
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'nexo-updates-'))
+ const first='1'.repeat(40),second='2'.repeat(40)
+ const root=path.join(dir,'nexo'),candidate=path.join(dir,'nexo-versiones',second.slice(0,7))
+ const planFile=path.join(dir,'plano.json')
+ for(const [folder,id] of [[root,first],[candidate,second]]){
+  for(const src of ['dist','public'])fs.cpSync(src,path.join(folder,src),{recursive:true})
+  fs.writeFileSync(path.join(folder,'VERSION'),id)
+ }
+ fs.appendFileSync(path.join(candidate,'public/style.css'),'\nbody{--release-test:2}')
+ const app=await office({root,port:0,stopKey:'smoke',planFile,preview:previewData(planFile)})
+ const base='http://127.0.0.1:'+app.port
+ const control=async action=>(await fetch(base+'/deploy/'+action+'/'+second,{method:'POST',headers:{authorization:'Bearer smoke'}})).text()
+ const browser=await chromium.launch({headless:true,channel:'chrome',args:['--disable-gpu','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']})
+ const errors=[]
+ const enter=async name=>{
+  const a=await browser.newPage({viewport:{width:1360,height:840}})
+  a.on('pageerror',e=>errors.push(e.message))
+  a.on('response',r=>{if(r.status()>=400)errors.push(r.url())})
+  a.setDefaultTimeout(8000)
+  await a.goto(base)
+  await a.fill('#name',name)
+  await a.click('#join')
+  await a.waitForFunction(()=>ready&&stage.dataset.engine?.startsWith('Phaser 4'))
+  return a
+ }
+ try{
+  const a=await enter('Ana'),b=await enter('Leo')
+  await a.click('#mic')
+  await a.waitForFunction(()=>me.mic&&streams.mic)
+  await a.evaluate(()=>{window.firstSocket=ws;window.trackBefore=streams.mic.getAudioTracks()[0]})
+  assert.equal(await control('prepare'),'frontend')
+  fs.renameSync(root,path.join(dir,'anterior'))
+  fs.renameSync(candidate,root)
+  assert.equal(await control('activate'),'active')
+  for(const p of [a,b])await p.waitForSelector('#releaseNotice')
+  if(process.env.NEXO_CAPTURE)await a.locator('#releaseNotice').screenshot({path:process.env.NEXO_CAPTURE})
+  a.once('dialog',dialog=>dialog.dismiss())
+  await a.click('#reloadNow')
+  await a.click('#reloadLater')
+  await a.waitForSelector('#releaseNotice',{state:'hidden'})
+  await a.click('#profile')
+  await a.waitForSelector('#profileReload')
+  assert.equal(await a.evaluate(()=>ws===firstSocket&&ws.readyState===1&&streams.mic.getAudioTracks()[0]===trackBefore&&trackBefore.readyState==='live'),true)
+  await b.click('#reloadLater')
+  await b.click('#build')
+  await b.waitForSelector('.inspector')
+  assert(await b.evaluate(id=>performance.getEntriesByType('resource').some(r=>r.name.includes('/v/'+id+'/assets/editor-')),first))
+  await b.click('#close')
+  await b.click('#profile')
+  b.on('dialog',dialog=>dialog.accept())
+  await Promise.all([b.waitForEvent('load'),b.click('#profileReload')])
+  await b.waitForFunction(id=>document.documentElement.dataset.release===id&&ready&&getComputedStyle(document.body).getPropertyValue('--release-test')==='2',second)
+  assert.equal(await b.isVisible('#releaseNotice'),false)
+  assert(await a.evaluate(()=>ws===firstSocket&&trackBefore.readyState==='live'))
+  assert.deepEqual(errors,[])
+  console.log('OK · aviso, micrófono y conexión activos, editor anterior y recarga individual')
+ }finally{
+  await browser.close()
+  app.close()
+  fs.rmSync(dir,{recursive:true,force:true})
+ }
+})().catch(e=>{console.error(e);process.exitCode=1})

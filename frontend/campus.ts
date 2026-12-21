@@ -130,6 +130,7 @@ export function campus(d:Draft){
  for(const x of [16,23])for(const y of [19,20,21])item(x,y,71)
  for(const x of [17,22])item(x,22,8,4)
  item(18,20,79)
+ d.portals.push({target:-1,tiles:[size.start],arrival:null,mode:'out',enabled:true,roles:['Admin','Miembro','Constructor','Invitado']})
  d.zone=4
  if(!validate(d))throw Error('La plantilla necesita revisar los caminos.')
 }

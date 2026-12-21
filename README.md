@@ -52,6 +52,8 @@ El tráfico de esta versión local usa HTTP y WebSocket sin cifrado. Las invitac
 
 ## Modo servidor (Linux)
 
+Para Lightsail, ver [actualizaciones de interfaz en caliente y despliegue de servidor con la oficina vacía](deploy/actualizaciones.md).
+
 Si definís `NEXO_PUBLIC_HOST`, la oficina corre como servicio detrás de un Cloudflare Tunnel con dominio propio. Escucha solo en 127.0.0.1 y acepta únicamente ese dominio por HTTPS/WSS. Venir de 127.0.0.1 no te hace anfitrión. Los archivos de ejemplo están en `deploy/`: `nexo.service` para systemd, `nexo.env.example` y `cloudflared-config.example.yml`.
 
 | Variable | Uso |

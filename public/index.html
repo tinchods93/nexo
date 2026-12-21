@@ -22,10 +22,17 @@
 </header>
 <main>
  <section id="map" aria-label="Mapa de la oficina">
-  <div id="world"><canvas width="576" height="324" id="stage"></canvas><div id="spaceOwners"></div></div>
+  <div id="world"><canvas width="576" height="324" id="stage"></canvas><div id="spaceOwners"></div><button id="recallCars" hidden title="Devolver a la cochera los autos sin conductor">↩ Traer autos libres</button></div>
   <div class="liveOnly" id="roomBar"><button id="door" hidden></button><span id="audience"></span><button id="hear" hidden>Activar sonido</button></div>
   <div id="screenView" hidden><div class="row"><b id="presenter"></b><button id="nextVideo" hidden>Siguiente</button><button id="expand">Ampliar</button><button id="minimize">Ocultar</button></div><video autoplay muted playsinline></video></div>
   <div id="toast" role="status" hidden></div>
+  <section id="releaseNotice" aria-label="Actualización" hidden>
+   <img src="/nexo.svg" alt="" width="34">
+   <div><strong role="status">Hay una nueva versión de Nexo</strong>
+    <p>Recargá cuando quieras para ver los cambios.</p>
+    <div class="row"><button id="reloadNow" class="primary">Actualizar ahora</button><button id="reloadLater">Más tarde</button></div>
+   </div>
+  </section>
   <footer class="liveOnly">
    <div class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> o clic para moverte</div>
    <div id="reactBox" hidden></div>
@@ -95,11 +102,11 @@
    </section>
    <form id="compose"><div class="writing"><textarea rows="2" maxlength="600" placeholder="Escribí un mensaje…" aria-label="Mensaje"></textarea><button id="addEmoji" type="button" title="Insertar emoji" aria-label="Insertar emoji" aria-expanded="false"><i data-icon="smile"></i></button></div><button class="primary" aria-label="Enviar mensaje"><i data-icon="send"></i></button></form>
   </section>
-  <section id="account" hidden><div class="row" id="identity"></div><div id="rename" class="authOnly"><h3>Tu nombre</h3><div class="row"><input id="newName" maxlength="22" aria-label="Tu nombre"><button id="saveName" type="button">Guardar</button></div></div><h3>Tu personaje</h3><div id="changeLook"></div><h3>Personalización</h3><div id="personal"></div><h3>Tu estado</h3><div id="states"></div><button id="leave"><i data-icon="leave"></i>Salir de la oficina</button></section>
+  <section id="account" hidden><div class="row" id="identity"></div><div id="rename" class="authOnly"><h3>Tu nombre</h3><div class="row"><input id="newName" maxlength="22" aria-label="Tu nombre"><button id="saveName" type="button">Guardar</button></div></div><h3>Tu personaje</h3><div id="changeLook"></div><h3>Personalización</h3><div id="personal"></div><h3>Tu estado</h3><div id="states"></div><button id="profileReload" hidden>Actualizar Nexo</button><button id="leave"><i data-icon="leave"></i>Salir de la oficina</button></section>
   <section id="builder" hidden></section>
   <section id="share" hidden><h3 id="shareTitle">Invitar por red local</h3><p class="lan">Compartí el enlace con quienes estén en tu misma red de confianza.</p><input id="url" readonly aria-label="Enlace de invitación"><button class="primary" id="copy">Copiar enlace LAN</button><p class="hint lan">El enlace cambia cada vez que reiniciás el servidor. Cualquiera que lo tenga y esté en la red puede entrar a la oficina.</p><p class="hint web" hidden>Compartilo en privado. Cualquiera que tenga el enlace puede entrar a la oficina.</p><h3 class="lan">Por Internet</h3><p class="lan">Abrí Iniciar Internet.cmd en esta PC y copiá la invitación desde el panel.</p><a class="lan" id="remotePanel" style="color:var(--mint)" target="_blank" rel="noreferrer">Abrir panel de Internet ↗</a></section>
  </aside>
 </main>
-<script src="/art.js"></script><script src="/rooms.js"></script><script src="/plan.js"></script><script src="/studio.js"></script><script src="/desks.js"></script><script src="/media.js"></script><script src="/media-controls.js"></script><script src="/session.js"></script><script src="/office.js"></script><script type="module" src="/assets/main.js"></script>
+<script src="/art.js"></script><script src="/rooms.js"></script><script src="/plan.js"></script><script src="/studio.js"></script><script src="/desks.js"></script><script src="/media.js"></script><script src="/media-controls.js"></script><script src="/session.js"></script><script src="/vehicles.js"></script><script src="/office.js"></script><script type="module" src="/assets/main.js"></script>
 </body>
 </html>

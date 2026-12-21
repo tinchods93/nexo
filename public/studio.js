@@ -90,7 +90,7 @@ function drawZones(board,zones){
   g.fillStyle=a.enabled?'#344ca37a':'#a6484977';g.fillRect(x-16,y-16,32,32)
   g.strokeStyle=color;g.lineWidth=2;g.strokeRect(x-15,y-15,30,30);g.lineWidth=1
   g.fillStyle=cream;g.font='bold 16px sans-serif';g.textAlign='center'
-  g.fillText(!a.enabled?'×':a.mode==='both'?'↔':a.mode==='in'?'↓':'↑',x,y+5)
+  g.fillText(!a.enabled?'×':a.target===-1?'★':a.mode==='both'?'↔':a.mode==='in'?'↓':'↑',x,y+5)
  }
 }
 // Usar la misma zona que el chat y la voz, incluso en la planta de dibujo fijo.
@@ -141,11 +141,13 @@ function drawOwners(){
   }
  }
 }
-let portals=[],draftPortals=[],triggers={}
+let portals=[],draftPortals=[],triggers={},returnAccess=null
 function gateAt(x,y){
  const i=Plan.index(x,y,roomShape)
  if(triggers[i]?.open===false||closedDoors.includes(i))return -1
- return triggers[i]?i:Plan.gate({floor:me.floor,x,y},cells,roomShape)
+ if(triggers[i])return i
+ const tile=Plan.gate({floor:me.floor,x,y},cells,roomShape)
+ return tile===roomShape.start&&!exitName?-1:tile
 }
 function checkGate(x,y){
  const i=gateAt(x,y)
@@ -156,9 +158,10 @@ function checkGate(x,y){
  send({type:'floor',from:me.floor,tile:i})
 }
 function walkExit(){
+ if(!exitName)return
  if(!modular())walkTo(288,296)
  else walkTo(...Plan.center(roomShape.start,roomShape))
- stand=-1
+ if(stand===roomShape.start)stand=-1
 }
 function drawFurniture(code,detail,x,y){
  const obj=Plan.part(code,catalog)
@@ -236,9 +239,11 @@ function paintStudio(){
    r(x-16,y+16,part.ancho*32,4,'#44212f2e')
   }
  }
- const [ex,ey]=Plan.center(d.start,d)
- carpet(ex-15,ey-13,30,25,['#58519c','#443979','#c0a6fc'])
- for(let i=-6;i<=6;i++){const n=Math.floor(7/(Math.abs(i)+1));r(ex-n,ey-1+i,2*n,1,'#fff399')}
+ if(!draft&&exitName&&returnAccess?.enabled){
+  const [ex,ey]=Plan.center(d.start,d)
+  carpet(ex-15,ey-13,30,25,['#58519c','#443979','#c0a6fc'])
+  for(let i=-6;i<=6;i++){const n=Math.floor(7/(Math.abs(i)+1));r(ex-n,ey-1+i,2*n,1,'#fff399')}
+ }
  for(const [i,v] of board.entries()){
   const [x,y]=Plan.center(i,d),obj=Math.floor(v/10)
   if(!obj||obj===6||obj===1&&!draft&&stations.some(s=>s.seat===i))continue
@@ -273,7 +278,7 @@ function paintStudio(){
   const [x,y]=Plan.center(i,d)
   g.drawImage(img,x-16,y-16,item.ancho*32,item.alto*32)
  }
- drawZones(board,draftAreas||areas);if(track&&raceMode)raceMode.paint(g,W,H,me.checkpoint);g=lastG;seed=prevSeed
+ drawZones(board,draftAreas||areas);if(track&&raceMode)raceMode.paint(g,W,H,me.checkpoint||0,Plan.garage);g=lastG;seed=prevSeed
 }
 function updateGrid(){
  ;({blocked,seats:seatSpots}=Plan.cover(items,catalog,roomShape))
@@ -291,6 +296,7 @@ function studioWelcome(m){
  if(resume)window.Nexo?.recoverDraft()
 }
 function loadRoom(m){
+ parkedCars=m.cars||[]
  followPlayer()
  pendingSeat=-1
  lastOperation=m.operation
@@ -298,7 +304,7 @@ function loadRoom(m){
  if(track)window.Nexo?.circuit()
  roomShape=shapeOf(m)
  const hit=switchGraphics(!me.floor&&modular(roomShape)?-1:me.floor,m.rev)
- ;({cells,locks,rev,areas,roomName,gates,exitName,meetings,tiles,items,closedDoors=[],doorTargets={},triggers={},accessAreas:portals=[]}=m)
+ ;({cells,locks,rev,areas,roomName,gates,exitName,meetings,tiles,items,closedDoors=[],doorTargets={},triggers={},returnSettings:returnAccess,accessAreas:portals=[]}=m)
  draft=null;draftAreas=null;draftTiles=draftItems=null;crossing=false;keys={};target=null;lastPos=''
  me.path=[];stand=gateAt(me.x,me.y)
  if(!hit||stations.length||track||items?.some(c=>c>0)||tiles?.some(c=>c>0))paintStudio()
@@ -307,10 +313,19 @@ function loadRoom(m){
 }
 function syncFloor(){
  window.Nexo?.seat()
+ const recall=$('recallCars')
+ recall.hidden=!track
+ if(track){
+  const {W,H}=Plan.pixels(roomShape)
+  recall.style.left=378/W*100+'%'
+  recall.style.top=187/H*100+'%'
+ }
+ $('floorSwitch').hidden=!exitName
  $('floorSwitch').textContent=(me.floor?'↩ ':'↓ ')+exitName
  $('floorSwitch').title='Caminar a la puerta de '+exitName
  const rights=accessState.rights
- $('build').hidden=track||!rights.build
+ $('build').hidden=track||!(rights.build||rights.rename)
+ $('build').textContent=rights.build?'Construir':'Renombrar'
  $('decorate').hidden=track||!(rights.own||rights.common||rights.other)
  window.Nexo?.update()
  for(const p of people.values()){
@@ -319,11 +334,13 @@ function syncFloor(){
  }
 }
 function updatePosition(p,data){
- Object.assign(p,{x:undefined,y:undefined,tx:data.x,ty:data.y,path:[],mic:false,cast:false,desk:null},data)
+ Object.assign(p,{x:undefined,y:undefined,tx:data.x,ty:data.y,path:[],mic:false,cast:false,desk:null,sitting:null,car:null,carDesign:null,hovering:false,lift:0,racing:false},data)
 }
 function studioEvent(m){
+ if(m.type==='cars'||m.type==='plan'){parkedCars=m.cars||[];window.Nexo?.seat()}
  if(m.triggers){triggers=m.triggers;gates=m.gates;exitName=m.exitName}
  if(m.destinations)destinations=m.destinations
+ if(m.renamedRoom)for(const a of people.values())if(a.floor===m.renamedRoom.id)a.roomName=m.renamedRoom.name
  if(m.mine){mine=m.mine;window.Nexo?.update()}
  if(m.type==='mine'){gates=m.gates;exitName=m.exitName;syncFloor()}
  deskEvent(m)
@@ -343,19 +360,24 @@ function studioEvent(m){
   syncFloor();refresh()
  }
  if(m.type==='plan'){
-  pendingSeat=-1
+  if(!m.keepPath){pendingSeat=-1;me.path=[]}
   lastOperation=m.operation
-  ;({cells,locks,rev,areas,roomName,gates,exitName,meetings,tiles,items,closedDoors=[],doorTargets={},triggers={},accessAreas:portals=[]}=m)
+  ;({cells,locks,rev,areas,roomName,gates,exitName,meetings,tiles,items,closedDoors=[],doorTargets={},triggers={},returnSettings:returnAccess,accessAreas:portals=[]}=m)
   roomShape=shapeOf(m);details=m.details||{}
   if(draft&&m.by===me.id){closingDraft=true;show('');closingDraft=false;toast('Plano publicado')}
   else if(draft)window.Nexo?.warning('Cambió el plano. Tu borrador sigue abierto. Revisá los cambios antes de recargar.',true)
-  paintStudio();updateGrid();me.path=[];refresh()
+  paintStudio();if(!m.onlySpaces)updateGrid();refresh()
  }
  if(m.type==='catalog')setCatalog(m.items)
  if(m.type==='locks'){locks=m.locks;updateGrid();me.path=[];toast(locks[roomOf(me)]?'Sala cerrada':'Cambió el acceso a una sala')}
+ if(m.type==='carAppearance'&&p&&p.car===m.car){
+  p.carDesign=m.carDesign;p.hovering=m.hovering
+  if(p===me)window.Nexo?.update()
+ }
  if(m.type==='presence'&&p){
   const {mic,cast,look,tint,desk}=m
-  if(p===me&&m.racing!==p.racing){raceMode?.reset();me.path=[];keys={}}
+  if(m.car&&m.car!==p.car&&m.carDir)p.dir=m.carDir
+  if(p===me&&(!!m.racing!==!!p.racing||m.car!==p.car)){raceMode?.reset();me.path=[];keys={};me.speed=0}
   Object.assign(p,m);window.Nexo?.seat();window.Nexo?.update()
   if(me===p){
    pick(look);$('portrait').src=avatars[look]
@@ -427,7 +449,6 @@ function sceneArt(){
 function avatarArt(a,step){
  return bitmap(48,48,()=>{
   oval(24,40,10,3,shade)
-  if(a.racing&&raceMode)return raceMode.car(g,a.dir,tints[a.look%6])
   const chair=seatSpots.get(a.sitting)
   const y=chair?chair.key===7?42:38:40
   const atDesk=chair?.key===6&&a.sitting>=roomShape.w&&blocked.has(a.sitting-roomShape.w)
@@ -440,6 +461,7 @@ function avatarArt(a,step){
  })
 }
 function bindStudio(){
+ $('recallCars').onclick=()=>send({type:'recall'})
  $('floorSwitch').onclick=()=>{if(me?.racing)toast('Bajá del auto antes de salir.');else if(!draft&&ready)walkExit()}
  $('door').onclick=()=>send({type:'lock'})
  $('build').onclick=()=>window.Nexo?.edit('build')
@@ -464,7 +486,13 @@ function toDraft(model,focus=0){
 }
 function snapshot(){
  const pad=()=>Array(roomShape.size).fill(0)
- return structuredClone({lastOperation,floor:me.floor,rev,size:roomShape,zone:1,portals,cells:cells.map(v=>v>=60?v%10:v),areas,spaces,meetings,name:roomName,
+ const links=portals.slice()
+ const size={...roomShape}
+ if(modular(roomShape)){
+  if(returnAccess)links.push({...returnAccess,tiles:[size.start],target:-1,mode:'out',arrival:null})
+  else size.start=-1
+ }
+ return structuredClone({lastOperation,floor:me.floor,rev,size,zone:1,portals:links,cells:cells.map(v=>v>=60?v%10:v),areas,spaces,meetings,name:roomName,
    tiles:tiles||pad(),items:items||pad(),details,doorTargets,closedDoors,puertas:{},trackDoors:[],doorNames:{},mover:{dx:0,dy:0}})
 }
 function previewPiece(code){
@@ -472,8 +500,8 @@ function previewPiece(code){
  if(code>0)return '/sprites/'+code+'.png?v='+part.v
  return bitmap(part.ancho*32+8,60+(part.alto-1)*32,()=>drawPiece(part,20,42)).toDataURL()
 }
-function openDraft(){
- if(track||!ready||me.mic||me.cast){toast('Salí de la pista o apagá tu micrófono y pantalla antes de editar.');return}
+function openDraft(mode){
+ if(track||!ready){toast(track?'Salí de la pista antes de editar.':'Esperá a que se restablezca la conexión.');return}
  followPlayer();zoom=1;send({type:'directory'});send({type:'editor'})
  return snapshot()
 }
