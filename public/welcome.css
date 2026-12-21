@@ -1,7 +1,8 @@
 /* La pantalla de ingreso se mantiene por encima del mapa hasta que Phaser está listo. */
 body:not(.joining):not(.launching) #lobby{display:none}
 #lobby{position:fixed;inset:0;z-index:20;overflow:auto;isolation:isolate;display:flex;flex-direction:column;align-items:center;color:white;background:#151c50}
-.night{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;background:url('/atardecer.png') center/100% 100% no-repeat}
+.night{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;isolation:isolate}
+#landscape{position:absolute;inset:0;width:100%;height:100%;z-index:-1;image-rendering:auto}
 .night i{position:absolute;width:1.9%;aspect-ratio:1;transform:translate(-50%,-50%);background:#fff6cb;clip-path:polygon(44% 0,56% 0,61% 35%,67% 40%,100% 45%,100% 55%,67% 60%,61% 66%,56% 100%,44% 100%,39% 66%,33% 60%,0 55%,0 45%,33% 40%,39% 35%);animation:twinkle 4.2s ease-in-out infinite}
 .night i:nth-child(1){left:15.7%;top:12.2%}
 .night i:nth-child(2){left:91%;top:15.95%;animation-delay:-2s}
@@ -64,6 +65,19 @@ body:not(.joining):not(.launching) #lobby{display:none}
  .arrival,#lobby:is([data-mode=local],[data-mode=setup]) .arrival{padding-top:20px;--u:max(33px,7.5dvh)}
  .arrival .tagline{font-size:17px}
  .signin{margin-top:16px}
+}
+@media(prefers-reduced-motion:no-preference){
+ #lobby[data-intro=waiting] .arrival{visibility:hidden}
+ #lobby[data-intro=play] :is(h1,.wordmark,.tagline,.signin){
+  animation:welcomeIn .55s cubic-bezier(.2,.75,.25,1) .32s backwards
+ }
+ #lobby[data-intro=play] .wordmark{animation-delay:.54s}
+ #lobby[data-intro=play] .tagline{animation-delay:.69s}
+ #lobby[data-intro=play] .signin{animation-delay:.85s}
+}
+@keyframes welcomeIn{
+ from{opacity:0;visibility:hidden;translate:0 14px;scale:.96}
+ to{opacity:1;visibility:visible;translate:0 0;scale:1}
 }
 @media(prefers-reduced-motion:reduce){
  #lobby *,#lobby *:before,#lobby *:after{animation:none!important;transition:none}

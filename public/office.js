@@ -523,6 +523,23 @@ function draw(now){
 }
 bindStudio();bindMedia()
 let selected=[],footprint=[],ghost,highlight
+async function revealLobby(){
+ const panel=$('lobby')
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches){
+  delete panel.dataset.intro
+  return
+ }
+ // El fondo puede tardar o fallar. El acceso siempre tiene que quedar disponible.
+ await Promise.race([$('landscape').decode().catch(()=>{}),new Promise(resolve=>setTimeout(resolve,1800))])
+ if(!document.body.classList.contains('joining')){
+  delete panel.dataset.intro
+  return
+ }
+ panel.querySelector('.signin').addEventListener('animationend',()=>{delete panel.dataset.intro},{once:true})
+ panel.dataset.intro='play'
+}
+revealLobby()
+
 async function openLobby(){
  const response=await fetch('/config.json')
  if(!response.ok)throw Error()
