@@ -101,7 +101,7 @@ const api={
   if(!b.user||floor!==b.user.floor||b.editing)return
   model=b.openDraft(tab)
   if(!model)return
-  mode=tab||(b.auth.rights.build?'build':'decorate')
+  mode=tab||(b.auth.rights.build||b.auth.rights.rename?'build':'decorate')
   if(tab==='own'){
    const z=Object.entries(model.spaces).find(([,s])=>s.owner===b.user.id)
    if(!z){b.toast(b.seat?.roomName?'Tu espacio está en '+b.seat.roomName+' · usá la puerta':'No tenés un espacio asignado en este salón.');return}
@@ -118,7 +118,7 @@ const api={
   if(item.draft.operation&&item.draft.operation===current.lastOperation?.id&&current.lastOperation.actor===b.user.id){
    b.toast('El servidor confirmó tu publicación.');return
   }
-  editor.begin(item.draft,b.auth.rights.build?'build':'decorate')
+  editor.begin(item.draft,b.auth.rights.build||b.auth.rights.rename?'build':'decorate')
   editor.recovered(current);api.update()
  },
  close(){editor?.end();mount('builder',null)},

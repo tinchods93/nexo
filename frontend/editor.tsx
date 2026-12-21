@@ -6,6 +6,7 @@ import {campus,equip} from './campus'
 import {ViewControls} from './viewControls'
 import './editor.css'
 const P=b.plan
+const namingOnly=()=>tab==='build'&&!b.auth.rights.build&&b.auth.rights.rename
 const regular=()=>P.modular(d.floor,d.size)
 type Tab='build'|'decorate'|'manage'|'roles'
 type Tool='pick'|'paint'|'erase'|'zone'|'clear'|'door'|'floor'|'wall'|'kit'
@@ -44,7 +45,7 @@ function currentSpace(){
 }
 export function begin(model:Draft,mode:string){
  d=model;tab=mode==='own'?'decorate':mode as Tab;tool='pick'
- spotlight=mode==='own'?d.zone:tab==='decorate'?currentSpace():0
+ spotlight=mode==='own'?d.zone:tab==='decorate'||namingOnly()?currentSpace():0
  if(spotlight)d.zone=spotlight
  focus=-1;part=color=0;copy=conflict=pending=false;past=[];future=[];message=''
  portal=child=-1
@@ -458,6 +459,13 @@ function Manage(){
  {(d.spaces[d.zone]?.kind||'common')==='common'&&<small>Elegí Oficina personal o Escritorio para asignar un titular.</small>}</div>}
  </div>
 }
+function Names(){
+ return <div className="permissions">
+  <label>Nombre del salón<input maxLength={24} value={d.name} onChange={e=>mutate(m=>m.name=e.target.value)}/></label>
+  <SpacePicker/>
+  <label>Nombre del espacio<input maxLength={32} value={d.spaces[d.zone]?.name??''} placeholder={spaceName(d.zone)} onChange={e=>changeSpace({name:e.target.value})}/></label>
+ </div>
+}
 function Build(){
  const rights=b.auth.rights
  const z=d.zone,s=d.spaces[z],fixed=z===7||(!regular()&&z<8)
@@ -470,7 +478,7 @@ function Build(){
  }
  return <>
  <details className="block"><summary>Salón <small>{d.size.w} × {d.size.h}</small></summary>
- <input aria-label="Nombre del salón" value={d.name} disabled={!rights.structure} maxLength={24} onChange={e=>mutate(m=>m.name=e.target.value)}/>
+ <input aria-label="Nombre del salón" value={d.name} disabled={!rights.rename} maxLength={24} onChange={e=>mutate(m=>m.name=e.target.value)}/>
  {!regular()&&b.admin&&<button onClick={()=>{
   if(confirm('¿Preparar la planta de 15 oficinas en lugar del dibujo fijo? Podés deshacer antes de publicar.')){choose('pick');mutate(campus)}
  }}>Preparar 15 oficinas</button>}
@@ -491,7 +499,7 @@ function Build(){
  <div className="inline"><select value={z} aria-label="Espacio" onChange={e=>zone(+e.target.value)}>
  {ids.map(i=><option key={i} value={i}>{spaceLabel(i)}</option>)}</select>
  {rights.zones&&<button onClick={add}>+ Nuevo</button>}</div>
- <label>Nombre del espacio<input value={s?.name||''} placeholder="Ej. Diseño" maxLength={32} disabled={!rights.zones} onChange={e=>changeSpace({name:e.target.value})}/></label>
+ <label>Nombre del espacio<input value={s?.name||''} placeholder="Ej. Diseño" maxLength={32} disabled={!rights.rename} onChange={e=>changeSpace({name:e.target.value})}/></label>
  <Assignment/>
  {rights.meet&&<label className="check"><input type="checkbox" checked={d.meetings.includes(z)} onChange={()=>mutate(m=>m.meetings=m.meetings.includes(z)?m.meetings.filter(i=>i!==z):[...m.meetings,z])}/>Modo reunión</label>}
  {rights.zones&&<div className="inline">{!fixed&&toolButton('Pintar área','zone')}{toolButton('Borrar área','clear')}
@@ -567,27 +575,28 @@ function Roles(){
 const hints:Record<Tool,string>={pick:'Arrastrá un mueble para moverlo.',paint:'Soltá la pieza en el mapa o tocá su destino.',zone:'Arrastrá un rectángulo para marcar el espacio.',clear:'Arrastrá sobre el área que quieras borrar.',erase:'Tocá el objeto que querés eliminar.',floor:'Pintá un piso arrastrando sobre el mapa.',door:'Arrastrá para pintar el acceso y elegí su destino.',wall:'Arrastrá una línea sobre el piso.',kit:'Elegí el origen del conjunto de 5 × 3.'}
 export function Editor(){
  useSyncExternalStore(subscribe,()=>version)
- useEffect(bind,[])
+ const names=namingOnly()
+ useEffect(()=>names?undefined:bind(),[names])
  const {rights}=b.auth
  const adminTab=tab==='roles'||tab==='manage'
- const allowed=tab==='build'?rights.build:adminTab?b.admin:rights.own||rights.common||rights.other
+ const allowed=tab==='build'?rights.build||rights.rename:adminTab?b.admin:rights.own||rights.common||rights.other
  const valid=validate(d)
- function change(next:Tab){tab=next;zone(next==='decorate'?currentSpace():0)}
+ function change(next:Tab){tab=next;zone(next==='decorate'||namingOnly()?currentSpace():0)}
  return <div className="studio">
  <ViewControls zone={spotlight} clear={()=>{if(spotlight){spotlight=0;render()}}}/>
- <div className="modes">{rights.build&&<button aria-pressed={tab==='build'} onClick={()=>change('build')}>Construcción</button>}
- <button aria-pressed={tab==='decorate'} onClick={()=>change('decorate')}>Decoración</button>
+ <div className="modes">{(rights.build||rights.rename)&&<button aria-pressed={tab==='build'} onClick={()=>change('build')}>{rights.build?'Construcción':'Renombrar'}</button>}
+ {(rights.own||rights.common||rights.other)&&<button aria-pressed={tab==='decorate'} onClick={()=>change('decorate')}>Decoración</button>}
  {b.admin&&<button aria-pressed={adminTab} onClick={()=>change('manage')}>Administrar</button>}</div>
  {adminTab&&b.admin&&<div className="adminTabs">
  <button aria-pressed={tab==='manage'} onClick={()=>change('manage')}>Espacios</button>
  <button aria-pressed={tab==='roles'} onClick={()=>change('roles')}>Roles y permisos</button></div>}
  <div className="inspector" key={tab+":"+focus+":"+portal}>
- {!allowed?<p>Ya no tenés acceso a esta herramienta.</p>:portal>=0?<AccessPanel d={d} index={portal} close={()=>choose('pick')} remove={remove} change={changePortal}/>:focus>=0&&d.items[focus]?<Inspector/>:tab==='roles'?<Roles key={b.auth.policy?.rev}/>:tab==='manage'?<Manage/>:tab==='build'?<Build/>:<Decorate/>}
+ {!allowed?<p>Ya no tenés acceso a esta herramienta.</p>:names?<Names/>:portal>=0?<AccessPanel d={d} index={portal} close={()=>choose('pick')} remove={remove} change={changePortal}/>:focus>=0&&d.items[focus]?<Inspector/>:tab==='roles'?<Roles key={b.auth.policy?.rev}/>:tab==='manage'?<Manage/>:tab==='build'?<Build/>:<Decorate/>}
  </div>
  <div className="changes">
  {tab!=='roles'&&<div className="inline"><button disabled={!past.length} onClick={()=>history()}>↶ Deshacer</button><button disabled={!future.length} onClick={()=>history(false)}>↷ Rehacer</button><small>{past.length} {past.length===1?'cambio':'cambios'}</small></div>}
- <div role="status" className={!valid||message?'issue':''}>{message||(!valid?'Revisá las zonas y los caminos a la salida.':tab==='roles'?'Los cambios de acceso se aplican al guardar.':tab==='manage'?'Al publicar se guardan todos los cambios del plano.':surfaceTool()?'Arrastrá para cubrir un área. Esc para salir del pincel.':hints[tool])}</div>
- {tab!=='roles'&&<button className="primary" id="publish" disabled={!valid||!allowed||pending||conflict||!dirty()} onClick={save}>{pending?'Guardando…':tab==='build'||tab==='manage'?'Publicar plano':'Guardar cambios'}</button>}
+ <div role="status" className={!valid||message?'issue':''}>{message||(!valid?'Revisá las zonas y los caminos a la salida.':tab==='roles'?'Los cambios de acceso se aplican al guardar.':tab==='manage'?'Al publicar se guardan todos los cambios del plano.':names?'Podés cambiar el nombre del salón y de los espacios existentes.':surfaceTool()?'Arrastrá para cubrir un área. Esc para salir del pincel.':hints[tool])}</div>
+ {tab!=='roles'&&<button className="primary" id="publish" disabled={!valid||!allowed||pending||conflict||!dirty()} onClick={save}>{pending?'Guardando…':names?'Guardar nombres':tab==='build'||tab==='manage'?'Publicar plano':'Guardar cambios'}</button>}
  {conflict&&<button onClick={()=>{if(confirm('¿Descartar tu borrador y volver al plano vigente?'))begin(b.snapshot(),tab)}}>Recargar plano</button>}
  </div></div>
 }
