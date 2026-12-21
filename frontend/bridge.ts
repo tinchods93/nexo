@@ -28,6 +28,7 @@ interface Plan {
  accessory:(base:number,parts:Accessory[],code:number,x:number,y:number)=>Accessory
  position:(child:Accessory)=>{x:number;y:number}
  pieces:Piece[];labels:string[];baseNames:string[]
+ landing(cells:number[],areas:number[],items:number[],portals:Portal[],d:Size,catalog:Catalog):number
  shape(w:number,h:number,start?:number):Size
  fits(w:number,h:number):boolean
  pixels(d:Size):{W:number;H:number}

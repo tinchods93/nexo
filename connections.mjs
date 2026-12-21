@@ -2,8 +2,8 @@ import Plan from './public/plan.js'
 
 export const enabled=(r,i)=>Object.hasOwn(r.gates,i)&&!r.closedDoors?.includes(+i)
 
-// La escalera es fija. Las otras puertas se identifican por salón y casilla.
-export function navigation(getWorld,canReturn){
+// El retorno sigue el camino de entrada, siempre que el acceso siga habilitado.
+export function navigation(getWorld,canReturn,canExit){
  const trails=new WeakMap()
  function back(p){
   const {rooms}=getWorld(),last=trails.get(p)?.at(-1)
@@ -50,7 +50,7 @@ export function navigation(getWorld,canReturn){
    for(const [tile,to] of Object.entries(r.gates)){
     if(enabled(r,tile)&&canReturn(p,r,+tile))queue.push({id:to,first:first??+tile})
    }
-   if(returns.has(id))queue.push({id:returns.get(id),first:first??Plan.of(r).start})
+   if(returns.has(id)&&canExit(p,r))queue.push({id:returns.get(id),first:first??Plan.of(r).start})
   }
   return null
  }

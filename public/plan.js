@@ -151,6 +151,20 @@ const Plan=(()=>{
   const z=zone(cells,a,meetings,d)
   return z===zone(cells,b,meetings,d)&&(z!==0||Math.hypot(a.x-b.x,a.y-b.y)<=92)
  }
+ // Sin retorno, llegar al salón sigue necesitando piso libre, sin reservar una casilla en el editor.
+ function landing(cells,areas,items,portals,d,catalog){
+  const used=new Set(portals.flatMap(a=>a.tiles))
+  const free=i=>cells[i]===1&&!areas[i]&&!used.has(i)
+  const occupied=new Set()
+  for(const [i,c] of (items||[]).entries()){
+   if(!c)continue
+   const piece=part(c,catalog)
+   for(const n of piece&&span(i,piece,d)||[i])occupied.add(n)
+  }
+  const start=entry(d.w,d.h)
+  if(free(start)&&!occupied.has(start))return start
+  return cells.findLastIndex((_,i)=>free(i)&&!occupied.has(i))
+ }
  function gate(p,cells,d=base){
   if(!modular(p.floor,d)&&p.y>=288&&Math.abs(p.x-288)<=32)return d.start
   const i=index(p.x,p.y,d)
@@ -218,7 +232,7 @@ const Plan=(()=>{
   return x>=27&&x<=W-27&&y>=67&&y<=H-51&&
    (x<=105||x>=W-105||y<=145||y>=H-129)
  }
- return {modular,road,pieces,code,part,support,position,accessory,fitsTop,desk,span,cover,cleanLayers,defaults,locationId,baseNames,gate,initial,initialAreas,colors,validAreas,valid,index,center,start,walk,labels,zone,near,
+ return {modular,road,pieces,code,part,support,position,accessory,fitsTop,desk,span,cover,cleanLayers,defaults,locationId,baseNames,landing,gate,initial,initialAreas,colors,validAreas,valid,index,center,start,walk,labels,zone,near,
   base,shape,of,fits,limits,entry,pixels,inside,remap,reshape,width}
 })()
 if(typeof module!=='undefined')module.exports=Plan

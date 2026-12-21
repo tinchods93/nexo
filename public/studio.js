@@ -90,7 +90,7 @@ function drawZones(board,zones){
   g.fillStyle=a.enabled?'#344ca37a':'#a6484977';g.fillRect(x-16,y-16,32,32)
   g.strokeStyle=color;g.lineWidth=2;g.strokeRect(x-15,y-15,30,30);g.lineWidth=1
   g.fillStyle=cream;g.font='bold 16px sans-serif';g.textAlign='center'
-  g.fillText(!a.enabled?'×':a.mode==='both'?'↔':a.mode==='in'?'↓':'↑',x,y+5)
+  g.fillText(!a.enabled?'×':a.target===-1?'★':a.mode==='both'?'↔':a.mode==='in'?'↓':'↑',x,y+5)
  }
 }
 // Usar la misma zona que el chat y la voz, incluso en la planta de dibujo fijo.
@@ -141,11 +141,13 @@ function drawOwners(){
   }
  }
 }
-let portals=[],draftPortals=[],triggers={}
+let portals=[],draftPortals=[],triggers={},returnAccess=null
 function gateAt(x,y){
  const i=Plan.index(x,y,roomShape)
  if(triggers[i]?.open===false||closedDoors.includes(i))return -1
- return triggers[i]?i:Plan.gate({floor:me.floor,x,y},cells,roomShape)
+ if(triggers[i])return i
+ const tile=Plan.gate({floor:me.floor,x,y},cells,roomShape)
+ return tile===roomShape.start&&!exitName?-1:tile
 }
 function checkGate(x,y){
  const i=gateAt(x,y)
@@ -156,6 +158,7 @@ function checkGate(x,y){
  send({type:'floor',from:me.floor,tile:i})
 }
 function walkExit(){
+ if(!exitName)return
  if(!modular())walkTo(288,296)
  else walkTo(...Plan.center(roomShape.start,roomShape))
  stand=-1
@@ -236,9 +239,11 @@ function paintStudio(){
    r(x-16,y+16,part.ancho*32,4,'#44212f2e')
   }
  }
- const [ex,ey]=Plan.center(d.start,d)
- carpet(ex-15,ey-13,30,25,['#58519c','#443979','#c0a6fc'])
- for(let i=-6;i<=6;i++){const n=Math.floor(7/(Math.abs(i)+1));r(ex-n,ey-1+i,2*n,1,'#fff399')}
+ if(!draft&&exitName&&returnAccess?.enabled){
+  const [ex,ey]=Plan.center(d.start,d)
+  carpet(ex-15,ey-13,30,25,['#58519c','#443979','#c0a6fc'])
+  for(let i=-6;i<=6;i++){const n=Math.floor(7/(Math.abs(i)+1));r(ex-n,ey-1+i,2*n,1,'#fff399')}
+ }
  for(const [i,v] of board.entries()){
   const [x,y]=Plan.center(i,d),obj=Math.floor(v/10)
   if(!obj||obj===6||obj===1&&!draft&&stations.some(s=>s.seat===i))continue
@@ -298,7 +303,7 @@ function loadRoom(m){
  if(track)window.Nexo?.circuit()
  roomShape=shapeOf(m)
  const hit=switchGraphics(!me.floor&&modular(roomShape)?-1:me.floor,m.rev)
- ;({cells,locks,rev,areas,roomName,gates,exitName,meetings,tiles,items,closedDoors=[],doorTargets={},triggers={},accessAreas:portals=[]}=m)
+ ;({cells,locks,rev,areas,roomName,gates,exitName,meetings,tiles,items,closedDoors=[],doorTargets={},triggers={},returnSettings:returnAccess,accessAreas:portals=[]}=m)
  draft=null;draftAreas=null;draftTiles=draftItems=null;crossing=false;keys={};target=null;lastPos=''
  me.path=[];stand=gateAt(me.x,me.y)
  if(!hit||stations.length||track||items?.some(c=>c>0)||tiles?.some(c=>c>0))paintStudio()
@@ -307,6 +312,7 @@ function loadRoom(m){
 }
 function syncFloor(){
  window.Nexo?.seat()
+ $('floorSwitch').hidden=!exitName
  $('floorSwitch').textContent=(me.floor?'↩ ':'↓ ')+exitName
  $('floorSwitch').title='Caminar a la puerta de '+exitName
  const rights=accessState.rights
@@ -345,7 +351,7 @@ function studioEvent(m){
  if(m.type==='plan'){
   pendingSeat=-1
   lastOperation=m.operation
-  ;({cells,locks,rev,areas,roomName,gates,exitName,meetings,tiles,items,closedDoors=[],doorTargets={},triggers={},accessAreas:portals=[]}=m)
+  ;({cells,locks,rev,areas,roomName,gates,exitName,meetings,tiles,items,closedDoors=[],doorTargets={},triggers={},returnSettings:returnAccess,accessAreas:portals=[]}=m)
   roomShape=shapeOf(m);details=m.details||{}
   if(draft&&m.by===me.id){closingDraft=true;show('');closingDraft=false;toast('Plano publicado')}
   else if(draft)window.Nexo?.warning('Cambió el plano. Tu borrador sigue abierto. Revisá los cambios antes de recargar.',true)
@@ -464,7 +470,13 @@ function toDraft(model,focus=0){
 }
 function snapshot(){
  const pad=()=>Array(roomShape.size).fill(0)
- return structuredClone({lastOperation,floor:me.floor,rev,size:roomShape,zone:1,portals,cells:cells.map(v=>v>=60?v%10:v),areas,spaces,meetings,name:roomName,
+ const links=portals.slice()
+ const size={...roomShape}
+ if(modular(roomShape)){
+  if(returnAccess)links.push({...returnAccess,tiles:[size.start],target:-1,mode:'out',arrival:null})
+  else size.start=-1
+ }
+ return structuredClone({lastOperation,floor:me.floor,rev,size,zone:1,portals:links,cells:cells.map(v=>v>=60?v%10:v),areas,spaces,meetings,name:roomName,
    tiles:tiles||pad(),items:items||pad(),details,doorTargets,closedDoors,puertas:{},trackDoors:[],doorNames:{},mover:{dx:0,dy:0}})
 }
 function previewPiece(code){

@@ -25,6 +25,8 @@ test('asignar durante una reunión mantiene el cierre, el asiento y los medios, 
  assert.equal(writes.length,0)
  await space.handle(admin,{...assign,meetings:[]},true)
  assert.equal(writes.length,0)
+ await space.handle(admin,{...assign,returnAccess:null},true)
+ assert.equal(writes.length,0)
  await space.handle(admin,assign,true)
  assert.equal(writes.length,1,events.at(-1)?.error)
  assert.equal(writes[0].rooms[4].spaces[8].owner,person.id)
