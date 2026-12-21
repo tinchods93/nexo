@@ -349,13 +349,13 @@ function studioEvent(m){
   syncFloor();refresh()
  }
  if(m.type==='plan'){
-  pendingSeat=-1
+  if(!m.keepPath){pendingSeat=-1;me.path=[]}
   lastOperation=m.operation
   ;({cells,locks,rev,areas,roomName,gates,exitName,meetings,tiles,items,closedDoors=[],doorTargets={},triggers={},returnSettings:returnAccess,accessAreas:portals=[]}=m)
   roomShape=shapeOf(m);details=m.details||{}
   if(draft&&m.by===me.id){closingDraft=true;show('');closingDraft=false;toast('Plano publicado')}
   else if(draft)window.Nexo?.warning('Cambió el plano. Tu borrador sigue abierto. Revisá los cambios antes de recargar.',true)
-  paintStudio();if(!m.onlySpaces){updateGrid();me.path=[]}refresh()
+  paintStudio();if(!m.onlySpaces)updateGrid();refresh()
  }
  if(m.type==='catalog')setCatalog(m.items)
  if(m.type==='locks'){locks=m.locks;updateGrid();me.path=[];toast(locks[roomOf(me)]?'Sala cerrada':'Cambió el acceso a una sala')}
@@ -485,7 +485,7 @@ function previewPiece(code){
  return bitmap(part.ancho*32+8,60+(part.alto-1)*32,()=>drawPiece(part,20,42)).toDataURL()
 }
 function openDraft(mode){
- if(track||!ready||(me.mic||me.cast)&&!(mode==='manage'&&editor)){toast('Salí de la pista o apagá tu micrófono y pantalla antes de editar.');return}
+ if(track||!ready){toast(track?'Salí de la pista antes de editar.':'Esperá a que se restablezca la conexión.');return}
  followPlayer();zoom=1;send({type:'directory'});send({type:'editor'})
  return snapshot()
 }
