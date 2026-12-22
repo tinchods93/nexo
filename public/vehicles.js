@@ -310,3 +310,66 @@ function carPreview(design){
  }
  return previews.get(design)
 }
+
+// En el circuito la cámara mira desde arriba. Phaser rota la carrocería
+// alrededor de los ejes y el retrato queda derecho, sin texturas por ángulo.
+function rcBody(design,brake,flight){
+ const [paint,mid,low,shine]=carPaint[design]
+ const formula=design==='formula',buggy=design==='buggy',bat=design==='batimovil',time=design==='delorean'
+ return bitmap(48,48,()=>{
+  g.translate(24,24)
+  box(-14,-7,30,14,low)
+  for(const s of [-1,1]){
+   g.save();g.scale(1,s)
+   for(const x of [-13,7]){
+    if(flight){
+     oval(x+4,10,5,3,'#52e1ff77');r(x,9,8,2,'#3ecbff');r(x+1,9,6,1,'#fffaff')
+    }else{
+     box(x,6,8,buggy?7:6,tireColor)
+     for(let j=1;j<8;j+=3)r(x+j,8,1,3,steel)
+    }
+   }
+   if(formula){
+    box(-9,2,13,8,mid);r(-6,7,8,2,cream);box(14,0,5,11,paint);r(16,3,1,6,cream)
+   }else{
+    box(-16,1,32,8,mid);r(-14,6,28,2,paint)
+    box(3,8,4,3,mid)
+   }
+   if(bat){box(-18,4,15,6,ink);r(-18,9,9,2,steel);r(-15,5,10,1,'#67daff')}
+   if(time){for(let i=-15;i<-8;i+=2)r(i,4,1,5,steel);r(-9,8,15,1,ice)}
+   g.restore()
+  }
+  box(-16,-6,35,12,paint);r(-13,-5,28,1,shine)
+  box(-10,-8,17,16,tireColor);box(-7,-6,11,12,steel)
+  box(4,-7,5,14,glass);r(5,-5,1,8,ice);r(6,-5,1,3,cream)
+  if(formula||bat)box(-19,-10,5,20,bat?ink:mid)
+  if(formula)r(-18,-8,2,16,cream)
+  for(const s of [-1,1]){
+   r(9,s===1?1:-3,9,2,formula?cream:bat?'#57deff':time?hub:ink)
+   r(15,s===1?4:-6,3,2,cream)
+   r(-17,s===1?4:-7,2,3,brake?'#ffe990':'#ff5f51')
+   if(brake){r(-20,s*5-2,3,5,'#ff493bbb');r(-22,s*5-3,3,7,'#ff493b55')}
+   if(buggy)box(12,s*5-2,4,4,cream)
+  }
+  if(time){box(-16,-4,6,8,steel);r(-15,-3,1,6,ice);r(-10,-6,1,12,glass)}
+  if(bat)box(-18,-3,4,6,'#ffae56')
+ })
+}
+function addRC(actors,a,flight){
+ const id=a.id,design=a.carDesign
+ const angle=a.heading??raceMode.bearing(a.dir),x=Math.round(a.x),y=Math.round(a.y)
+ const lift=flight?Math.min(5,flight)+(flight>=5?Math.round(Math.sin((flight-5)*Math.PI/6)):0):0
+ const body={x,y:y-lift,depth:y,angle}
+ actors.push({id:'shadow:'+id,x,y:y+3,depth:y-1,angle,frame:'rc-shadow',art:()=>bitmap(48,48,()=>oval(24,24,19,11,'#14152c88'))})
+ actors.push({...body,id,frame:['rc',design,+!!a.braking,+!!flight].join('-'),art:()=>rcBody(design,a.braking,flight)})
+ actors.push({id:'driver:'+id,x:Math.round(x-2*Math.cos(angle)),y:Math.round(y-lift-2*Math.sin(angle)),depth:y+.5,angle:0,
+  frame:['driver',a.look,a.shirt,a.glasses,a.scarf].join('-'),art:()=>bitmap(48,48,()=>{
+   g.beginPath();g.rect(15,14,18,18);g.clip();sprite(a.look,24,38,0,'down',1,a)
+  })})
+ if(a.walk&&!flight&&(a.slip||design==='formula'||design==='batimovil')){
+  const step=1+Math.floor(performance.now()/55)%8
+  const effect=a.slip?'buggy':design
+  actors.push({id:'exhaust:'+id,x:x-25*Math.cos(angle),y:y-25*Math.sin(angle),angle,depth:y-1,
+   frame:'rc-effect-'+effect+step,art:()=>{const trail=trailArt('right',step,effect);return bitmap(48,48,()=>g.drawImage(trail,0,-8))}})
+ }
+}

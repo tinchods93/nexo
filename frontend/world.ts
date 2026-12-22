@@ -3,7 +3,7 @@ import {PictureLayer} from './pictureLayer'
 import {bridge as ui,type Picture,type Ghost} from './bridge'
 
 type Art = () => HTMLCanvasElement
-type Actor = {id:string,x:number,y:number,frame:string,art:Art}
+type Actor = {id:string,x:number,y:number,frame:string,art:Art,angle?:number,depth?:number}
 type Frame = {pictures:Picture[],width:number,height:number,left:number,top:number,sc:number,w:number,h:number,
  editing:boolean,highlight?:Ghost,selected:number[],footprint:number[],ghost?:Ghost,stamp:number,zone:number,actors:Actor[],hover:number,valid:boolean,background:Art,shade:Art,aiming:number[]|null}
 
@@ -88,7 +88,8 @@ class Office extends Phaser.Scene {
     this.actors.set(a.id,actor)
    }
    if(actor.texture.key!==a.frame)actor.setTexture(a.frame)
-   actor.setPosition(a.x,a.y).setDepth(a.y)
+   actor.setOrigin(.5,a.angle===undefined?40/48:.5).setRotation(a.angle??0)
+   actor.setPosition(a.x,a.y).setDepth(a.depth??a.y)
   }
   for(const [id,a] of this.actors)if(!visible.has(id)){a.destroy();this.actors.delete(id)}
   if(time>this.sweep){

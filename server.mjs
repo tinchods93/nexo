@@ -226,7 +226,9 @@ export async function office({preview=false,port=4780,lan=false,invite=secret(),
     const oldZone=space.zone(p)
     p.x=m.x;p.y=m.y
     if(['up','down','left','right'].includes(m.dir))p.dir=m.dir
-    space.local(p,{type:'move',id,x:p.x,y:p.y,dir:p.dir},user);space.moved(p,oldZone,distance>0)
+    const rc=p.car&&p.racing&&Number.isInteger(m.yaw)&&Math.abs(m.yaw)<=3142
+    if(rc){p.heading=m.yaw/1000;p.slip=m.slip===true;p.braking=m.braking===true}
+    space.local(p,{type:'move',id,x:p.x,y:p.y,dir:p.dir,...(rc?{yaw:m.yaw,slip:p.slip,braking:p.braking}:{})},user);space.moved(p,oldZone,distance>0)
    }else if(m.type==='status'&&Number.isInteger(m.status)&&m.status>=0&&m.status<4){
     p.status=m.status;broadcast({type:'status',id,status:p.status})
    }else if(m.type==='reaction'&&Number.isInteger(m.icon)&&m.icon>=0&&m.icon<6&&now-lastReaction>750){

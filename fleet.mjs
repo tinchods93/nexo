@@ -51,6 +51,7 @@ export function fleet({world,local,notice,announce,zone,walkable,moveTo}){
   const c=cars.get(p.car)
   if(!c||c.driver!==p.id)return
   Object.assign(c,{floor:p.floor,x:p.x,y:p.y,dir:p.dir,driver:null})
+  delete p.heading;delete p.slip;delete p.braking
   p.car=null;p.carDesign=null;p.hovering=false;p.racing=false;p.checkpoint=0;delete p.started
   sync(p.floor)
  }

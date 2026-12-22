@@ -37,6 +37,7 @@ export interface Plan {
  pixels(d:Size):{W:number;H:number}
  carDesigns:Record<string,string>
  carLimit:number
+ trackSize:Size
  circuit(d:Size):{W:number;H:number;line:number[][];targets:number[][];start:number[];box:{x:number;y:number};radius:number}
  road(x:number,y:number,d:Size):boolean
  center(i:number,d:Size):[number,number]

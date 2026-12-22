@@ -248,7 +248,7 @@ const Plan=(()=>{
   return out
  }
  // El dibujo, los límites de la carrera y el orden de paso usan la misma línea.
- const carLimit=15
+ const carLimit=15,trackSize=shape(64,36)
  let lastTrack
  function circuit(d){
   const {W,H}=pixels(d)
@@ -275,19 +275,24 @@ const Plan=(()=>{
   curve(620,351,585,361,524,361)
   line.push(start);targets.push(start)
   const [x,y]=point(333,230)
-  return lastTrack={W,H,line,targets,start,box:{x,y},radius:30*Math.min(scaleX,scaleY)}
+  return lastTrack={W,H,line,targets,start,box:{x,y},radius:Math.min(74,30*Math.min(scaleX,scaleY))}
  }
- function road(x,y,d){
+ function boundary(x,y,d){
   const {line,radius}=circuit(d)
+  let best=Infinity,nx=0,ny=0
   for(let i=1;i<line.length;i++){
    const [a,b]=line[i-1],[c,e]=line[i]
-   if(x<Math.min(a,c)-radius||x>Math.max(a,c)+radius||y<Math.min(b,e)-radius||y>Math.max(b,e)+radius)continue
+   if(x<Math.min(a,c)-radius-8||x>Math.max(a,c)+radius+8||y<Math.min(b,e)-radius-8||y>Math.max(b,e)+radius+8)continue
    const dx=c-a,dy=e-b
    const t=Math.max(0,Math.min(1,((x-a)*dx+(y-b)*dy)/(dx*dx+dy*dy)))
-   if((x-a-t*dx)**2+(y-b-t*dy)**2<=radius**2)return true
+   const u=x-a-t*dx,v=y-b-t*dy,dist=u*u+v*v
+   if(dist<=radius**2)return null
+   if(dist<best){nx=u;ny=v;best=dist}
   }
-  return false
+  const len=Math.sqrt(best)
+  return {x:nx/len,y:ny/len}
  }
+ const road=(x,y,d)=>!boundary(x,y,d)
  // El paso alrededor de una silla sigue libre. Si ya estamos encima,
  // podemos alejarnos aunque otra persona se haya sentado recién.
  function entersSeat(p,x,y,seat){
@@ -295,7 +300,7 @@ const Plan=(()=>{
   return d<11**2&&d<=(p.x-seat.x)**2+(p.y-seat.y)**2&&(p.x!==x||p.y!==y)
  }
  const carDesigns={classic:'Clásico',formula:'Fórmula',buggy:'Buggy',delorean:'DeLorean',batimovil:'Batimóvil'}
- return {pictureFits,entersSeat,circuit,carLimit,carDesigns,modular,road,pieces,code,part,support,position,accessory,fitsTop,desk,span,cover,cleanLayers,defaults,locationId,baseNames,landing,gate,initial,initialAreas,colors,validAreas,valid,index,center,start,walk,labels,zone,near,
+ return {pictureFits,entersSeat,circuit,boundary,trackSize,carLimit,carDesigns,modular,road,pieces,code,part,support,position,accessory,fitsTop,desk,span,cover,cleanLayers,defaults,locationId,baseNames,landing,gate,initial,initialAreas,colors,validAreas,valid,index,center,start,walk,labels,zone,near,
   base,shape,of,fits,limits,entry,pixels,inside,remap,reshape,width}
 })()
 if(typeof module!=='undefined')module.exports=Plan

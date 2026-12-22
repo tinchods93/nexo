@@ -12,13 +12,29 @@ import {existsSync,readFileSync,writeFileSync,renameSync} from 'node:fs'
 
 // Un salón nuevo mide 18 × 8 salvo que la puerta pida otro tamaño (ancho × alto en casillas).
 function newRoom(id,parent,size){
- const d=id>1&&size&&Plan.fits(size[0],size[1])&&(size[0]!==18||size[1]!==8)?Plan.shape(size[0],size[1]):Plan.base
+ const d=size===Plan.trackSize?size:id>1&&size&&Plan.fits(size[0],size[1])&&(size[0]!==18||size[1]!==8)?Plan.shape(size[0],size[1]):Plan.base
  return {id,parent,meetings:Plan.defaults(id),rev:0,name:id===0?'Planta baja':id===1?'Taller':'Salón '+id,
   cells:id===1?Plan.initial():Array(d.size).fill(1),areas:Plan.initialAreas(id,d),gates:{},
   ...(d===Plan.base?{}:{ancho:d.w,alto:d.h,entrada:d.start})}
 }
+// Las pistas son planos generados y protegidos. Ampliar también las existentes
+// al cargar el mundo sin cambiar los identificadores ni los permisos de acceso.
+export function expandCircuits(world){
+ const d=Plan.trackSize
+ for(const r of Object.values(world.rooms)){
+  if(!r.track)continue
+  const old=Plan.of(r)
+  if(old.w!==22||old.h!==12)continue
+  for(const source of Object.values(world.rooms))for(const a of source.portals||[]){
+   if(a.target!==r.id||a.arrival==null)continue
+   const x=a.arrival%old.w,y=Math.floor(a.arrival/old.w)
+   a.arrival=Math.floor((x+.5)*d.w/old.w)+d.w*Math.floor((y+.5)*d.h/old.h)
+  }
+  Object.assign(r,{ancho:d.w,alto:d.h,entrada:d.start,cells:Array(d.size).fill(1),areas:Array(d.size).fill(0)})
+ }
+}
 export function demoWorld(){
- const base=newRoom(0,null),workshop=newRoom(1,0),large=newRoom(2,1,[30,14]),race=newRoom(3,1,[22,12])
+ const base=newRoom(0,null),workshop=newRoom(1,0),large=newRoom(2,1,[30,14]),race=newRoom(3,1,Plan.trackSize)
  for(const i of [115,117])workshop.cells[i]=61
  workshop.gates={115:2,117:3}
  large.name='Estudio libre';race.name='Circuito GP';race.track=true;race.meetings=[]
@@ -54,6 +70,7 @@ export function social({art,users,send,syncChat,planFile,saved,persist,profiles,
   else if(saved?.rooms?.[0]&&saved.rooms[1]&&Object.values(saved.rooms).every(r=>Plan.valid(r.cells,r.areas,undefined,Plan.of(r))))world=saved
   else throw Error('Plano inválido')
  }
+ expandCircuits(world)
  for(const r of Object.values(world.rooms)){
   r.meetings??=Plan.defaults(r.id)
   // Las sesiones LAN se crean con identificadores temporales en cada arranque.
@@ -186,9 +203,11 @@ export function social({art,users,send,syncChat,planFile,saved,persist,profiles,
   }
  }
  function announce(p){
-  local(p,{type:'presence',id:p.id,mic:p.mic,cast:p.cast,look:p.look,desk:p.desk,tint:p.tint,scarf:p.scarf,shirt:p.shirt,glasses:p.glasses,sitting:p.sitting??null,car:p.car??null,carDir:p.car?p.dir:undefined,carDesign:p.carDesign??null,hovering:!!p.hovering,racing:!!p.racing,checkpoint:p.checkpoint||0,lap:p.lap||null})
+  local(p,{type:'presence',id:p.id,mic:p.mic,cast:p.cast,look:p.look,desk:p.desk,tint:p.tint,scarf:p.scarf,shirt:p.shirt,glasses:p.glasses,sitting:p.sitting??null,car:p.car??null,carDir:p.car?p.dir:undefined,carHeading:p.car?p.heading:undefined,carDesign:p.carDesign??null,hovering:!!p.hovering,racing:!!p.racing,checkpoint:p.checkpoint||0,lap:p.lap||null})
  }
+ function clearDrive(p){delete p.heading;delete p.slip;delete p.braking}
  function release(p){
+  clearDrive(p)
   p.sitting=null;p.racing=false;p.checkpoint=0;p.lap=null;delete p.started
  }
  function leave(p){
@@ -212,9 +231,12 @@ export function social({art,users,send,syncChat,planFile,saved,persist,profiles,
   if(p.racing&&room(p).track){
    const {targets,radius}=Plan.circuit(shape(p))
    const [x,y]=targets[p.checkpoint]
-   if(Math.hypot(p.x-x,p.y-y)<=radius+5){
+   // La meta se cruza hacia la izquierda. El radio de los controles no adelanta el tiempo.
+   const finish=p.checkpoint===targets.length-1
+   const passed=finish?p.x<=x&&p.x>=x-60&&Math.abs(p.y-y)<=radius:Math.hypot(p.x-x,p.y-y)<=radius+5
+   if(passed){
     if(++p.checkpoint===targets.length){
-     p.lap=Date.now()-p.started;p.racing=false;p.checkpoint=0;delete p.started
+     p.lap=Date.now()-p.started;p.racing=false;clearDrive(p);p.checkpoint=0;delete p.started
     }
     announce(p)
    }
@@ -358,7 +380,7 @@ export function social({art,users,send,syncChat,planFile,saved,persist,profiles,
     if(size!=null&&(!Array.isArray(size)||size.length!==2||!Plan.fits(...size)))return notice(p,'Tamaño de salón inválido.')
     const track=Array.isArray(m.trackDoors)&&m.trackDoors.includes(i)
     edit.gates[i]=id
-    const child=copy.rooms[id]=newRoom(id,r.id,track?[22,12]:Array.isArray(size)?size:null)
+    const child=copy.rooms[id]=newRoom(id,r.id,track?Plan.trackSize:Array.isArray(size)?size:null)
     if(track){child.track=true;child.name='Circuito';child.meetings=[]}
     if(typeof m.doorNames?.[i]==='string'&&m.doorNames[i].trim())child.name=m.doorNames[i].trim().slice(0,24)
    }
@@ -499,6 +521,8 @@ export function social({art,users,send,syncChat,planFile,saved,persist,profiles,
   if(m.type==='race'&&room(p).track&&p.car){
    const [x,y]=Plan.circuit(shape(p)).start
    if(!p.racing&&(!Plan.road(p.x,p.y,shape(p))||Math.hypot(p.x-x,p.y-y)>45))return notice(p,'Acercate a la línea de salida.')
+   if(!p.racing){p.heading=Math.PI;p.dir='left';p.slip=p.braking=false}
+   else clearDrive(p)
    p.racing=!p.racing;p.started=Date.now();p.lap=null;p.checkpoint=0;announce(p);return
   }
   if(m.type==='signal'){

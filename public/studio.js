@@ -204,6 +204,10 @@ function paintStudio(){
  const prevSeed=seed
  seed=5321
  g.clearRect(0,0,W,H)
+ if(track){
+  if(raceMode)raceMode.paint(g,Plan.circuit(roomShape))
+  g=lastG;return
+ }
  panel(0,0,W,H-13)
  if(!me.floor){
   r(0,0,W,37,'#14142a')
@@ -288,11 +292,12 @@ function paintStudio(){
   const [x,y]=Plan.center(i,d)
   g.drawImage(img,x-16,y-16,item.ancho*32,item.alto*32)
  }
- drawZones(board,draftAreas||areas);if(track&&raceMode)raceMode.paint(g,Plan.circuit(roomShape),me.racing?me.checkpoint:-1);g=lastG;seed=prevSeed
+ drawZones(board,draftAreas||areas);g=lastG;seed=prevSeed
 }
 function updateGrid(){
  ;({blocked,seats:seatSpots}=Plan.cover(items,catalog,roomShape))
  const {W,H}=Plan.pixels(roomShape)
+ if(track)return
  stride=W/4;grid.length=stride*H/4
  for(let y=0;y<H/4;y++)for(let x=0;x<stride;x++)grid[y*stride+x]=canMove(x*4,y*4)
 }
@@ -331,7 +336,7 @@ function syncFloor(){
  }
 }
 function updatePosition(p,data){
- Object.assign(p,{x:undefined,y:undefined,tx:data.x,ty:data.y,path:[],mic:false,cast:false,desk:null,sitting:null,car:null,carDesign:null,hovering:false,lift:0,racing:false},data)
+ Object.assign(p,{x:undefined,y:undefined,tx:data.x,ty:data.y,path:[],mic:false,cast:false,desk:null,sitting:null,car:null,carDesign:null,hovering:false,lift:0,racing:false,heading:undefined,desiredHeading:undefined,slip:false,braking:false},data)
 }
 function studioEvent(m){
  if(m.type==='cars'||m.type==='plan'){
@@ -381,15 +386,21 @@ function studioEvent(m){
  }
  if(m.type==='presence'&&p){
   const {mic,cast,look,tint,desk}=m
-  if(m.car&&m.car!==p.car&&m.carDir)p.dir=m.carDir
-  if(p===me&&(!!m.racing!==!!p.racing||m.car!==p.car)){raceMode?.reset();me.path=[];keys={};me.speed=0}
+  const lapChange=!!m.racing!==!!p.racing
+  if(m.car!==p.car||lapChange){
+   if(m.carDir&&(m.car!==p.car||m.racing))p.dir=m.carDir
+   p.heading=p.desiredHeading=m.carHeading
+   p.slip=p.braking=false
+   if(p===me){raceMode?.reset();me.path=[];keys={};me.speed=0}
+  }
   Object.assign(p,m);window.Nexo?.seat();window.Nexo?.update()
   if(me===p){
    pick(look);$('portrait').src=portrait(look,false,me)
    localStorage.setItem('officeLook',look);sessionStorage.setItem('active',JSON.stringify({look,name:me.name}))
    syncDevices()
   }
-  paintStudio();refresh()
+  if(!track)paintStudio()
+  refresh()
  }
 }
 function visit(a){

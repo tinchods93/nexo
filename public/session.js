@@ -113,9 +113,12 @@ async function connect(){
   }
   if(m.type==='move'){
    const a=people.get(m.id)
-   if(a){a.tx=m.x;a.ty=m.y;a.dir=m.dir}
+   if(a){
+    a.tx=m.x;a.ty=m.y;a.dir=m.dir
+    if(m.yaw!=null){a.desiredHeading=m.yaw/1000;a.slip=m.slip;a.braking=m.braking}
+   }
   }
-  if(m.type==='reset'){me.x=m.x;me.y=m.y;me.path=[];target=null}
+  if(m.type==='reset'){raceMode?.reset();me.x=m.x;me.y=m.y;me.path=[];target=null}
   if(m.type==='status'){
    const a=people.get(m.id)
    if(a){a.status=m.status;a.dot.style.color=tones[m.status];refresh()}

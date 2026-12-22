@@ -4,7 +4,7 @@ import {mkdtempSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {randomUUID} from 'node:crypto'
-import {social,demoWorld} from '../social.mjs'
+import {social,demoWorld,expandCircuits} from '../social.mjs'
 import {previewData} from '../local.mjs'
 import Plan from '../public/plan.js'
 import {office} from '../server.mjs'
@@ -119,15 +119,18 @@ test('30 cruces, sin posiciones del otro salón. Una vuelta en orden con especta
  }
  await cross(117,Plan.base)
  const c=person('Flor',false,3)
- const course=Plan.circuit(Plan.shape(22,12))
+ const course=Plan.circuit(Plan.trackSize)
  Object.assign(a,course.box)
  await run(a,{type:'generateCar',design:'classic'})
- a.x=352;a.y=361
+ ;[a.x,a.y]=Plan.circuit(Plan.trackSize).start
  await run(a,{type:'race'})
  assert.equal(last('presence',c).racing,true)
- assert.equal(space.allowed(a,352,200),false)
+ assert.equal(space.allowed(a,Plan.circuit(Plan.trackSize).box.x,Plan.circuit(Plan.trackSize).box.y),false)
  a.started-=1000
  for(const [x,y] of [course.start,...course.targets]){
+  if(a.checkpoint===course.targets.length-1){
+   a.x=x+30;a.y=y;space.moved(a,0)
+  }
   assert.equal(a.racing,true);a.x=x;a.y=y;space.moved(a,0)
  }
  assert.equal(a.racing,false)
@@ -154,7 +157,7 @@ test('Generador vacío, cupo global y solicitudes simultáneas del último auto'
  await run(outside,generate)
  await run(first,generate)
  assert.equal(outside.car,null);assert.equal(first.car,null)
- const {box}=Plan.circuit(Plan.shape(22,12))
+ const {box}=Plan.circuit(Plan.trackSize)
  for(const p of drivers)Object.assign(p,box)
  await run(first,{...generate,design:'__proto__'})
  assert.equal(first.car,null)
@@ -180,7 +183,7 @@ test('Generador vacío, cupo global y solicitudes simultáneas del último auto'
 test('Limpiar los salones conserva a quien conduce y elimina los estacionados o desconectados',async()=>{
  const {space,person,run,last}=setup()
  const a=person('Ana',false,3),b=person('Flor',false,3)
- const d=Plan.shape(22,12),{box}=Plan.circuit(d)
+ const d=Plan.trackSize,{box}=Plan.circuit(d)
  Object.assign(a,box);Object.assign(b,box)
  await run(a,{type:'generateCar',design:'formula'})
  const car=a.car,use={type:'car',id:car}
@@ -213,8 +216,23 @@ test('Limpiar los salones conserva a quien conduce y elimina los estacionados o 
  assert.deepEqual(last('cars',c).cars,[])
 })
 
+test('Ampliar el circuito existente conserva los accesos personalizados y el retorno',()=>{
+ const world=demoWorld(),r=world.rooms[3],old=Plan.shape(22,12)
+ Object.assign(r,{ancho:22,alto:12,entrada:old.start,cells:Array(old.size).fill(1),areas:Array(old.size).fill(0)})
+ const portal={target:3,arrival:5*22+8,roles:['Admin']}
+ world.rooms[1].portals=[portal]
+ expandCircuits(world)
+ const arrival=portal.arrival
+ expandCircuits(world)
+ assert.equal(portal.arrival,arrival)
+ assert.equal(arrival,16*64+24)
+ assert.deepEqual(portal.roles,['Admin'])
+ assert.deepEqual(Plan.of(r),Plan.trackSize)
+ assert.ok(Plan.valid(r.cells,r.areas,undefined,Plan.of(r)))
+ assert.equal(r.parent,1)
+})
 test('La línea de carrera se puede recorrer completa y no se puede cortar por boxes',()=>{
- const d=Plan.shape(22,12),{line,targets,box}=Plan.circuit(d)
+ const d=Plan.trackSize,{line,targets,box}=Plan.circuit(d)
  for(let i=1;i<line.length;i++){
   const [x,y]=line[i-1],[u,v]=line[i]
   for(let j=0;j<=50;j++){
@@ -247,7 +265,7 @@ test('Un movimiento redundante no libera la silla. Se puede ocupar al levantarse
 test('El conductor cambia la apariencia y flota sin reemplazar el auto ni afectar la vuelta',async()=>{
  const {space,person,run,last}=setup()
  const a=person('Ana',false,3),b=person('Luz',false,3)
- Object.assign(a,Plan.circuit(Plan.shape(22,12)).box)
+ Object.assign(a,Plan.circuit(Plan.trackSize).box)
  await run(a,{type:'generateCar',design:'classic'})
  const id=a.car
  const style=(p,design)=>run(p,{type:'carDesign',id,design})
@@ -257,7 +275,7 @@ test('El conductor cambia la apariencia y flota sin reemplazar el auto ni afecta
  await hover(a)
  assert.equal(a.carDesign,'classic')
  assert.equal(a.hovering,false)
- a.x=352;a.y=361
+ ;[a.x,a.y]=Plan.circuit(Plan.trackSize).start
  await run(a,{type:'race'})
  const {started}=a
  await style(a,'delorean')
@@ -266,7 +284,7 @@ test('El conductor cambia la apariencia y flota sin reemplazar el auto ni afecta
  await hover(a)
  assert.equal(a.hovering,true)
  assert.equal(a.started,started)
- assert.equal(space.allowed(a,352,200),false)
+ assert.equal(space.allowed(a,Plan.circuit(Plan.trackSize).box.x,Plan.circuit(Plan.trackSize).box.y),false)
  assert.deepEqual(last('carAppearance',b),{type:'carAppearance',id:a.id,to:b.id,car:id,carDesign:'delorean',hovering:true})
  assert.equal(space.view(a,3).hovering,true)
  assert.equal(space.view(a,1).carDesign,undefined)
@@ -280,12 +298,12 @@ test('El conductor cambia la apariencia y flota sin reemplazar el auto ni afecta
  assert.equal(a.carDesign,'batimovil')
  assert.equal(a.hovering,false)
  assert.equal(a.car,id)
- assert.equal(a.x,352);assert.equal(a.y,361)
+ assert.deepEqual([a.x,a.y],Plan.circuit(Plan.trackSize).start)
  assert.equal(last('cars',b).cars.length,0)
  await style(a,'delorean')
  await hover(a)
  await run(a,{type:'race'})
- const d=Plan.shape(22,12)
+ const d=Plan.trackSize
  ;[a.x,a.y]=Plan.center(d.start,d)
  await run(a,{type:'floor',from:3,tile:d.start})
  assert.equal(a.floor,0)
