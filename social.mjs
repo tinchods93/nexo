@@ -233,7 +233,7 @@ export function social({art,users,send,syncChat,planFile,saved,persist,profiles,
    const [x,y]=targets[p.checkpoint]
    // La meta se cruza hacia la izquierda. El radio de los controles no adelanta el tiempo.
    const finish=p.checkpoint===targets.length-1
-   const passed=finish?p.x<=x&&p.x>=x-60&&Math.abs(p.y-y)<=radius:Math.hypot(p.x-x,p.y-y)<=radius+5
+   const passed=finish?p.x<=x&&p.x>=x-90&&Math.abs(p.y-y)<=radius:Math.hypot(p.x-x,p.y-y)<=radius+5
    if(passed){
     if(++p.checkpoint===targets.length){
      p.lap=Date.now()-p.started;p.racing=false;clearDrive(p);p.checkpoint=0;delete p.started

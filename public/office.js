@@ -546,14 +546,12 @@ function draw(now){
   const step=!a.walk?0:a.car?1+Math.floor(now/55)%8:Math.sign(Math.sin(18*a.walk))
   const flight=flightFrame(a,dt,now)
   const seat=seatSpots.get(a.sitting),{x,y}=seat||a
-  if(a.racing&&raceMode)addRC(actors,a,flight)
-  else{
-   if(a.car&&step&&!flight)addTrail(actors,a,step)
-   const frame=a.car?['car',a.carDesign,a.look,a.shirt,a.glasses,a.scarf,a.dir,flight?0:step,flight].join('-'):[a.look,step,a.dir,a.scarf||0,a.shirt||0,a.glasses||0,seat?.key,seat?.color,seat&&blocked.has(a.sitting-roomShape.w)].join('-')
-   actors.push({id:a.id,x:Math.round(x),y:Math.round(y),frame,art:()=>a.car?carArt(a.look,a.dir,flight?0:step,a.carDesign,flight,a):avatarArt(a,step)})
-  }
+  if(a.car&&step&&!flight)addTrail(actors,a,step)
+  const dir=a.car?carFacing(a):a.dir
+  const frame=a.car?['car',a.carDesign,a.look,a.shirt,a.glasses,a.scarf,dir,flight?0:step,flight].join('-'):[a.look,step,dir,a.scarf||0,a.shirt||0,a.glasses||0,seat?.key,seat?.color,seat&&blocked.has(a.sitting-roomShape.w)].join('-')
+  actors.push({id:a.id,x:Math.round(x),y:Math.round(y),frame,art:()=>a.car?carArt(a.look,dir,flight?0:step,a.carDesign,flight,a):avatarArt(a,step)})
   if(a===me&&a.tag.lastChild.textContent!==(a.car?a.name:'Vos'))a.tag.lastChild.textContent=a.car?a.name:'Vos'
-  a.tag.style.left=x/width*100+'%';a.tag.style.top=(y-(a.car?(a.racing?24:31)+Math.min(5,flight):29))/height*100+'%'
+  a.tag.style.left=x/width*100+'%';a.tag.style.top=(y-(a.car?31+Math.min(5,flight):29))/height*100+'%'
   if(!a.bubble.hidden){
    a.bubble.hidden=now>a.until
    a.bubble.style.left=Math.max(a.bubble.offsetWidth/2+4,Math.min(w-a.bubble.offsetWidth/2-4,left+x*sc))-left+'px'
