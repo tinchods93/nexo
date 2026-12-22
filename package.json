@@ -12,7 +12,7 @@
     "prepreview": "npm run build",
     "preview": "node local.mjs",
     "prestart": "npm run build",
-    "test:browser": "node smoke-phaser.cjs && node smoke-pictures.cjs && node smoke-social.cjs && node smoke-campus.cjs && node smoke-updates.cjs && node smoke.cjs"
+    "test:browser": "node smoke-phaser.cjs && node smoke-pictures.cjs && node smoke-social.cjs && node smoke-campus.cjs && node smoke-club.cjs && node smoke-updates.cjs && node smoke.cjs"
   },
   "dependencies": {
     "faye-websocket": "0.11.4",

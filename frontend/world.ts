@@ -5,7 +5,7 @@ import {bridge as ui,type Picture,type Ghost} from './bridge'
 type Art = () => HTMLCanvasElement
 type Actor = {id:string,x:number,y:number,frame:string,art:Art,angle?:number,depth?:number}
 type Frame = {pictures:Picture[],width:number,height:number,left:number,top:number,sc:number,w:number,h:number,
- editing:boolean,highlight?:Ghost,selected:number[],footprint:number[],ghost?:Ghost,stamp:number,zone:number,actors:Actor[],hover:number,valid:boolean,background:Art,shade:Art,aiming:number[]|null}
+ editing:boolean,highlight?:Ghost,multi:boolean,selected:number[],footprint:number[],ghost?:Ghost,stamp:number,zone:number,actors:Actor[],hover:number,valid:boolean,background:Art,shade:Art,aiming:number[]|null}
 
 // La máscara conserva los huecos y el contorno del sprite, incluso sobre mesas giradas.
 function selectionArt(item:Ghost){
@@ -105,7 +105,7 @@ class Office extends Phaser.Scene {
     const hx=i%(width/32)*32,hy=44+Math.floor(i/(width/32))*32
     c.fillStyle(color,alpha).fillRect(hx,hy,32,32).lineStyle(2,color).strokeRect(hx+1,hy+1,30,30)
    }
-   if(!document.body.classList.contains('decorating'))for(const i of f.selected)mark(i,0xffdc74,.13)
+   if(f.multi||!document.body.classList.contains('decorating'))for(const i of f.selected)mark(i,f.multi?0x52ffdd:0xffdc74,f.multi ? .23 : .13)
    if(f.ghost?.repeat&&f.valid){
     for(const [x,y,w,h,color] of f.ghost.joins||[])c.fillStyle(color,.8).fillRect(x,y,w,h)
     // El contorno marca el tramo sin teñir el acabado elegido.
@@ -134,7 +134,7 @@ class Office extends Phaser.Scene {
   }
   const v=f.editing&&f.ghost
   if(v){
-   const id=JSON.stringify([v.code,v.detail,v.code>0?f.stamp:0])
+   const id=JSON.stringify([v.code,v.detail,v.group,v.code>0?f.stamp:0])
    const repeat=v.repeat||[]
    const count=id===this.previewKey?repeat.length:0
    while(this.copies.length>count)this.copies.pop()!.destroy()

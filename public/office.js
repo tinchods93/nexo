@@ -567,11 +567,11 @@ function draw(now){
  }
  return {width,height,actors,left,top,sc,w,h,room:me?.floor,stamp:paintVersion,zone:me?roomOf(me):0,
   pictures:draft?draftPictures:pictures,
-  aiming:target&&me?.path.length?target:null,hover,selected,highlight,footprint,ghost,valid:previewValid,editing:!!draft,
+  aiming:target&&me?.path.length?target:null,hover,selected,multi,highlight,footprint,ghost,valid:previewValid,editing:!!draft,
   background:sceneArt,shade:()=>bitmap(width,height,shadeMeetings)}
 }
 bindStudio();bindMedia()
-let selected=[],footprint=[],ghost,highlight
+let selected=[],multi=false,footprint=[],ghost,highlight
 async function revealLobby(){
  const panel=$('lobby')
  if(matchMedia('(prefers-reduced-motion: reduce)').matches){
@@ -644,8 +644,14 @@ window.nexoBridge={
    wallJoins(next,draftShape,(x,y,w,h,c)=>preview.joins.push([x,y,w,h,parseInt(c.slice(1),16)]),new Set(tiles))
   }
  },
- select(tiles,item){selected=tiles;highlight=item},
+ select(tiles,item,group=false){selected=tiles;highlight=item;multi=group},
  ghost(v){
+  if(v.group){
+   const {width,height,parts}=v.group
+   return bitmap(width+32,height+48,()=>{
+    for(const p of parts)drawFurniture(p.code,p.detail,32+p.x,48+p.y)
+   })
+  }
   const p=Plan.part(v.code,catalog)
   return bitmap(p.ancho*32+32,p.alto*32+48,()=>drawFurniture(v.code,v.detail,32,48))
  },

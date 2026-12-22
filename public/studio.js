@@ -299,7 +299,7 @@ function paintStudio(){
    if(!board[i+d.w])r(x-16,y+13,32,3,'#71485f')
   }else{r(x-16,y-16,32,32,'#17182f');for(let k=-12;k<=12;k+=8)r(x+k,y,1,1,'#454568')}
   const tile=v&&(draftTiles||tiles)?.[i],img=tile&&spriteOf(tile)
-  if(tile<0&&[58,70].includes(Plan.part(tile).key))drawPiece(Plan.part(tile),x,y)
+  if(tile<0&&[58,70,80,92,95].includes(Plan.part(tile).key))drawPiece(Plan.part(tile),x,y)
   else if(tile<0)drawRug(x,y,i,d,draftTiles||tiles,tile)
   else if(img)g.drawImage(img,x-16,y-16,32,32)
  }
@@ -308,7 +308,7 @@ function paintStudio(){
  for(const [i,c] of furniture.entries()){
   if(c>=0)continue
   const part=Plan.part(c),[x,y]=Plan.center(i,d),k=part.key
-  if([14,52,65].includes(k)){
+  if([14,52,65,96].includes(k)){
    for(let j=0;j<62;j++){
     const offset=Math.floor(j/3),width=part.ancho*32-18
     for(let t=0;t<3;t++)r(x-9+offset+t*Math.floor(width/3),y+16+j,Math.floor(width/3)-2,1,j<29?'#ffedb152':'#ffedb128')

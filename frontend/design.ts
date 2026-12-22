@@ -1,4 +1,4 @@
-import {bridge as b,type Draft} from './bridge'
+import {bridge as b,type Draft,type Detail} from './bridge'
 const P=b.plan
 export const key=(code:number)=>P.part(code,b.library)?.key??0
 export const wall=(code:number)=>[12,13,47,50,56,71].includes(key(code))||b.library.get(code)?.tipo==='pared'
@@ -89,6 +89,11 @@ export function place(d:Draft,i:number,c:number,source=-1,copy=false,point?:{x:n
  }
  const prev=source<0?undefined:d.details[source]
  if(source>=0&&!copy)erase(d,source)
+ return placeObject(d,i,c,prev)
+}
+export function placeObject(d:Draft,i:number,c:number,prev?:Detail){
+ const obj=P.part(c,b.library)
+ assert(obj&&obj.tipo!=='piso','La pieza ya no está disponible.')
  const span=P.span(i,obj,d.size)
  assert(span,'No entra en este borde.')
  for(const n of span){

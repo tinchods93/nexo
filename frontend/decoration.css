@@ -117,3 +117,9 @@ body.decorating:not(.joining) #map:not(.panReady) #stage{cursor:default}
 @media(max-width:1350px){.dc .dcTabs{gap:4px}}
 @media(max-width:880px){.dcNav .dcMenu{order:3;margin-right:0}.dcNav>.dcMenu .dcOptions{right:-80px}.dc .dcTabs{flex:1 1 100%}.dc .dcHead .spacePicker{width:auto}.dc .artUpload{margin-left:0}.dcNav .dcMenu>button{font-size:12px;padding:4px}.dc .dcSearch{min-width:60px}.dcSearch input{font-size:13px;padding-left:28px}.dcSearch svg{left:6px}#builder .dc .artUpload button{padding:6px}}
 @media(max-width:470px){.dcNav .dcMenu>button{max-width:58px;overflow:hidden}.dc .dcNav{gap:1px}.dc .dcTabs button{font-size:13px;padding:0 6px}.dc .dcTabs{gap:0}}
+
+/* Mantener despejados los objetos vecinos durante la selección múltiple. */
+body.multiPick .dcFloat,body.multiPick .dcFloat *{pointer-events:none}
+.dcGroup{display:flex;align-items:center;gap:5px;color:#73ffe0;white-space:nowrap}
+.dcGroup .dcDanger{color:#ff9999}
+@media(max-width:760px){.dcHead:has(.dcGroup)>b,.dcGroup strong{display:none}}

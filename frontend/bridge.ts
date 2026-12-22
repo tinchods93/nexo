@@ -7,7 +7,7 @@ export interface Space {name:string;kind:'office'|'common'|'desk';owner:string|n
 export type Accessory={slot:number;code:number;x?:number;y?:number}
 export type Generator={tiles:number[];name:string;enabled:boolean;designs:string[];roles:string[]}
 export type Portal={tiles:number[];target:number|null;arrival:number|null;mode:'in'|'out'|'both';roles:string[];enabled:boolean;name?:string;w?:number;h?:number;track?:boolean}
-export type Ghost={repeat?:number[];joins?:[number,number,number,number,number][];code:number;x:number;y:number;detail?:Detail}
+export type Ghost={group?:{width:number;height:number;parts:Ghost[]};repeat?:number[];joins?:[number,number,number,number,number][];code:number;x:number;y:number;detail?:Detail}
 export interface Detail {parts:Accessory[];locked?:boolean;flip?:boolean}
 export type Picture={id:string;author?:string;width:number;height:number;cols:number;delays:number[];x:number;y:number;w:number;h:number}
 export interface Draft {
@@ -74,6 +74,6 @@ interface Bridge{
  focusArea?:{x:number;y:number;w:number;h:number}
  editorLayout?:(w:number,h:number,width:number,height:number)=>{sc:number;left:number;top:number;h:number}
  frame:(time:number)=>any;installRace:(mod:object)=>void;hover:(i:number,valid:boolean,tiles?:number[],ghost?:Ghost)=>void
- select:(tiles:number[],highlight?:Ghost)=>void;ghost:(ghost:Ghost)=>HTMLCanvasElement
+ select:(tiles:number[],highlight?:Ghost,multi?:boolean)=>void;ghost:(ghost:Ghost)=>HTMLCanvasElement
 }
 export const bridge:Bridge=(window as any).nexoBridge
