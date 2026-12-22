@@ -1,8 +1,8 @@
 import React,{useLayoutEffect} from 'react'
 import {createRoot,Root} from 'react-dom/client'
-import {bridge as b,type Draft} from './bridge'
+import {bridge as b,type Draft,type Generator} from './bridge'
 
-import {Popup,CarDesign,DrivingHelp,Icon,Rooms,Tools} from './navigation'
+import {CarDesign,DrivingHelp,Icon,Rooms,Tools} from './navigation'
 const roots=new Map<string,Root>()
 function mount(id:string,element:React.ReactNode){
  if(!roots.has(id))roots.set(id,createRoot(document.getElementById(id)!))
@@ -14,7 +14,7 @@ let editor:typeof import('./editor')|undefined
 let mode='build'
 let model:Draft|undefined
 let recovered:{user:string,draft:Draft}|undefined
-let lastBox=false,lastSeat=-2,lastCar:string|undefined
+let lastSpawn=-1,lastSeat=-2,lastCar:string|undefined
 function Chat({scroll}:{scroll:boolean}){
  useLayoutEffect(()=>{const el=document.getElementById('feed')!;if(scroll)el.scrollTop=el.scrollHeight})
  const messages=b.messages
@@ -48,26 +48,34 @@ function People(){
  </div>)}</>
 }
 const Profile=React.lazy(()=>import('./profile'))
-function Generator(){
- const {total,free}=b.fleet,limit=b.plan.carLimit
- const shape=b.model.roomShape,{box,W,H}=b.plan.circuit(shape)
- return <div className="pitBar" style={{left:box.x/W*100+'%',top:(box.y+H*.12)/H*100+'%'}}>
-  {b.user.car?<span className="fleetCount">Autos · {total}/{limit}</span>:<Popup id="generateModels" title="Generar auto" trigger={<><Icon name="plus"/>Generar auto <span>{total}/{limit}</span></>}>
-   <small>{total>=limit?'Límite alcanzado. Usá un auto libre o liberá un lugar.':'Elegí un modelo para salir de boxes'}</small>
-   {Object.entries(b.plan.carDesigns).map(([design,label])=>
-    <button key={design} disabled={total>=limit} onClick={()=>b.generateCar(design)}>
-     <img src={b.carPreview(design)} alt=""/>{label}
+function GeneratorMenu({area,x,y}:{area:Generator;x:number;y:number}){
+ const {total,free}=b.fleet,limit=b.plan.carLimit,anchor=area.tiles[0]
+ const {W,H}=b.plan.pixels(b.model.roomShape)
+ const parked=b.nearCar()
+ return <>
+  <span className="spawnHint" role="status" style={{left:'clamp(75px,'+x/W*100+'%,100% - 75px)',top:y/H*100+'%',transform:y>H*.75?'translate(-50%,-100%) translateY(-52px)':'translate(-50%,32px)'}}>
+   <kbd>E</kbd> Generar auto
+  </span>
+  <div popover="auto" id="generateModels" className="nxPop" role="group" aria-label="Generar auto"
+   onClick={e=>{if((e.target as Element).closest('button'))e.currentTarget.hidePopover()}}>
+   <small>{area.name} · {total}/{limit}</small>
+   {parked&&<button onClick={b.useCar}>Subir al auto estacionado</button>}
+   {total>=limit&&<small>Se alcanzó el límite. Usá un auto libre o liberá un lugar.</small>}
+   {area.designs.map(design=>
+    <button key={design} disabled={total>=limit} onClick={()=>b.generateCar(design,anchor)}>
+     <img src={b.carPreview(design)} alt=""/>{b.plan.carDesigns[design]}
     </button>)}
-  </Popup>}
-  <button disabled={!free} aria-label="Eliminar autos libres" title="Eliminar los autos sin conductor de todos los salones" onClick={()=>{
-   if(confirm('¿Eliminar los autos sin conductor de todos los salones? Los que estén en uso se conservan.'))b.action({type:'clearCars'})
-  }}><Icon name="trash"/>Eliminar libres <span>{free}</span></button>
- </div>
+   <button disabled={!free} aria-label="Eliminar autos libres" onClick={()=>{
+    if(confirm('¿Eliminar los autos sin conductor de todos los salones? Los que estén en uso se conservan.'))b.action({type:'clearCars',anchor})
+   }}><Icon name="trash"/>Eliminar libres ({free})</button>
+  </div>
+ </>
 }
 function Actions(){
  const me=b.user
  if(b.editing)return null
  const circuit=b.track?b.plan.circuit(b.model.roomShape):null
+ if(b.nearGenerator())return null
  if(me.car||b.nearCar())return <>
   {me.car&&<CarDesign/>}
   {!me.racing&&<button aria-keyshortcuts="E" onClick={b.useCar}>{me.car?'Bajar':'Subir al auto'} <kbd aria-hidden="true">E</kbd></button>}
@@ -89,8 +97,6 @@ function Actions(){
   </>}
   {me.car&&<DrivingHelp/>}
  </>
- if(circuit)return b.nearBox()?<button aria-keyshortcuts="E" onClick={()=>b.generateCar('classic')}>Generar clásico <kbd>E</kbd></button>:
-  <button onClick={()=>b.walkTo(circuit.box.x,circuit.box.y)}>Ir a boxes</button>
  if(lastSeat<0&&me.sitting==null)return null
  return <button aria-keyshortcuts="E" onClick={()=>b.sitAt(me.sitting??lastSeat)}>{me.sitting!=null?'Levantarme':'Sentarme'} <kbd aria-hidden="true">E</kbd></button>
 }
@@ -154,13 +160,21 @@ const api={
   if(b.panel==='account')api.profile()
   mount('tools',b.editing?null:<Tools change={api.edit}/>)
   mount('roomList',b.editing?null:<Rooms/>)
-  mount('generator',b.track&&!b.user.racing&&!b.editing?<Generator/>:null)
+  const spawn=b.nearGenerator()
+  mount('generator',spawn?<GeneratorMenu key={b.user.floor+'-'+spawn.area.tiles[0]} {...spawn}/>:null)
   mount('actions',<Actions/>)
+ },
+ openGenerator(){
+  if(b.panel==='account')b.show('')
+  const menu=document.getElementById('generateModels'),hint=document.querySelector<HTMLElement>('.spawnHint')
+  if(!hint||!menu||!b.nearGenerator())return
+  if(menu.matches(':popover-open')){menu.hidePopover();return}
+  menu.showPopover();b.placeMenu(hint,menu)
  },
  seat(){
   if(!b.user||b.editing)return
-  const i=b.nearestSeat(),car=b.nearCar(),box=b.nearBox()
-  if(i!==lastSeat||car!==lastCar||box!==lastBox){lastBox=box;lastSeat=i;lastCar=car;api.update()}
+  const i=b.nearestSeat(),car=b.nearCar(),tile=b.nearGenerator()?.tile??-1
+  if(i!==lastSeat||car!==lastCar||tile!==lastSpawn){lastSpawn=tile;lastSeat=i;lastCar=car;api.update()}
  }
 }
 ;(window as any).Nexo=api

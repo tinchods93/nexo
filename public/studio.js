@@ -86,6 +86,26 @@ function drawZones(board,zones){
   if(!modular(d)&&id<8&&z&&draft)r(x-16,y-16,32,32,Plan.colors[id]+'55')
   if(draft){g.strokeStyle='#24234355';g.strokeRect(x-15.5,y-15.5,31,31)}
  }
+ if(draft)for(const a of draftGenerators){
+  const tiles=new Set(a.tiles)
+  g.save();g.fillStyle=a.enabled?'#14b88e66':'#67476588'
+  g.strokeStyle=a.enabled?'#72ffda':'#ffac94';g.lineWidth=2
+  for(const i of tiles){
+   const [x,y]=Plan.center(i,d)
+   g.fillRect(x-16,y-16,32,32)
+   g.beginPath()
+   for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+    if(tiles.has(i+dx+dy*d.w)&&i%d.w+dx>=0&&i%d.w+dx<d.w)continue
+    g.moveTo(x+15*dx-16*dy,y+15*dy-16*dx);g.lineTo(x+15*dx+16*dy,y+15*dy+16*dx)
+   }
+   g.stroke()
+  }
+  const [x,y]=Plan.center(a.tiles[0],d)
+  box(x-10,y-9,20,18,'#20213e')
+  const c=a.enabled?'#82ffdb':'#ffb89d'
+  r(x-7,y-2,14,5,c);r(x-4,y-5,8,4,c);r(x-5,y+3,2,2,c);r(x+3,y+3,2,2,c)
+  g.restore()
+ }
  if(draft)for(const a of draftPortals)for(const i of a.tiles){
   const [x,y]=Plan.center(i,d)
   const color=a.enabled?'#62f4fa':'#ffac94'
@@ -143,6 +163,7 @@ function drawOwners(){
   }
  }
 }
+let generators=[],draftGenerators=[]
 let portals=[],draftPortals=[],triggers={},returnAccess=null
 function gateAt(x,y){
  const i=Plan.index(x,y,roomShape)
@@ -206,6 +227,7 @@ function paintStudio(){
  g.clearRect(0,0,W,H)
  if(track){
   if(raceMode)raceMode.paint(g,Plan.circuit(roomShape))
+  if(draft)drawZones(board,draftAreas)
   g=lastG;return
  }
  panel(0,0,W,H-13)
@@ -303,7 +325,7 @@ function updateGrid(){
 }
 function studioWelcome(m){
  mine=m.mine||[];destinations=m.destinations||[];directory=[];deskEvent(m)
- editor=!!m.editor;Object.assign(accessState,{rights:m.rights,labels:m.labels,policy:m.policy})
+ editor=!!m.editor;Object.assign(accessState,{role:m.role,rights:m.rights,labels:m.labels,policy:m.policy})
  catalog=new Map((m.catalog||[]).map(i=>[i.codigo,i]));renderCatalogTools()
  const resume=screen==='builder'&&draft
  if(resume){window.Nexo?.rememberDraft();closingDraft=true;show('');closingDraft=false}
@@ -311,7 +333,7 @@ function studioWelcome(m){
  if(resume)window.Nexo?.recoverDraft()
 }
 function loadRoom(m){
- pendingCar=null;fleetInfo=m.fleet||{total:0,free:0}
+ fleetInfo=m.fleet||{total:0,free:0}
  parkedCars=m.cars||[]
  followPlayer()
  pendingSeat=-1
@@ -320,7 +342,7 @@ function loadRoom(m){
  if(track)window.Nexo?.circuit()
  roomShape=shapeOf(m)
  const hit=switchGraphics(!me.floor&&modular(roomShape)?-1:me.floor,m.rev)
- ;({cells,locks,rev,areas,roomName,gates,exitName,meetings,tiles,items,closedDoors=[],doorTargets={},triggers={},returnSettings:returnAccess,accessAreas:portals=[]}=m)
+ ;({cells,locks,rev,areas,roomName,gates,exitName,meetings,tiles,items,closedDoors=[],doorTargets={},triggers={},returnSettings:returnAccess,accessAreas:portals=[],generators=[]}=m)
  draft=null;draftAreas=null;draftTiles=draftItems=null;crossing=false;keys={};target=null;lastPos=''
  me.path=[];stand=gateAt(me.x,me.y)
  if(!hit||stations.length||track||items?.some(c=>c>0)||tiles?.some(c=>c>0))paintStudio()
@@ -372,14 +394,14 @@ function studioEvent(m){
  if(m.type==='plan'){
   if(!m.keepPath){pendingSeat=-1;me.path=[]}
   lastOperation=m.operation
-  ;({cells,locks,rev,areas,roomName,gates,exitName,meetings,tiles,items,closedDoors=[],doorTargets={},triggers={},returnSettings:returnAccess,accessAreas:portals=[]}=m)
+  ;({cells,locks,rev,areas,roomName,gates,exitName,meetings,tiles,items,closedDoors=[],doorTargets={},triggers={},returnSettings:returnAccess,accessAreas:portals=[],generators=[]}=m)
   roomShape=shapeOf(m);pictures=m.pictures||[];details=m.details||{}
   if(draft&&m.by===me.id){closingDraft=true;show('');closingDraft=false;toast('Plano publicado')}
   else if(draft)window.Nexo?.warning('Cambió el plano. Tu borrador sigue abierto. Revisá los cambios antes de recargar.',true)
-  paintStudio();if(!m.onlySpaces)updateGrid();refresh()
+  paintStudio();if(!m.onlySpaces)updateGrid();refresh();window.Nexo?.update()
  }
  if(m.type==='catalog')setCatalog(m.items)
- if(m.type==='locks'){locks=m.locks;updateGrid();me.path=[];toast(locks[roomOf(me)]?'Sala cerrada':'Cambió el acceso a una sala')}
+ if(m.type==='locks'){locks=m.locks;updateGrid();window.Nexo?.update();me.path=[];toast(locks[roomOf(me)]?'Sala cerrada':'Cambió el acceso a una sala')}
  if(m.type==='carAppearance'&&p&&p.car===m.car){
   p.carDesign=m.carDesign;p.hovering=m.hovering
   if(p===me)window.Nexo?.update()
@@ -480,7 +502,7 @@ function toDraft(model,focus=0){
  pendingSeat=-1
  draftPictures=model.pictures||[]
  draft=model.cells;draftItems=model.items;draftAreas=model.areas;draftTiles=model.tiles
- draftPortals=model.portals;draftClosed=model.closedDoors;draftMeetings=model.meetings;draftDetails=model.details;draftShape=model.size
+ draftGenerators=model.generators;draftPortals=model.portals;draftClosed=model.closedDoors;draftMeetings=model.meetings;draftDetails=model.details;draftShape=model.size
  selectedZone=model.zone;draftSpaces=model.spaces;focusedZone=focus
  window.nexoBridge.focusArea=focus?spaceArea(focus,draftAreas,draftShape):undefined
  document.body.classList.add('building');me.path=[]
@@ -495,7 +517,7 @@ function snapshot(){
   if(returnAccess)links.push({...returnAccess,tiles:[size.start],target:-1,mode:'out',arrival:null})
   else size.start=-1
  }
- return structuredClone({pictures,lastOperation,floor:me.floor,rev,size,zone:1,portals:links,cells:cells.map(v=>v>=60?v%10:v),areas,spaces,meetings,name:roomName,
+ return structuredClone({generators,pictures,lastOperation,floor:me.floor,rev,size,zone:1,portals:links,cells:cells.map(v=>v>=60?v%10:v),areas,spaces,meetings,name:roomName,
    tiles:tiles||pad(),items:items||pad(),details,doorTargets,closedDoors,puertas:{},trackDoors:[],doorNames:{},mover:{dx:0,dy:0}})
 }
 function previewPiece(code){
@@ -513,7 +535,7 @@ function previewPiece(code){
  return bitmap(x1-x0+5,y1-y0+5,()=>g.drawImage(sprite,2-x0,2-y0)).toDataURL()
 }
 function openDraft(mode){
- if(track||!ready){toast(track?'Salí de la pista antes de editar.':'Esperá a que se restablezca la conexión.');return}
+ if(!ready||track&&(me.car||mode!=='build'||!accessState.rights.build||!accessState.rights.doors)){toast(track?'Bajá del auto para editar los generadores.':'Esperá a que se restablezca la conexión.');return}
  followPlayer();zoom=1;send({type:'directory'});send({type:'editor'})
  return snapshot()
 }

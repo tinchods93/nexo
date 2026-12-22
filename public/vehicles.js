@@ -1,23 +1,14 @@
 let parkedCars=[]
-let fleetInfo={total:0,free:0},pendingCar=null
-function nearBox(){
- if(!track||!me||me.car||me.sitting!=null)return false
- const {box}=Plan.circuit(roomShape)
- return Math.hypot(box.x-me.x,box.y-me.y)<=46
+let fleetInfo={total:0,free:0}
+function nearGenerator(){
+ if(!ready||!me||draft||crossing)return
+ return Plan.nearbyGenerator(generators,{...rounded(me),car:me.car,sitting:me.sitting},roomShape,accessState.role,areas,meetings,canMove)
 }
-function generateCar(design){
- if(!ready||draft||crossing||!track||me.car||me.sitting!=null)return
- if(fleetInfo.total>=Plan.carLimit)return toast('Ya hay '+Plan.carLimit+' autos. Usá uno libre o eliminá los que estén sin conductor.')
- const {box}=Plan.circuit(roomShape)
- keys={};followPlayer()
- walkTo(box.x,box.y)
- pendingCar=design
-}
-function finishGenerating(){
- if(!pendingCar||me.path.length)return
- const design=pendingCar
- pendingCar=null
- if(nearBox()&&!crossing)send({type:'generateCar',design})
+function generateCar(design,anchor){
+ const spawn=nearGenerator()
+ if(!spawn||spawn.area.tiles[0]!==anchor||!spawn.area.designs.includes(design))return
+ keys={};pendingSeat=-1;target=null;me.path=[];followPlayer()
+ send({type:'generateCar',design,anchor})
 }
 
 function nearCar(){
@@ -33,7 +24,7 @@ function useCar(){
  if(!ready||draft||crossing)return
  const id=me.car||nearCar()
  if(!id)return
- keys={};pendingSeat=-1;pendingCar=null;target=null;me.path=[]
+ keys={};pendingSeat=-1;target=null;me.path=[]
  followPlayer()
  send({type:'car',id})
 }

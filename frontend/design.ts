@@ -35,6 +35,10 @@ export function resize(d:Draft,w:number,h:number,dx=0,dy=0){
  }
  d.closedDoors=d.closedDoors.map(dest)
  d.trackDoors=d.trackDoors.map(dest)
+ for(const area of d.generators){
+  area.tiles=area.tiles.map(dest)
+  assert(!area.tiles.includes(-1),'El desplazamiento recortaría un generador.')
+ }
  for(const a of d.pictures||[]){
   a.x+=dx*32;a.y+=dy*32
   assert(P.pictureFits(a,to,d.floor,d.cells,d.areas,d.spaces,null,b.user.id),'Mové las imágenes antes de recortar el salón.')
@@ -46,6 +50,7 @@ export function verifyArea(d:Draft,tiles:number[],exclude=-1){
  const blocked=P.cover(d.items,b.library,d.size).blocked
  for(const i of tiles){
   assert(i>=0&&i!==d.size.start&&d.cells[i]>0&&d.cells[i]<10&&!blocked.has(i),'Pintá sobre piso transitable y fuera de la entrada.')
+  assert(!d.generators.some(a=>a.tiles.includes(i)),'Ya hay un generador en ese lugar.')
   assert(!d.portals.some((a,n)=>n!==exclude&&a.tiles.includes(i)),'Ya hay otro acceso en ese lugar.')
  }
 }
@@ -88,6 +93,7 @@ export function place(d:Draft,i:number,c:number,source=-1,copy=false,point?:{x:n
  assert(span,'No entra en este borde.')
  for(const n of span){
   check(d,n)
+  assert(obj.caminable&&![6,28].includes(obj.key)||!d.generators.some(a=>a.tiles.includes(n)),'El generador debe quedar transitable.')
   assert(obj.caminable||!d.portals.some(a=>a.tiles.includes(n)),'El área de traslado debe quedar transitable.')
   assert(d.cells[n]<10&&anchor(d,n)<0,'Necesita suelo libre.')
  }

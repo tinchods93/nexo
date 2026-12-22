@@ -5,6 +5,7 @@ export interface Member {
 export interface Size {w:number;h:number;size:number;start:number}
 export interface Space {name:string;kind:'office'|'common'|'desk';owner:string|null;ownerName?:string}
 export type Accessory={slot:number;code:number;x?:number;y?:number}
+export type Generator={tiles:number[];name:string;enabled:boolean;designs:string[];roles:string[]}
 export type Portal={tiles:number[];target:number|null;arrival:number|null;mode:'in'|'out'|'both';roles:string[];enabled:boolean;name?:string;w?:number;h?:number;track?:boolean}
 export type Ghost={code:number;x:number;y:number;detail?:Detail}
 export interface Detail {parts:Accessory[];locked?:boolean;flip?:boolean}
@@ -14,7 +15,7 @@ export interface Draft {
  campus?:boolean;operation?:string;lastOperation?:{id:string;actor:string}
  cells:number[];areas:number[];items:number[];tiles:number[];spaces:Record<number,Space>;meetings:number[]
  size:Size;zone:number;name:string;floor:number;rev:number;details:Record<number,Detail>
- portals:Portal[];doorTargets:Record<number,number>;closedDoors:number[];deleteRoom?:{id:number;name:string;rev:number}
+ generators:Generator[];portals:Portal[];doorTargets:Record<number,number>;closedDoors:number[];deleteRoom?:{id:number;name:string;rev:number}
  puertas:Record<number,number[]>;doorNames:Record<number,string>;trackDoors:number[];mover:{dx:number;dy:number}
 }
 type Rules=Record<string,boolean>
@@ -37,6 +38,8 @@ export interface Plan {
  pixels(d:Size):{W:number;H:number}
  carDesigns:Record<string,string>
  carLimit:number
+ generatorRoles:string[]
+ carGenerator(tiles:number[]):Generator
  trackSize:Size
  circuit(d:Size):{W:number;H:number;line:number[][];targets:number[][];start:number[];box:{x:number;y:number};radius:number}
  road(x:number,y:number,d:Size):boolean
@@ -45,7 +48,7 @@ export interface Plan {
  code(key:number,color?:number,top?:number,accent?:number):number
  part(code:number,catalog?:Catalog):Piece|undefined
  span(i:number,p:Sprite,d:Size):number[]|null
- cover(items:number[],catalog:Catalog,d:Size):{desks:Set<number>;blocked:Set<number>}
+ cover(items:number[],catalog:Catalog,d:Size):{desks:Set<number>;blocked:Set<number>;seats:Map<number,unknown>}
  valid(cells:number[],areas:number[],blocked:Set<number>,d:Size):boolean
  cleanLayers(cells:number[],tiles:number[],items:number[],catalog:Catalog,d:Size):{tiles:number[];items:number[]}|null
  remap(i:number,from:Size,to:Size,dx:number,dy:number):number
@@ -65,9 +68,9 @@ interface Bridge{
  library:Catalog
  destinations:{id:number;name:string;rev:number;w:number;h:number}[]
  names:Record<number,string>;plan:Plan;kits:[string,number,number[][]][];seat:{room:number;roomName:string;seat:number}
- openDraft:(mode?:string)=>Draft|undefined;toDraft:(model:Draft,focus?:number)=>void;snapshot:()=>Draft;previewPiece:(code:number)=>string
+ openFloor:(x:number,y:number)=>boolean;openDraft:(mode?:string)=>Draft|undefined;toDraft:(model:Draft,focus?:number)=>void;snapshot:()=>Draft;previewPiece:(code:number)=>string
  action:(msg:object)=>boolean;toast:(msg:string)=>void;show:(panel:string)=>void;visit:(a:Member)=>void;inspect:(a:Member)=>void
- area:(a:Member)=>string;walkTo:(x:number,y:number)=>void;sitAt:(seat:number)=>void;nearestSeat:()=>number;nearCar:()=>string|undefined;nearBox:()=>boolean;generateCar:(design:string)=>void;fleet:{total:number;free:number};useCar:()=>void;carPreview:(design:string)=>string;walkExit:()=>void;icon:(name:string)=>string
+ area:(a:Member)=>string;walkTo:(x:number,y:number)=>void;sitAt:(seat:number)=>void;nearestSeat:()=>number;nearCar:()=>string|undefined;nearGenerator:()=>{area:Generator;x:number;y:number;tile:number}|undefined;generateCar:(design:string,anchor:number)=>void;fleet:{total:number;free:number};useCar:()=>void;carPreview:(design:string)=>string;walkExit:()=>void;icon:(name:string)=>string
  focusArea?:{x:number;y:number;w:number;h:number}
  editorLayout?:(w:number,h:number,width:number,height:number)=>{sc:number;left:number;top:number;h:number}
  frame:(time:number)=>any;installRace:(mod:object)=>void;hover:(i:number,valid:boolean,tiles?:number[],ghost?:Ghost)=>void

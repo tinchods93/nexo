@@ -223,29 +223,14 @@ body.auth .authOnly{display:block}
 #map:has(#screenView.large:not([hidden])) #releaseNotice{display:none}
 @media(max-width:540px){#releaseNotice img{display:none}}
 
-.pitBar{pointer-events:auto;position:absolute;transform:translate(-50%,-50%);z-index:4;display:flex;align-items:center;gap:4px;background:#16182e;border:1px solid #6c7196;box-shadow:0 3px 0 #14163166;border-radius:12px;padding:4px;white-space:nowrap}
-.pitBar>button{padding:7px 9px;gap:6px;font-size:13px}
-.pitBar>button:first-child{color:#131831;background:#79edce}
-.pitBar>button:first-child:hover{background:#a0ffe4}
-.pitBar>button:last-child:hover:enabled{background:#593347;color:#ffd4d9}
-.pitBar>button span{background:#10173429;padding:1px 5px;font-size:12px;border-radius:6px;font-variant-numeric:tabular-nums}
-.fleetCount{padding:0 7px;font-weight:600;color:#75ffda;font-size:13px}
-.pitBar svg{width:16px;height:16px}
+#generator{position:absolute;inset:0;pointer-events:none}
+.spawnHint{position:absolute;z-index:4;display:flex;align-items:center;gap:7px;padding:6px 10px 6px 6px;white-space:nowrap;color:#f7fcff;background:#191a34;border:1px solid #65dfc4;border-radius:12px;box-shadow:0 3px 0 #14163155;font-size:13px;font-weight:650}
+.spawnHint kbd{background:#79edce;color:#141831;border-radius:6px;padding:3px 6px;font:bold 13px monospace}
+#generateModels{pointer-events:auto}
 #generateModels img{width:47px}
 #generateModels button:not(:disabled):hover{background:#493b75}
 #generateModels small{white-space:normal}
-#generator{position:absolute;inset:0;pointer-events:none;container:playfield / inline-size}
-@container playfield (max-width:960px){
- .pitBar>button{font-size:12px;padding:5px;gap:3px}
- .pitBar>button svg{display:none}
-}
-@container playfield (max-width:700px){
- .pitBar>button{font-size:11px;padding:4px}
- .pitBar>button:last-child{font-size:0;gap:1px}
- .pitBar>button:last-child svg{display:block}
- .pitBar>button span{padding:1px 3px;font-size:10px}
-}
-
+#generateModels button:last-child{border-top:1px solid #494966;color:#ffced4}
 
 /* Navegación de la oficina y selector compartido con los editores. */
 header #locationMenu{display:flex;padding:0 8px 0 16px;border-radius:0;min-height:28px;min-width:0}

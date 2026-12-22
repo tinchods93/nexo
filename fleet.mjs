@@ -1,43 +1,69 @@
 import Plan from './public/plan.js'
 
+// Las áreas se guardan en el plano, por separado de los objetos y las puertas.
+export function validateGenerators(room,list,catalog){
+ const d=Plan.of(room)
+ if(!Array.isArray(list)||list.length>d.size)throw Error('Lista de generadores inválida.')
+ const used=new Set((room.portals||[]).flatMap(a=>a.tiles))
+ used.add(d.start)
+ const {blocked,seats}=Plan.cover(room.items,catalog,d)
+ const valid=(v,choices)=>Array.isArray(v)&&v.length>0&&v.length<=choices.length&&new Set(v).size===v.length&&v.every(k=>choices.includes(k))
+ return list.map(a=>{
+  if(typeof a?.name!=='string'||!a.name.trim()||a.name.length>32||typeof a.enabled!=='boolean'||
+   !valid(a.designs,Object.keys(Plan.carDesigns))||!valid(a.roles,Plan.generatorRoles)||
+   !Array.isArray(a.tiles)||!a.tiles.length||a.tiles.length>d.size)throw Error('Revisá el nombre, los modelos y los roles del generador.')
+  for(const i of a.tiles){
+   if(!Number.isInteger(i)||i<0||i>=d.size||used.has(i)||blocked.has(i)||seats.has(i)||room.cells[i]<1||room.cells[i]>=10)
+    throw Error('Los generadores necesitan piso transitable, sin asientos, accesos ni otras áreas de generación.')
+   used.add(i)
+  }
+  return {name:a.name.trim(),tiles:a.tiles,enabled:a.enabled,roles:a.roles,designs:a.designs}
+ })
+}
+
 // La identidad del auto sobrevive a un traslado. Solo se envían los estacionados
 // del salón actual. En movimiento, el auto viaja en la presencia del conductor.
-export function fleet({world,local,notice,announce,zone,walkable,moveTo}){
+export function fleet({world,local,notice,announce,zone,role,allowed,walkable,moveTo}){
  const cars=new Map()
- // Un único cupo para todos los circuitos. Los identificadores no se reutilizan.
+ // Un único cupo para todos los salones. Los identificadores no se reutilizan.
  let serial=0
  function parked(floor){
   return [...cars.values()].filter(c=>!c.driver&&c.floor===floor)
    .map(({id,x,y,dir,design})=>({id,x,y,dir,design}))
  }
+ function nearby(p,anchor){
+  const r=world().rooms[p.floor]
+  if(!r)return
+  const found=Plan.nearbyGenerator(r.generators,p,Plan.of(r),role(p),r.areas,r.meetings,(x,y)=>allowed(p,x,y))
+  if(found&&(anchor===undefined||anchor===found.area.tiles[0]))return found
+ }
  function status(floor){
-  if(!world().rooms[floor]?.track)return {}
+  if(!world().rooms[floor]?.generators?.length)return {}
   let free=0
   for(const c of cars.values())if(!c.driver)free++
   return {fleet:{total:cars.size,free}}
  }
  function sync(...changed){
   const floors=new Set(changed)
-  for(const room of Object.values(world().rooms))if(room.track)floors.add(room.id)
+  for(const room of Object.values(world().rooms))if(room.generators?.length)floors.add(room.id)
   for(const floor of floors){
    if(!world().rooms[floor])continue
    local({floor},{type:'cars',cars:parked(floor),...status(floor)})
   }
  }
- function generate(p,design){
-  const room=world().rooms[p.floor]
-  if(!room?.track||p.car||p.sitting!=null||typeof design!=='string'||!Object.hasOwn(Plan.carDesigns,design))return
-  const box=Plan.circuit(Plan.of(room)).box
-  if(Math.hypot(p.x-box.x,p.y-box.y)>46)return notice(p,'Acercate a boxes para generar un auto.')
+ function generate(p,design,anchor){
+  const spawn=nearby(p,anchor)
+  if(!spawn||!spawn.area.designs.includes(design))return notice(p,'Acercate a un generador habilitado para ese modelo.')
   if(cars.size>=Plan.carLimit)return notice(p,'Ya hay '+Plan.carLimit+' autos. Usá uno libre o eliminá los que estén sin conductor.')
+  if(!moveTo(p,spawn.x-p.x,spawn.y-p.y))return
   // Crear y ocupar son una sola operación, incluso si dos personas llegan juntas.
   const id=p.floor+'-'+serial++
   cars.set(id,{id,home:p.floor,driver:p.id,design})
   Object.assign(p,{car:id,carDesign:design,hovering:false,dir:'left',lap:null})
   sync(p.floor);announce(p)
  }
- function clearFree(p){
-  if(!world().rooms[p.floor]?.track)return
+ function clearFree(p,anchor){
+  if(!nearby(p,anchor))return
   const affected=new Set()
   let count=0
   for(const [id,c] of cars){

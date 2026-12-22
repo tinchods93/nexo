@@ -350,7 +350,7 @@ function move(a,dt){
  if(a.car)a.speed=dx||dy||a.path.length?Math.min(245,(a.speed||90)+dt*620):0
  let amt=dt*(a.car?a.speed:running(a)?runSpeed:walkSpeed)
  if(dx||dy){
-  pendingSeat=-1;pendingCar=null;a.path=[]
+  pendingSeat=-1;a.path=[]
   const count=Math.max(1,Math.ceil(amt/4)),step=amt/(count*Math.hypot(dx,dy))
   for(let n=0;n<count;n++){
    if(canMove(a.x+dx*step,a.y))a.x+=dx*step
@@ -372,7 +372,7 @@ function move(a,dt){
 
 let pendingSeat=-1
 function walkTo(x,y){
- pendingSeat=-1;pendingCar=null
+ pendingSeat=-1
  if(track)me.path=[[x,y]]
  else{updateGrid();go(me,x,y)}
  target=me.path[0]
@@ -466,8 +466,11 @@ window.onkeydown=e=>{
  }
  if(k==='e'&&!e.repeat&&ready){
   e.preventDefault()
-  if(me.car||nearCar())useCar()
-  else if(nearBox())generateCar('classic')
+  if(nearGenerator()){
+   keys={};me.path=[];pendingSeat=-1;target=null
+   window.Nexo?.openGenerator()
+  }
+  else if(me.car||nearCar())useCar()
   else sitAt(me.sitting??nearestSeat())
   return
  }
@@ -489,7 +492,8 @@ stage.onclick=e=>{
  if(!modular()&&y>=285&&Math.abs(x-288)<33)walkTo(288,296)
  else if(portal>=0){stand=-1;walkTo(...Plan.center(portal,roomShape))}
  else if(!me.car&&seatSpots.has(i))sitAt(i)
- else if(a)inspect(a);else if(!me.racing)walkTo(x,y)
+ else if(a&&!(a===me&&nearGenerator()))inspect(a)
+ else if(!me.racing)walkTo(x,y)
 }
 function draw(now){
  const dt=Math.max(0,Math.min(.05,(now-last)*.001));last=now
@@ -510,7 +514,7 @@ function draw(now){
   if(sig!==lastPos&&now-lastSent>=50){
    window.Nexo?.seat();send({type:'move',floor:me.floor,x,y,dir:me.dir,running:running(me)||undefined,...rc});lastSent=now;lastPos=sig
   }
-  if(!draft&&!me.racing&&sig===lastPos){checkGate(x,y);if(!crossing){finishSeating(x,y);finishGenerating()}}
+  if(!draft&&!me.racing&&sig===lastPos){checkGate(x,y);if(!crossing)finishSeating(x,y)}
   for(const a of people.values())if(a!==me&&a.floor===me.floor){
    const dx=a.tx-a.x,dy=a.ty-a.y,d=Math.hypot(dx,dy)
    const blend=d<.4||d>38?1:1-Math.exp(-dt*24)
@@ -621,14 +625,14 @@ window.nexoBridge={
  placeMenu,travel,get exitName(){return exitName},
  get messages(){return messages.filter(m=>thread(m)===channel)},openPicker,reactTo,
  get stations(){return stations},get mine(){return mine},get preview(){return localPreview},get user(){return me},get auth(){return accessState},get admin(){return editor},get roster(){return directory},
- get track(){return track},get fleet(){return fleetInfo},nearBox,generateCar,get library(){return catalog},get destinations(){return destinations},get names(){return gates},
+ get track(){return track},get fleet(){return fleetInfo},nearGenerator,generateCar,get library(){return catalog},get destinations(){return destinations},get names(){return gates},
  get editing(){return !!draft},get online(){return ready},
  get team(){return [...people.values()]},get model(){return {cells,items,areas,spaces,roomShape,roomName}},
  avatar:(a,clear=false,dir='down')=>portrait(a.look,clear,a,dir),
  get canRename(){return !!auth},
  get seat(){return reservation},get controls(){return {avatars,statuses,tones,tints,palette,grounds,outfitColors,shades}},
  get panel(){return screen},get plan(){return Plan},get kits(){return kits},
- openDraft,toDraft,snapshot,previewPiece,bitmap,
+ openFloor:canMove,openDraft,toDraft,snapshot,previewPiece,bitmap,
  hover(i,valid,tiles=[],preview){hover=i;previewValid=valid;footprint=tiles;ghost=preview},
  select(tiles,item){selected=tiles;highlight=item},
  ghost(v){

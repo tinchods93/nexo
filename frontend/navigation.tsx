@@ -56,16 +56,16 @@ const modes={
 export type Mode=keyof typeof modes
 export function Tools({current,change}:{current?:Mode;change:(mode:Mode)=>void}){
  const r=b.auth.rights
- const enabled={build:r.build||r.rename,decorate:r.own||r.common||r.other,manage:b.admin}
+ const enabled=b.track?{build:r.build&&r.doors,decorate:false,manage:false}:{build:r.build||r.rename,decorate:r.own||r.common||r.other,manage:b.admin}
  if(!Object.values(enabled).some(Boolean))return null
  const title=(k:Mode)=>k==='build'&&!r.build?'Renombrar':modes[k][1]
  const label=current?title(current):'Herramientas'
  return <Popup id={current?'editModeList':'toolsList'} title={current?'Cambiar herramienta':label} className="nxTools"
   trigger={<><Icon name={current?modes[current][0]:'grid'}/><span>{label}</span><Icon name="down"/></>}>
-  {b.track&&<small>Salí del circuito para editar la oficina.</small>}
+  {b.track&&b.user.car&&<small>Bajá del auto para editar los generadores.</small>}
   {(Object.keys(modes) as Mode[]).filter(k=>enabled[k]).map(k=>
-   <button key={k} id={current?undefined:modes[k][3]} aria-label={title(k)} disabled={b.track} onClick={()=>change(k)}>
-    <Icon name={modes[k][0]}/><span>{title(k)}<small>{k==='build'&&!r.build?'Nombres de salones y espacios':modes[k][2]}</small></span>
+   <button key={k} id={current?undefined:modes[k][3]} aria-label={title(k)} disabled={b.track&&!!b.user.car} onClick={()=>change(k)}>
+    <Icon name={modes[k][0]}/><span>{title(k)}<small>{b.track?'Áreas de generación de autos':k==='build'&&!r.build?'Nombres de salones y espacios':modes[k][2]}</small></span>
     {current===k&&<Icon name="ok"/>}
    </button>)}
  </Popup>

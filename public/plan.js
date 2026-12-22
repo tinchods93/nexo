@@ -247,6 +247,30 @@ const Plan=(()=>{
   for(const [i,v] of list.entries()){const j=remap(i,from,to,dx,dy);if(j>=0)out[j]=v}
   return out
  }
+ const generatorRoles=['Admin','Constructor','Miembro','Invitado']
+ function carGenerator(tiles){
+  return {name:'Generador de autos',tiles,enabled:true,roles:[...generatorRoles],designs:Object.keys(carDesigns)}
+ }
+ // El cliente y el servidor usan la misma distancia, zona y casilla de llegada.
+ function nearbyGenerator(generators,p,d,role,areas,meetings,canStep){
+  if(!generators?.length||p.car||p.sitting!=null)return
+  let nearest,range=46
+  const here=zone(areas,p,meetings,d)
+  for(const area of generators){
+   if(!area.enabled||!area.roles.includes(role))continue
+   for(const tile of area.tiles){
+    const [x,y]=center(tile,d),distance=Math.hypot(p.x-x,p.y-y)
+    if(distance>range||nearest&&distance===range)continue
+    let clear=true
+    for(let n=1;n<=12;n++){
+     const u=p.x+(x-p.x)*n/12,v=p.y+(y-p.y)*n/12
+     if(!canStep(u,v)||zone(areas,{floor:p.floor,x:u,y:v},meetings,d)!==here){clear=false;break}
+    }
+    if(clear){nearest={area,tile,x,y};range=distance}
+   }
+  }
+  return nearest
+ }
  // El dibujo, los límites de la carrera y el orden de paso usan la misma línea.
  const carLimit=15,trackSize=shape(64,36)
  let lastTrack
@@ -300,7 +324,7 @@ const Plan=(()=>{
   return d<11**2&&d<=(p.x-seat.x)**2+(p.y-seat.y)**2&&(p.x!==x||p.y!==y)
  }
  const carDesigns={classic:'Clásico',formula:'Fórmula',buggy:'Buggy',delorean:'DeLorean',batimovil:'Batimóvil'}
- return {pictureFits,entersSeat,circuit,boundary,trackSize,carLimit,carDesigns,modular,road,pieces,code,part,support,position,accessory,fitsTop,desk,span,cover,cleanLayers,defaults,locationId,baseNames,landing,gate,initial,initialAreas,colors,validAreas,valid,index,center,start,walk,labels,zone,near,
+ return {generatorRoles,carGenerator,nearbyGenerator,pictureFits,entersSeat,circuit,boundary,trackSize,carLimit,carDesigns,modular,road,pieces,code,part,support,position,accessory,fitsTop,desk,span,cover,cleanLayers,defaults,locationId,baseNames,landing,gate,initial,initialAreas,colors,validAreas,valid,index,center,start,walk,labels,zone,near,
   base,shape,of,fits,limits,entry,pixels,inside,remap,reshape,width}
 })()
 if(typeof module!=='undefined')module.exports=Plan

@@ -2,7 +2,7 @@ import Plan from './public/plan.js'
 import {isDeepStrictEqual as same} from 'node:util'
 
 export const labels={
- build:'Abrir Construcción',structure:'Pisos, paredes y tamaño',doors:'Gestionar puertas',remove:'Eliminar salones',
+ build:'Abrir Construcción',structure:'Pisos, paredes y tamaño',doors:'Gestionar accesos y generadores',remove:'Eliminar salones',
  rename:'Renombrar espacios y salones',zones:'Editar espacios',assign:'Asignar titulares',meet:'Configurar reuniones',
  own:'Decorar mi espacio',common:'Decorar espacios comunes',other:'Decorar espacios ajenos',
  upload:'Subir imágenes y GIF',finishes:'Cambiar revestimientos',lock:'Bloquear muebles'

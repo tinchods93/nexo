@@ -1,5 +1,5 @@
 import {validatePictures} from './pictures.mjs'
-import {fleet} from './fleet.mjs'
+import {fleet,validateGenerators} from './fleet.mjs'
 import {authorize,metadata,initial,updateRights,effective,labels} from './permissions.mjs'
 import {returnAccess,mayReturn,resolveReturn,portalList,installPortals,verifyPortals,exits} from './portals.mjs'
 import {navigation,deleteRoom,enabled} from './connections.mjs'
@@ -11,10 +11,15 @@ import {randomUUID} from 'node:crypto'
 import {existsSync,readFileSync,writeFileSync,renameSync} from 'node:fs'
 
 // Un salón nuevo mide 18 × 8 salvo que la puerta pida otro tamaño (ancho × alto en casillas).
+function circuitGenerators(d){
+ const {box}=Plan.circuit(d)
+ return [Plan.carGenerator([Plan.index(box.x,box.y,d)])]
+}
 function newRoom(id,parent,size){
  const d=size===Plan.trackSize?size:id>1&&size&&Plan.fits(size[0],size[1])&&(size[0]!==18||size[1]!==8)?Plan.shape(size[0],size[1]):Plan.base
  return {id,parent,meetings:Plan.defaults(id),rev:0,name:id===0?'Planta baja':id===1?'Taller':'Salón '+id,
   cells:id===1?Plan.initial():Array(d.size).fill(1),areas:Plan.initialAreas(id,d),gates:{},
+  ...(d===Plan.trackSize?{generators:circuitGenerators(d)}:{}),
   ...(d===Plan.base?{}:{ancho:d.w,alto:d.h,entrada:d.start})}
 }
 // Las pistas son planos generados y protegidos. Ampliar también las existentes
@@ -24,13 +29,17 @@ export function expandCircuits(world){
  for(const r of Object.values(world.rooms)){
   if(!r.track)continue
   const old=Plan.of(r)
-  if(old.w!==22||old.h!==12)continue
+  if(old.w!==22||old.h!==12){
+   // Un plano vacío guardado intencionalmente no debe regenerar los boxes.
+   r.generators??=circuitGenerators(old)
+   continue
+  }
   for(const source of Object.values(world.rooms))for(const a of source.portals||[]){
    if(a.target!==r.id||a.arrival==null)continue
    const x=a.arrival%old.w,y=Math.floor(a.arrival/old.w)
    a.arrival=Math.floor((x+.5)*d.w/old.w)+d.w*Math.floor((y+.5)*d.h/old.h)
   }
-  Object.assign(r,{ancho:d.w,alto:d.h,entrada:d.start,cells:Array(d.size).fill(1),areas:Array(d.size).fill(0)})
+  Object.assign(r,{ancho:d.w,alto:d.h,entrada:d.start,generators:circuitGenerators(d),cells:Array(d.size).fill(1),areas:Array(d.size).fill(0)})
  }
 }
 export function demoWorld(){
@@ -88,7 +97,7 @@ export function social({art,users,send,syncChat,planFile,saved,persist,profiles,
   const rights=effective(policy,p.id,admin)
   return rights.build&&(rights.doors||rights.remove)?Object.values(world.rooms).map(r=>({id:r.id,name:r.name,rev:r.rev,w:Plan.of(r).w,h:Plan.of(r).h})):[]
  }
- const permits=(p,admin)=>({rights:effective(policy,p.id,admin),destinations:destinations(p,admin),...(admin?{labels,policy}:{})})
+ const permits=(p,admin)=>({role:role(p),rights:effective(policy,p.id,admin),destinations:destinations(p,admin),...(admin?{labels,policy}:{})})
  const links=new Map(),doors=new Map()
  const room=p=>world.rooms[p.floor]
  const shape=p=>Plan.of(room(p))
@@ -156,7 +165,7 @@ export function social({art,users,send,syncChat,planFile,saved,persist,profiles,
   for(const [i,a] of Object.entries(triggers))if(a.open&&a.anchor===+i)gates[i]=world.rooms[a.target].name
   return {gates,triggers,accessAreas:portalList(r),doorTargets:r.gates,closedDoors:r.closedDoors||[],returnSettings:returnAccess(r),exitName:mayReturn(r,role(p))?world.rooms[nav.back(p).from].name:''}
  }
- const vehicles=fleet({world:()=>world,local,notice,announce,zone,walkable,moveTo(p,dx,dy){
+ const vehicles=fleet({world:()=>world,local,notice,announce,zone,role,allowed,walkable,moveTo(p,dx,dy){
   for(let i=1;i<=12;i++){
    const x=p.x+dx*i/12,y=p.y+dy*i/12
    if(!inside(p,x,y)||!allowed(p,x,y)||zone({...p,x,y})!==zone(p))return false
@@ -171,7 +180,7 @@ export function social({art,users,send,syncChat,planFile,saved,persist,profiles,
   const r=room(p)
   const d=Plan.of(r)
   const spaces=Object.fromEntries(Object.entries(r.spaces||{}).map(([key,s])=>[key,{...s,ownerName:s.owner?seats.directory().find(a=>a.id===s.owner)?.name:null}]))
-  return {pictures:r.pictures||[],cars:vehicles.parked(r.id),...vehicles.status(r.id),spaces,operation:r.operation,format:r.format||1,details:r.details||{},track:!!r.track,size:{w:d.w,h:d.h,start:d.start},meetings:r.meetings,cells:r.cells,areas:r.areas,tiles:r.tiles||null,items:r.items||null,rev:r.rev,roomName:r.name,locks:locks(p),...connections(p)}
+  return {generators:r.generators||[],pictures:r.pictures||[],cars:vehicles.parked(r.id),...vehicles.status(r.id),spaces,operation:r.operation,format:r.format||1,details:r.details||{},track:!!r.track,size:{w:d.w,h:d.h,start:d.start},meetings:r.meetings,cells:r.cells,areas:r.areas,tiles:r.tiles||null,items:r.items||null,rev:r.rev,roomName:r.name,locks:locks(p),...connections(p)}
  }
  function arrived(p){
   for(const u of users.values()){
@@ -285,7 +294,7 @@ export function social({art,users,send,syncChat,planFile,saved,persist,profiles,
  function reshaped(r,m){
   const from=Plan.of(r),dx=m.mover?.dx??0,dy=m.mover?.dy??0
   const w=m.ancho??from.w,h=m.alto??from.h
-  if(!Plan.modular(r.id,from)&&!m.campus)return w===from.w&&h===from.h&&!dx&&!dy?{from,to:from,dx,dy}:null
+  if(r.track||!Plan.modular(r.id,from)&&!m.campus)return w===from.w&&h===from.h&&!dx&&!dy?{from,to:from,dx,dy}:null
   if(w<from.w||h<from.h||!Plan.fits(w,h)||!Number.isInteger(dx)||!Number.isInteger(dy))return null
   const start=Plan.remap(from.start,from,Plan.shape(w,h),dx,dy)
   return start<0&&r.returnAccess!==null?null:{from,to:Plan.shape(w,h,start),dx,dy}
@@ -316,7 +325,11 @@ export function social({art,users,send,syncChat,planFile,saved,persist,profiles,
   if(m.format===2&&r.items?.some((code,i)=>code>0&&!catalog().has(code)&&m.items?.[i]===code))
    return notice(p,'Hay piezas del catálogo que todavía no están disponibles.')
   if(review.has(r.id))return notice(p,'Hay reservas ambiguas en este salón. Revisá las asignaciones antes de publicar.')
-  if(r.track)return notice(p,'La pista tiene un plano protegido.')
+  if(r.track){
+   if(m.format!==2||!Array.isArray(m.generators))return notice(p,'En el circuito solo podés editar generadores.')
+   // El resto del circuito se conserva aunque llegue un plano manipulado.
+   m={format:2,floor:m.floor,rev:m.rev,operation:m.operation,generators:m.generators,items:r.items,cells:r.cells,areas:r.areas,meetings:r.meetings,tiles:r.tiles,details:r.details}
+  }
   if(r.format===2&&m.format!==2)return notice(p,'Actualizá Nexo antes de editar este plano.')
   if(m.rev!==r.rev||m.floor!==r.id)return notice(p,'Cambió el plano. Volvé a abrir el constructor.')
   if(m.campus&&(!host||r.id||Plan.modular(0,Plan.of(r))||m.ancho!==40||m.alto!==24||Object.keys(r.gates).length||Object.values(r.spaces||{}).some(s=>s.owner)))return notice(p,'Revisá la planta baja y las asignaciones antes de convertirla.')
@@ -400,7 +413,7 @@ export function social({art,users,send,syncChat,planFile,saved,persist,profiles,
    try{deleteRoom(copy,edit,m.deleteRoom,removed,affected)}
    catch(e){return notice(p,e.message)}
   }
-  if(vehicles.drivingFrom(removed))return notice(p,'Todavía hay autos de ese circuito en uso.')
+  if(vehicles.drivingFrom(removed))return notice(p,'Todavía hay autos de ese salón en uso.')
   if([...removed].some(id=>review.has(id)))return notice(p,'Hay reservas pendientes de revisión.')
   if([...removed].some(id=>Object.values(world.rooms[id].spaces||{}).some(s=>s.owner)))return notice(p,'Liberá las asignaciones de los salones afectados antes de borrar.')
   if([...users.values()].some(u=>removed.has(u.person.floor)))return notice(p,'Todavía hay personas dentro del salón que querés quitar.')
@@ -427,6 +440,10 @@ export function social({art,users,send,syncChat,planFile,saved,persist,profiles,
   try{
    edit.pictures=validatePictures(r,edit,m.pictures,s,p.id,rights,art)
    verifyPortals(copy,edit,s,catalog(),affected)
+   const previous=(r.generators||[]).map(a=>({...a,tiles:a.tiles.map(i=>Plan.remap(i,s.from,d,s.dx,s.dy))}))
+   const generators=m.generators===undefined?previous:m.generators
+   if((r.track||!same(generators,previous))&&(!rights.build||!rights.doors))throw Error('Sin permiso para gestionar generadores.')
+   edit.generators=validateGenerators(edit,generators,catalog())
    edit.details=metadata(m.details,edit,catalog())
    if(!host)authorize(m.portals?{...r,cells:r.cells.map(v=>v>=60?v%10:v)}:r,edit,s,p.id,effective(policy,p.id,false),catalog(),removed)
    changes=seats.remap(edit,removed)
@@ -498,8 +515,8 @@ export function social({art,users,send,syncChat,planFile,saved,persist,profiles,
   if(m.type==='directory'&&(host||effective(policy,p.id,false).assign))return tell(p.id,{type:'directory',directory:seats.directory()})
   if(m.type==='rights'&&host)return write(p,()=>changePermissions(p,m))
   if(['car','carDesign','carHover','generateCar','clearCars','sit','race'].includes(m.type)&&users.get(id)?.person!==p)return
-  if(m.type==='generateCar')return vehicles.generate(p,m.design)
-  if(m.type==='clearCars')return vehicles.clearFree(p)
+  if(m.type==='generateCar')return vehicles.generate(p,m.design,m.anchor)
+  if(m.type==='clearCars')return vehicles.clearFree(p,m.anchor)
   if(m.type==='car')return p.racing?notice(p,'Detené la vuelta antes de bajar.'):vehicles.use(p,m.id)
   if(m.type==='carDesign'||m.type==='carHover')return vehicles.customize(p,m)
   if(m.type==='sit'){

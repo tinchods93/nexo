@@ -9,6 +9,7 @@ export function equip(d:Draft,i:number,tone:number,style=0){
  }
 }
 export function campus(d:Draft){
+ if(d.generators.length)throw Error('Quitá los generadores antes de convertir la planta.')
  if(d.floor||d.portals.length||Object.values(d.spaces).some(s=>s.owner))throw Error('Revisá los accesos y asignaciones antes de convertir la planta.')
  const P=b.plan,size=P.shape(40,24),at=(x:number,y:number)=>y*size.w+x
  for(const a of d.pictures||[]){a.x+=11*32;a.y+=16*32}
