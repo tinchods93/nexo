@@ -60,7 +60,7 @@ function jet(x,y,flight){
  g.globalAlpha=.9;r(x-2,y+2,5,reach-2,glass)
  r(x-1,y+2,3,reach,ice);g.globalAlpha=1
 }
-function carArt(look,dir,step,design='classic',flight=0){
+function carArt(look,dir,step,design='classic',flight=0,outfit){
  const [paint,mid,low,shine]=carPaint[design]
  const delorean=design==='delorean',formula=design==='formula',buggy=design==='buggy'
  const back=dir==='up',side=dir==='left'||dir==='right'
@@ -105,8 +105,8 @@ function carArt(look,dir,step,design='classic',flight=0){
   box(-8,-14,9,10,steel);r(-6,-12,6,7,ink);r(-7,-13,7,1,hub)
   r(4,-11,2,6,steel)
   if(look!=null){
-   sprite(look,-3,-2,0,'right')
-   if(look===11){
+   sprite(look,-3,-2,0,'right',1,outfit)
+   if(look===11&&!outfit?.glasses){
     r(-3,-17,7,3,tireColor);r(-2,-17,3,1,glass)
     r(-11,-19,4,5,'#89ce45');r(-10,-18,2,2,'#dcff94')
    }
@@ -146,7 +146,7 @@ function carArt(look,dir,step,design='classic',flight=0){
   r(-9,-20,19,17,paint);r(-8,-21,17,1,shine)
   if(!delorean)for(const x of [-5,2])r(x,-21,4,19,stripe)
   box(-9,-18,19,12,tireColor);box(-6,-17,13,10,steel)
-  if(look!=null)sprite(look,0,-5,0,dir)
+  if(look!=null)sprite(look,0,-5,0,dir,1,outfit)
   box(-9,-10,19,5,back?steel:glass);r(-8,-9,17,1,back?hub:ice)
   if(!back){r(-6,-9,2,1,cream);r(-7,-8,2,1,cream)}
   r(-10,-5,21,5,mid);r(-10,-5,21,1,shine)

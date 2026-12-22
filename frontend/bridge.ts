@@ -1,5 +1,5 @@
 export interface Member {
- id:string; name:string; floor:number; x:number; y:number; look:number;status:number;scarf?:number
+ id:string; name:string; floor:number; x:number; y:number; look:number;status:number;scarf?:number;shirt?:number;glasses?:number
  cast?:boolean;sitting?:number|null;car?:string|null;carDesign?:string|null;hovering?:boolean;racing?:boolean;lap?:number;checkpoint?:number
 }
 export interface Size {w:number;h:number;size:number;start:number}
@@ -55,7 +55,9 @@ interface Bridge{
  stations:{seat:number;style:Record<string,number>}[];preview:boolean;mine:{room:number;roomName:string;zone:number;name:string;door:number|null}[]
  user:Member;auth:{rights:Rules;policy?:Policy;labels?:Record<string,string>};admin:boolean;roster:Member[]
  team:Member[];track:boolean;editing:boolean;online:boolean;panel:string;model:Draft&{roomShape:Size}
- controls:{avatars:string[];statuses:string[];tones:string[];tints:string[];palette:string[];grounds:string[][]}
+ canRename:boolean
+ avatar:(a:Pick<Member,'look'|'shirt'|'glasses'|'scarf'>,clear?:boolean,dir?:string)=>string
+ controls:{outfitColors:string[];shades:string[];avatars:string[];statuses:string[];tones:string[];tints:string[];palette:string[];grounds:string[][]}
  library:Catalog
  destinations:{id:number;name:string;rev:number;w:number;h:number}[]
  names:Record<number,string>;plan:Plan;kits:[string,number,number[][]][];seat:{room:number;roomName:string;seat:number}

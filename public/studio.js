@@ -3,7 +3,7 @@ let roomShape=Plan.base,draftShape=Plan.base,shift={dx:0,dy:0},doorSizes={}
 function modular(d=draft?draftShape:roomShape){return !!me&&Plan.modular(me.floor,d)}
 const shapeOf=m=>m.size?Plan.shape(m.size.w,m.size.h,m.size.start):Plan.base
 let cells=Plan.initial(),rev=0,locks={},editor=false,draft=null,undo=[],tool=10,source=-1,hover=-1
-const tints=['#8562ee','#23a99e','#4285e8','#e85682','#eb862d','#668f32']
+const tints=outfitColors.slice(1,7)
 const grounds=[null,['#ce875e','#ffc287','#ffd098','#f8ba80'],['#985e83','#e7a6be','#efb6c8','#edacc3'],['#449b95','#88dabe','#9ee2cb','#90dbcc'],['#648aca','#8fbbf4','#a4cbfb','#99c8ef'],['#8a62b9','#cdaaf1','#b996e7','#cea9f8']]
 let pictures=[],draftPictures=[]
 let meetings=[],draftMeetings=[]
@@ -348,7 +348,12 @@ function studioEvent(m){
  if(m.type==='mine'){gates=m.gates;exitName=m.exitName;syncFloor()}
  deskEvent(m)
  const p=people.get(m.id)
- if(m.type==='desks'){for(const a of people.values())if(a.floor===me.floor)a.scarf=m.scarves?.[a.id]??a.scarf;paintStudio()}
+ if(m.type==='desks'){
+  for(const a of people.values())if(a.floor===me.floor)Object.assign(a,m.outfits?.[a.id])
+  $('portrait').src=portrait(me.look,false,me)
+  if(screen==='account')deskMenu()
+  paintStudio()
+ }
  if(m.type==='warning'){crossing=false;window.Nexo?.warning(m.error)}
  if(m.type==='rights'){Object.assign(accessState,m);syncFloor();window.Nexo?.update();toast('Permisos actualizados')}
  if(m.type==='enter'){
@@ -383,7 +388,7 @@ function studioEvent(m){
   if(p===me&&(!!m.racing!==!!p.racing||m.car!==p.car)){raceMode?.reset();me.path=[];keys={};me.speed=0}
   Object.assign(p,m);window.Nexo?.seat();window.Nexo?.update()
   if(me===p){
-   pick(look);$('portrait').src=avatars[look]
+   pick(look);$('portrait').src=portrait(look,false,me)
    localStorage.setItem('officeLook',look);sessionStorage.setItem('active',JSON.stringify({look,name:me.name}))
    syncDevices()
   }
@@ -393,17 +398,6 @@ function studioEvent(m){
 function visit(a){
  if(a.floor!==me.floor){toast(a.name+' está en '+a.roomName+'. Usá la puerta para cambiar de salón.');return}
  walkTo(a.x+(a.x>Plan.pixels(roomShape).W/2?-23:23),a.y+5)
-}
-function customize(){
- const choices=$('changeLook')
- $('newName').value=me.name
- $('saveName').onclick=()=>{const name=$('newName').value.trim();if(name&&name!==me.name)send({type:'profile',name})}
- choices.replaceChildren()
- avatars.forEach((src,i)=>{
-  const b=button('Personaje '+(i+1),null,()=>send({type:'profile',look:i}))
-  b.setAttribute('aria-pressed',me.look===i);b.replaceChildren(image(i));choices.append(b)
- })
- deskMenu()
 }
 
 // La máscara sigue los mismos límites que la voz y el chat. Se calcula al cambiar de plano o zona.
@@ -455,12 +449,11 @@ function avatarArt(a,step){
   const chair=seatSpots.get(a.sitting)
   const y=chair?chair.key===7?42:38:40
   const atDesk=chair?.key===6&&a.sitting>=roomShape.w&&blocked.has(a.sitting-roomShape.w)
-  sprite(a.look,24,y,chair?0:step,atDesk?'up':chair?'down':a.dir)
+  sprite(a.look,24,y,chair?0:step,atDesk?'up':chair?'down':a.dir,1,a)
   if(atDesk){
    box(14,32,21,12,palette[chair.color],ink,2)
    r(17,34,15,2,'#ffffff58');r(22,41,5,5,ink)
   }
-  if(a.scarf){box(18,y-13,12,4,tints[a.scarf-1]);r(27,y-10,3,4,tints[a.scarf-1])}
  })
 }
 function bindStudio(){

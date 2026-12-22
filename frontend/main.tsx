@@ -38,9 +38,9 @@ function Chat({scroll}:{scroll:boolean}){
  })}</>
 }
 function People(){
- const {avatars,statuses,tones}=b.controls
+ const {statuses,tones}=b.controls
  return <><small>{b.team.length} en línea</small>
- {b.team.map(a=><div key={a.id} className="person"><img src={avatars[a.look]} alt=""/><span className="dot" style={{color:tones[a.status]}}/>
+ {b.team.map(a=><div key={a.id} className="person"><img src={b.avatar(a)} alt=""/><span className="dot" style={{color:tones[a.status]}}/>
  <div><b>{a.name}{a===b.user?' (vos)':''}</b><small>{statuses[a.status]} · {b.area(a)}</small></div>
  {a!==b.user&&<><button title={'Ir hacia '+a.name} aria-label={'Ir hacia '+a.name} onClick={()=>{b.visit(a);if(innerWidth<860)b.show('')}} dangerouslySetInnerHTML={{__html:b.icon('pin')}}/>
  <button title={'Escribir a '+a.name} aria-label={'Escribir a '+a.name} onClick={()=>b.inspect(a)} dangerouslySetInnerHTML={{__html:b.icon('chat')}}/></>}
@@ -106,6 +106,7 @@ const api={
   mount('feed',<Chat scroll={force||el.scrollHeight-el.clientHeight-el.scrollTop<32}/>)
  },
  people(){mount('members',<People/>)},
+ closeProfile(){if(roots.has('personal'))mount('personal',null)},
  profile(){mount('personal',<React.Suspense fallback={<small>Cargando perfil…</small>}><Profile edit={api.edit}/></React.Suspense>)},
  async start(){
   if(!game&&!loading){

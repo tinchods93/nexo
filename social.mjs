@@ -186,7 +186,7 @@ export function social({art,users,send,syncChat,planFile,saved,persist,profiles,
   }
  }
  function announce(p){
-  local(p,{type:'presence',id:p.id,mic:p.mic,cast:p.cast,look:p.look,desk:p.desk,tint:p.tint,scarf:p.scarf,sitting:p.sitting??null,car:p.car??null,carDir:p.car?p.dir:undefined,carDesign:p.carDesign??null,hovering:!!p.hovering,racing:!!p.racing,checkpoint:p.checkpoint||0,lap:p.lap||null})
+  local(p,{type:'presence',id:p.id,mic:p.mic,cast:p.cast,look:p.look,desk:p.desk,tint:p.tint,scarf:p.scarf,shirt:p.shirt,glasses:p.glasses,sitting:p.sitting??null,car:p.car??null,carDir:p.car?p.dir:undefined,carDesign:p.carDesign??null,hovering:!!p.hovering,racing:!!p.racing,checkpoint:p.checkpoint||0,lap:p.lap||null})
  }
  function release(p){
   p.sitting=null;p.racing=false;p.checkpoint=0;p.lap=null;delete p.started
