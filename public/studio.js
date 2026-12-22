@@ -161,7 +161,7 @@ function checkGate(x,y){
 }
 function travel(tile){
  if(draft||!ready||crossing)return
- if(me.racing)return toast('Cancelá la vuelta antes de salir.')
+ if(me.racing)return toast('Detené la vuelta antes de salir.')
  if(tile==null)return walkExit()
  if(!gates[tile])return
  if(stand===tile)stand=-1

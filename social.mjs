@@ -236,7 +236,9 @@ export function social({art,users,send,syncChat,planFile,saved,persist,profiles,
    const passed=finish?p.x<=x&&p.x>=x-90&&Math.abs(p.y-y)<=radius:Math.hypot(p.x-x,p.y-y)<=radius+5
    if(passed){
     if(++p.checkpoint===targets.length){
-     p.lap=Date.now()-p.started;p.racing=false;clearDrive(p);p.checkpoint=0;delete p.started
+     // La misma marca de tiempo cierra una vuelta y abre la siguiente.
+     const now=Date.now()
+     p.lap=now-p.started;p.started=now;p.checkpoint=0
     }
     announce(p)
    }
@@ -259,7 +261,7 @@ export function social({art,users,send,syncChat,planFile,saved,persist,profiles,
   const r=room(p),d=shape(p),idx=Plan.index(p.x,p.y,d)
   const edge=exits(world,p.floor,role(p))[idx]
   const tile=edge?idx:Plan.gate(p,r.cells,d)
-  if(p.racing)return notice(p,'Terminá la vuelta o bajá del auto antes de salir.')
+  if(p.racing)return notice(p,'Detené la vuelta antes de salir.')
   if(m.from!==p.floor||tile<0||tile!==m.tile)return notice(p,'Acercate a la puerta para cruzar.')
   const returning=!edge&&tile===d.start
   if(returning&&!mayReturn(r,role(p)))return notice(p,'Ese acceso de retorno no está disponible.')
@@ -498,7 +500,7 @@ export function social({art,users,send,syncChat,planFile,saved,persist,profiles,
   if(['car','carDesign','carHover','generateCar','clearCars','sit','race'].includes(m.type)&&users.get(id)?.person!==p)return
   if(m.type==='generateCar')return vehicles.generate(p,m.design)
   if(m.type==='clearCars')return vehicles.clearFree(p)
-  if(m.type==='car')return vehicles.use(p,m.id)
+  if(m.type==='car')return p.racing?notice(p,'Detené la vuelta antes de bajar.'):vehicles.use(p,m.id)
   if(m.type==='carDesign'||m.type==='carHover')return vehicles.customize(p,m)
   if(m.type==='sit'){
    if(p.car)return notice(p,'Bajá del auto para sentarte.')
@@ -519,11 +521,17 @@ export function social({art,users,send,syncChat,planFile,saved,persist,profiles,
    announce(p);return
   }
   if(m.type==='race'&&room(p).track&&p.car){
-   const [x,y]=Plan.circuit(shape(p)).start
-   if(!p.racing&&(!Plan.road(p.x,p.y,shape(p))||Math.hypot(p.x-x,p.y-y)>45))return notice(p,'Acercate a la línea de salida.')
-   if(!p.racing){p.heading=Math.PI;p.dir='left';p.slip=p.braking=false}
-   else clearDrive(p)
-   p.racing=!p.racing;p.started=Date.now();p.lap=null;p.checkpoint=0;announce(p);return
+   const start=m.on??!p.racing
+   if(typeof start!=='boolean'||start===!!p.racing)return
+   if(start){
+    const [x,y]=Plan.circuit(shape(p)).start
+    if(!Plan.road(p.x,p.y,shape(p))||Math.hypot(p.x-x,p.y-y)>45)return notice(p,'Acercate a la línea de salida.')
+    p.heading=Math.PI;p.dir='left';p.slip=p.braking=false
+    p.started=Date.now();p.lap=null
+   }else{
+    clearDrive(p);delete p.started
+   }
+   p.racing=start;p.checkpoint=0;announce(p);return
   }
   if(m.type==='signal'){
    const pipe=[...links.values()].find(s=>s.key===m.key)

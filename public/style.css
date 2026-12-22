@@ -286,7 +286,8 @@ footer{container:controls / inline-size}
 #actions [popovertarget=carDesigns]:after{content:"";width:1px;height:24px;right:-5px;position:absolute;background:#444663}
 #actions [aria-pressed=true]{color:#76efd3;background:#254146}
 #actions .lapAction{color:#ffdc8c}
-#actions .race-note{color:#9afcdf;font-size:12px}
+#actions .race-note{display:grid;padding:0 5px;font-size:12px;font-variant-numeric:tabular-nums;color:#9afcdf}
+#actions .race-note span+span{color:#cbcce3}
 #actions kbd{padding:2px 6px;border-bottom-width:1px;font:600 12px 'Segoe UI',sans-serif}
 #actions .nxPop{white-space:normal;width:min(235px,94vw)}
 #driveHelp>div{justify-content:space-between;font-size:13px}

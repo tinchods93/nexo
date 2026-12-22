@@ -70,7 +70,7 @@ function Actions(){
  const circuit=b.track?b.plan.circuit(b.model.roomShape):null
  if(me.car||b.nearCar())return <>
   {me.car&&<CarDesign/>}
-  <button aria-keyshortcuts="E" onClick={b.useCar}>{me.car?'Bajar':'Subir al auto'} <kbd aria-hidden="true">E</kbd></button>
+  {!me.racing&&<button aria-keyshortcuts="E" onClick={b.useCar}>{me.car?'Bajar':'Subir al auto'} <kbd aria-hidden="true">E</kbd></button>}
   {me.car&&me.carDesign==='delorean'&&<button className="hoverCar" aria-keyshortcuts="Space" aria-pressed={!!me.hovering} onClick={()=>b.action({type:'carHover',id:me.car})}>
     <Icon name="float"/>{me.hovering?'Aterrizar':'Flotar'} <kbd aria-hidden="true">Espacio</kbd>
   </button>}
@@ -80,9 +80,12 @@ function Actions(){
     if(!me.racing&&(!b.plan.road(me.x,me.y,b.model.roomShape)||Math.hypot(me.x-x,me.y-y)>45)){
      b.walkTo(x,y);b.toast('En la bandera, tocá Iniciar vuelta.');return
     }
-    b.action({type:'race'})
-   }}><Icon name="flag"/>{me.racing?'Cancelar vuelta':'Iniciar vuelta'}</button>
-   {(me.racing||!!me.lap)&&<span className="race-note">{me.racing?((me.checkpoint||0)+1)+'/'+circuit.targets.length:((me.lap||0)/1000).toFixed(2)+' s'}</span>}
+    b.action({type:'race',on:!me.racing})
+   }}><Icon name="flag"/>{me.racing?'Detener vuelta':'Iniciar vuelta'}</button>
+   {(me.racing||!!me.lap)&&<span className="race-note">
+    {me.racing&&<span>Control {(me.checkpoint||0)+1}/{circuit.targets.length}</span>}
+    {!!me.lap&&<span>Última {(me.lap/1000).toFixed(2)} s</span>}
+   </span>}
   </>}
   {me.car&&<DrivingHelp/>}
  </>

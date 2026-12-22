@@ -103,7 +103,7 @@ test('Silla y taburete admiten un ocupante y se liberan al editar',async()=>{
   assert.equal(a.sitting,null)
  }
 })
-test('30 cruces, sin posiciones del otro salón. Una vuelta en orden con espectador',async()=>{
+test('30 cruces, sin posiciones del otro salón. Vueltas continuas en orden con espectador',async()=>{
  const {person,run,space,last}=setup()
  const a=person('Ana',true,1),b=person('Tomi',false,1)
  function cross(i,d){
@@ -126,15 +126,34 @@ test('30 cruces, sin posiciones del otro salón. Una vuelta en orden con especta
  await run(a,{type:'race'})
  assert.equal(last('presence',c).racing,true)
  assert.equal(space.allowed(a,Plan.circuit(Plan.trackSize).box.x,Plan.circuit(Plan.trackSize).box.y),false)
- a.started-=1000
- for(const [x,y] of [course.start,...course.targets]){
-  if(a.checkpoint===course.targets.length-1){
-   a.x=x+30;a.y=y;space.moved(a,0)
+ const id=a.car
+ for(const duration of [1000,2000]){
+  a.started-=duration
+  const start=a.started
+  for(const [x,y] of [course.start,...course.targets]){
+   if(a.checkpoint===course.targets.length-1){
+    a.x=x+30;a.y=y;space.moved(a,0)
+    assert.equal(a.started,start)
+   }
+   assert.equal(a.racing,true);a.x=x;a.y=y;space.moved(a,0)
   }
-  assert.equal(a.racing,true);a.x=x;a.y=y;space.moved(a,0)
+  assert.equal(a.racing,true)
+  assert.equal(a.checkpoint,0)
+  assert.equal(a.heading,Math.PI)
+  assert.ok(a.lap>=duration)
+  assert.equal(a.started,start+a.lap)
+  assert.equal(last('presence',c).lap,a.lap)
+  assert.equal(last('presence',c).racing,true)
+  await run(a,{type:'car',id})
+  assert.equal(a.car,id)
+  assert.equal(a.racing,true)
  }
+ const lastLap=a.lap
+ await run(a,{type:'race',on:false})
  assert.equal(a.racing,false)
- assert.ok(last('presence',c).lap>=1000)
+ assert.equal(a.started,undefined)
+ assert.equal(a.lap,lastLap)
+ assert.equal(last('presence',c).racing,false)
  assert.equal(last('presence',b),undefined)
 })
 test('Conversión en copia, revisión de ambigüedades y repetición sin duplicados',async()=>{

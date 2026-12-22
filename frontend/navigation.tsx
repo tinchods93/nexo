@@ -101,7 +101,7 @@ export function DrivingHelp(){
  return <Popup id="driveHelp" title="Controles del auto" trigger={<Icon name="key"/>}>
   <small>Controles del auto</small>
   {b.user.racing?<><div>Acelerar <kbd>W</kbd></div><div>Frenar / reversa <kbd>S</kbd></div><div>Girar <kbd>A D</kbd></div><div>Freno de mano <kbd>Shift</kbd></div></>:<div>Moverse <kbd>W A S D</kbd></div>}
-  <div>Subir / bajar <kbd>E</kbd></div>
+  {!b.user.racing&&<div>Subir / bajar <kbd>E</kbd></div>}
   {carDesign==='delorean'&&<div>Flotar / aterrizar <kbd>Espacio</kbd></div>}
   <small>También podés usar las flechas.</small>
  </Popup>
