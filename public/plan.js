@@ -23,6 +23,8 @@ const Plan=(()=>{
  // Límites donde puede pararse un personaje.
  const inside=(x,y,d=base)=>{const {W}=pixels(d);return x>=18&&x<=W-18&&y>=54&&y<=44+d.h*32-4}
  // Códigos negativos para las piezas locales. Los positivos siguen siendo sprites de Supabase.
+ // Paneles con decoración integrada. También se pueden colocar como muebles.
+ const decoratedPanels=new Set([48,49,52,55,60,61,62,63,64,65,66,69,74,76,77])
  const pieces=[null,...[
   ['Escritorio',1,1,true],['Escritorio largo',3,1,true],['Mesa grande',3],['Mesa baja',2],
   ['Mesa redonda'],['Silla'],['Sofá',2],['Planta'],['Cajonera'],['Biblioteca'],['Pizarra',2],
@@ -38,7 +40,7 @@ const Plan=(()=>{
   ['Macetero de madera',2],['Puf'],['Barra de café',3],['Señal de colores',1,1,false,true],
   ['Mampara lateral'],['Alfombra tejida',1,1,false,true],['Lámpara de pie'],['Panel de notas',2],
   ['Rincón de lectura',2],['Cuadro botánico'],['Mural de formas',3],['Banco de roble',2],['Alfombra de bienvenida',4,2]
- ].map(([nombre,ancho=1,alto=1,escritorio=false,caminable=false],i)=>({key:i+1,nombre,ancho,alto,escritorio,caminable:caminable||i+1===6||i+1===28||i+1===79||(i+1>=38&&i+1<=44),tipo:caminable?'piso':[47,50,56,71].includes(i+1)?'pared':'mueble'}))]
+ ].map(([nombre,ancho=1,alto=1,escritorio=false,caminable=false],i)=>({key:i+1,nombre,ancho,alto,escritorio,panel:decoratedPanels.has(i+1),caminable:caminable||i+1===6||i+1===28||i+1===79||(i+1>=38&&i+1<=44),tipo:caminable?'piso':[47,50,56,71].includes(i+1)?'pared':'mueble'}))]
  const code=(key,color=0,top=0,accent=0)=>-(key*1000+color*100+top*10+accent)
  function part(c,catalog){
   if(c>=0)return catalog?.get(c)

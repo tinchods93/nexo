@@ -209,6 +209,49 @@ function drawFurniture(code,detail,x,y){
  }
  g.restore()
 }
+// Completar solo el hueco visual entre dos casillas ocupadas, sin cambiar la
+// huella de ninguna pieza. La vista previa usa las mismas franjas que el plano.
+function wallJoins(items,d,rect,changed){
+ const cells=new Map()
+ for(const [i,code] of items.entries()){
+  if(!(code<0))continue
+  const p=Plan.part(code)
+  if(!p?.panel&&p?.tipo!=='pared'&&p?.key!==12&&p?.key!==13)continue
+  for(let n=0;n<p.ancho;n++)cells.set(i+n,p)
+ }
+ const radius=p=>p.key===71?6:p.key===56?8:16
+ for(const [i,p] of cells){
+  const [x,y]=Plan.center(i,d),a=radius(p)
+  const below=cells.get(i+d.w)
+  if(below?.key===50&&(!changed||changed.has(i)||changed.has(i+d.w))){
+   // El vidrio bajo empieza ocho píxeles más abajo que una pared alta.
+   rect(x-a,y+16,2*a,8,ink)
+   rect(x-a+2,y+16,2*a-4,8,p.key===56?palette[p.color]:'#addfe2')
+  }
+  if(i%d.w===d.w-1||changed&&!changed.has(i)&&!changed.has(i+1))continue
+  const right=cells.get(i+1)
+  if(!right)continue
+  const width=32-a-radius(right)
+  if(!width)continue
+  const strip=(dy,h,c)=>rect(x+a,y+dy,width,h,c)
+  const face=a===16?p:right,k=face.key,c=palette[face.color]
+  if(k===50||k===71){
+   strip(-8,24,ink);strip(-7,2,cream);strip(-5,11,'#b4dbdf')
+   strip(6,2,'#78aec5');strip(8,7,'#535577');strip(9,4,face.color?c:'#636384')
+  }else if(k===12||k===13){
+   strip(-18,34,ink);strip(-16,30,c);strip(-16,3,cream)
+   if(k===13)strip(-12,21,'#8acdf2')
+  }else if(k===56){
+   strip(-18,34,ink);strip(-16,30,face.color?c:'#5b5471')
+  }else{
+   const campus=k>=60
+   strip(-22,38,ink);strip(-21,1,'#746d9b')
+   strip(-18,27,(campus?campusFaces:panelLights)[face.color])
+   strip(9,5,campus?'#52435a':c)
+   if(campus)strip(9,2,'#ab7160')
+  }
+ }
+}
 function paintStudio(){
  paintVersion++
  if(!modular()){
@@ -271,7 +314,7 @@ function paintStudio(){
     for(let t=0;t<3;t++)r(x-9+offset+t*Math.floor(width/3),y+16+j,Math.floor(width/3)-2,1,j<29?'#ffedb152':'#ffedb128')
    }
   }
-  if([47,48,49,52,55,60,61,62,63,64,65,66,69,74,76,77].includes(k)){
+  if(k===47||part.panel){
    r(x-16,y+16,part.ancho*32,4,'#44212f2e')
   }
  }
@@ -294,7 +337,7 @@ function paintStudio(){
   }else if(obj===4)shelf(x-14,y-15,28)
   else{box(x-16,y-16,32,31,'#655d90',ink,2);r(x-14,y-14,28,6,'#b9b3eb');r(x-12,y-6,24,11,'#80b2dd');r(x-10,y-5,20,2,cream)}
  }
- for(const [i,c] of ((draftItems||items)||[]).entries()){
+ for(const [i,c] of furniture.entries()){
   if(c<0){
    const part=Plan.part(c),[x,y]=Plan.center(i,d),detail=(draft?draftDetails:details)[i]
    seed=2000+i*13
@@ -314,6 +357,7 @@ function paintStudio(){
   const [x,y]=Plan.center(i,d)
   g.drawImage(img,x-16,y-16,item.ancho*32,item.alto*32)
  }
+ wallJoins(furniture,d,r)
  drawZones(board,draftAreas||areas);g=lastG;seed=prevSeed
 }
 function updateGrid(){

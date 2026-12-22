@@ -676,6 +676,15 @@ function Names(){
   <label>Nombre del espacio<input maxLength={32} value={d.spaces[d.zone]?.name??''} placeholder={spaceName(d.zone)} onChange={e=>changeSpace({name:e.target.value})}/></label>
  </div>
 }
+function WallModels({decorated=false}:{decorated?:boolean}){
+ return <>{P.pieces.filter(p=>p&&(decorated?p.panel:wall(P.code(p.key)))).map(p=>{
+  const code=P.code(p.key,color)
+  return <button key={p.key} aria-pressed={tool==='wall'&&part===code} onClick={()=>choose('wall',code)}>
+   <img src={thumb(code)} alt=""/>{p.nombre}
+   {p.ancho>1&&<span aria-hidden="true">{p.ancho} casillas</span>}
+  </button>
+ })}</>
+}
 function Build(){
  if(b.track)return <Generators/>
  const rights=b.auth.rights
@@ -704,12 +713,13 @@ function Build(){
  <div className="inline wallHeading"><strong>Paredes</strong>{toolButton('Borrar','erase')}</div>
  <div className="swatches">{b.controls.palette.map((c,i)=><button key={c} aria-label={'Acabado '+(i+1)} aria-pressed={color===i} style={{background:c}} onClick={()=>selectColor(i)}/>)}</div>
  <div className="gallery">
-  {P.pieces.filter(p=>p&&wall(P.code(p.key))).map(p=>{
-   const code=P.code(p.key,color)
-   return <button key={p.key} aria-pressed={tool==='wall'&&part===code} onClick={()=>choose('wall',code)}><img src={thumb(code)} alt=""/>{p.nombre}</button>
-  })}
+  <WallModels/>
   {[...b.library.values()].filter(i=>!i.archived&&i.tipo==='pared').map(i=><button key={'custom'+i.codigo} aria-pressed={tool==='wall'&&part===i.codigo} onClick={()=>choose('wall',i.codigo)}><img loading="lazy" src={thumb(i.codigo)} alt=""/>{i.nombre}</button>)}
  </div>
+ <details>
+  <summary><span>Paredes decoradas<small>Murales, ventanas, plantas y más</small></span><Icon name="down"/></summary>
+  <div className="gallery"><WallModels decorated/></div>
+ </details>
  {tool!=='wall'&&<small>Elegí un modelo y arrastrá para trazar. Shift + clic reemplaza toda la pared conectada.</small>}
  <button onClick={()=>{if(confirm('¿Vaciar muebles y acabados sin borrar puertas ni zonas?'))mutate(m=>{
   for(let i=0;i<m.size.size;i++)if(m.cells[i]&&m.cells[i]<60&&!m.details[anchor(m,i)]?.locked){m.cells[i]=1;m.tiles[i]=0;m.items[i]=0;delete m.details[i]}

@@ -7,7 +7,7 @@ export interface Space {name:string;kind:'office'|'common'|'desk';owner:string|n
 export type Accessory={slot:number;code:number;x?:number;y?:number}
 export type Generator={tiles:number[];name:string;enabled:boolean;designs:string[];roles:string[]}
 export type Portal={tiles:number[];target:number|null;arrival:number|null;mode:'in'|'out'|'both';roles:string[];enabled:boolean;name?:string;w?:number;h?:number;track?:boolean}
-export type Ghost={repeat?:number[];code:number;x:number;y:number;detail?:Detail}
+export type Ghost={repeat?:number[];joins?:[number,number,number,number,number][];code:number;x:number;y:number;detail?:Detail}
 export interface Detail {parts:Accessory[];locked?:boolean;flip?:boolean}
 export type Picture={id:string;author?:string;width:number;height:number;cols:number;delays:number[];x:number;y:number;w:number;h:number}
 export interface Draft {
@@ -22,7 +22,7 @@ type Rules=Record<string,boolean>
 type Policy={rev:number;audit?:{actor:string;target:string;role:string;at:number;rules:Rules}[];roles:Record<string,Rules>;members:Record<string,{role:string;rules:Rules}>}
 export interface Message {n:number;id:string;at:number;text:string;name:string;look:number;reactions?:{id:string;name:string;emoji:string}[]}
 interface Sprite {nombre:string;tipo:string;ancho:number;alto:number;archived?:boolean}
-interface Piece extends Sprite {caminable:boolean;key:number;color:number;top:number;accent:number}
+interface Piece extends Sprite {panel:boolean;caminable:boolean;key:number;color:number;top:number;accent:number}
 type Catalog=Map<number,Sprite&{codigo:number}>
 export interface Plan {
  pictureFits(a:Picture,d:Size,floor:number,cells:number[],areas:number[],spaces:Draft['spaces'],rights:Rules|null,user:string):boolean

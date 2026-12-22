@@ -140,8 +140,9 @@ function drawPiece(item,x,y){
 }
 
 
+const panelLights=['#ffb078','#b59afc','#76caba','#83c2ff','#ff9d99','#ffcd78','#b8dd81']
 function drawExtra(k,c,color,w){
- const light=['#ffb078','#b59afc','#76caba','#83c2ff','#ff9d99','#ffcd78','#b8dd81'][color]
+ const light=panelLights[color]
  if(k===35){box(-3,-3,6,6,color?c:cream);r(0,-2,1,2,shade)}
  if(k===36)plant(0,3,.6,color?c:'#ececff')
  if(k===37)sofa(-38,-18,color===5?'#ffbd45':color?c:'#f479a2',color===5?'#b15b38':'#903c6c',color===5?'#ffe993':'#ffb8b6')
@@ -301,9 +302,10 @@ function oak(){
   }
  }
 }
+const campusFaces=['#fff0cf','#e0d8f4','#c1ebe0','#c5e5f2','#ffd4bd','#ffe3aa','#dfedc7']
 function drawCampusPiece(k,c,color,w){
  const accent=pop[color],l=-w/2
- const face=['#fff0cf','#e0d8f4','#c1ebe0','#c5e5f2','#ffd4bd','#ffe3aa','#dfedc7'][color]
+ const face=campusFaces[color]
  if(k===59){oak();return}
  if([60,61,62,63,64,65,66,69,74,76,77].includes(k)){
   r(l+3,14,w,6,'#542d3e44');r(l,-23,w,39,face)

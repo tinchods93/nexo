@@ -103,7 +103,29 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path')
   assert.deepEqual(await a.evaluate(()=>[previewValid,footprint.length,ghost?.repeat?.length,draftItems[215]]),[true,4,3,0])
   await a.mouse.up()
   await click('Divisor vertical')
-  await trace(219,279);await a.mouse.up()
+  await trace(219,279)
+  assert(await a.evaluate(()=>ghost.joins.some(([x,y,w,h])=>{
+   const [cx,cy]=Plan.center(219,draftShape)
+   return x===cx-16&&w===8&&y<=cy&&y+h>cy
+  })))
+  await a.mouse.up()
+  assert.deepEqual(await a.evaluate(()=>{
+   const [x,y]=Plan.center(219,draftShape)
+   return [...office2.getContext('2d').getImageData(x-12,y,1,1).data]
+  }),[180,219,223,255]) // Cristal hasta el divisor.
+  const panels=a.locator('summary').filter({hasText:'Paredes decoradas'})
+  await panels.click()
+  await click('Mural de montañas')
+  await trace(220,225)
+  assert.deepEqual(await a.evaluate(()=>[previewValid,footprint.length,ghost.repeat.length]),[true,6,1])
+  await a.mouse.up()
+  assert(await a.evaluate(()=>draftItems[220]===Plan.code(64)&&draftItems[223]===Plan.code(64)))
+  await click('Mampara lateral')
+  await a.keyboard.down('Shift');await tile(224);await a.keyboard.up('Shift')
+  assert(await a.evaluate(()=>draftItems.slice(215,226).every(c=>c===Plan.code(71))))
+  await click('↶ Deshacer');await click('↶ Deshacer')
+  await panels.click()
+  await click('Divisor vertical')
   await tile(310) // Solo toca la esquina del tramo.
   await click('Panel de pared')
   await a.click('[aria-label="Acabado 4"]')

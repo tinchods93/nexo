@@ -107,6 +107,7 @@ class Office extends Phaser.Scene {
    }
    if(!document.body.classList.contains('decorating'))for(const i of f.selected)mark(i,0xffdc74,.13)
    if(f.ghost?.repeat&&f.valid){
+    for(const [x,y,w,h,color] of f.ghost.joins||[])c.fillStyle(color,.8).fillRect(x,y,w,h)
     // El contorno marca el tramo sin teñir el acabado elegido.
     const cells=new Set(f.footprint),cols=width/32
     c.lineStyle(1,0x72ffda)

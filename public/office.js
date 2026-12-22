@@ -633,7 +633,17 @@ window.nexoBridge={
  get seat(){return reservation},get controls(){return {avatars,statuses,tones,tints,palette,grounds,outfitColors,shades}},
  get panel(){return screen},get plan(){return Plan},get kits(){return kits},
  openFloor:canMove,openDraft,toDraft,snapshot,previewPiece,bitmap,
- hover(i,valid,tiles=[],preview){hover=i;previewValid=valid;footprint=tiles;ghost=preview},
+ hover(i,valid,tiles=[],preview){
+  hover=i;previewValid=valid;footprint=tiles;ghost=preview
+  if(valid&&preview?.repeat&&preview.code<0){
+   const next=draftItems.slice()
+   for(const n of tiles)next[n]=0
+   next[Plan.index(preview.x,preview.y,draftShape)]=preview.code
+   for(const n of preview.repeat)next[n]=preview.code
+   preview.joins=[]
+   wallJoins(next,draftShape,(x,y,w,h,c)=>preview.joins.push([x,y,w,h,parseInt(c.slice(1),16)]),new Set(tiles))
+  }
+ },
  select(tiles,item){selected=tiles;highlight=item},
  ghost(v){
   const p=Plan.part(v.code,catalog)

@@ -31,8 +31,8 @@ body.roleView main aside{display:none}
 .nxSection summary span{flex:1}
 .studio .nxSection summary small{display:block;float:none;margin-top:3px}
 .nxSection summary svg:last-child,.nxDetails button svg:last-of-type:not(:only-child),.nxOwner>button svg{width:15px;margin-left:auto}
-.nxSection summary:hover,.nxSection[open] summary{background:#282a47}
-.nxSection[open] summary svg:last-child{transform:rotate(180deg)}
+.nxSection summary:hover,.nxSection[open]>summary,.nxSection details[open]>summary{background:#282a47}
+.nxSection[open]>summary svg:last-child,.nxSection details[open]>summary svg:last-child{transform:rotate(180deg)}
 .nxShortcut{margin-top:23px;padding:22px 0;border-top:1px solid var(--line)}
 body.constructing #builder .nxShortcut button:not(.primary){border:none;background:transparent;padding-left:0;font-size:14px}
 body.constructing #builder .nxShortcut button:hover{color:#c1a9ff}

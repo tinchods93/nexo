@@ -2,6 +2,7 @@ import {bridge as b,type Draft} from './bridge'
 import {check,stroke,wall} from './design'
 
 const P=b.plan
+const wallModel=(code:number)=>wall(code)||code<0&&P.part(code)?.panel===true
 
 // Una pieza del catálogo puede ocupar varias casillas. La conectividad
 // se calcula sobre la superficie completa, no solo sobre su origen.
@@ -27,13 +28,13 @@ export function wallStroke(d:Draft,start:number,end:number,code:number,replace:b
   for(const j of obj&&P.span(i,obj,d.size)||[i])occupied.set(j,i)
  }
  const legacy=(i:number)=>d.cells[i]>=50&&d.cells[i]<60
- const isWall=(i:number)=>legacy(i)||occupied.has(i)&&wall(d.items[occupied.get(i)!])
+ const isWall=(i:number)=>legacy(i)||occupied.has(i)&&wallModel(d.items[occupied.get(i)!])
  const line=replace?connected(start,w,isWall):stroke(d,start,end,false)
  const tiles=new Set<number>(line)
  const anchors:number[]=[]
  const remove=new Set<number>()
  const invalid=(error:string)=>({tiles:[...tiles],anchors,error,apply:undefined})
- if(!piece||!wall(code)||b.library.get(code)?.archived)return invalid('Elegí una pared disponible.')
+ if(!piece||!wallModel(code)||b.library.get(code)?.archived)return invalid('Elegí una pared disponible.')
  if(!b.auth.rights.build||!b.auth.rights.structure)return invalid('Necesitás permiso para construir paredes.')
  if(!line.length)return invalid('Usá Shift sobre una pared existente.')
  // Para reemplazar, el modelo debe cubrir exactamente la superficie original.
