@@ -24,12 +24,14 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path')
   await a.waitForFunction(()=>ready&&stage.dataset.engine?.includes('Phaser 4'))
   await a.click('#locationMenu').then(()=>a.click('#floorSwitch'));await floor(1)
   await snap('taller')
-  async function tile(i){
-   const [x,y]=await a.evaluate(i=>{
+  function position(i){
+   return a.evaluate(i=>{
     const [x,y]=Plan.center(i,draftShape),{W,H}=Plan.pixels(draftShape),r=world.getBoundingClientRect()
     return [r.x+x*r.width/W,r.y+y*r.height/H]
    },i)
-   await a.mouse.click(x,y)
+  }
+  async function tile(i){
+   await a.mouse.click(...await position(i))
   }
   const doors=async()=>{
    await a.click('#tools .nxTools').then(()=>a.click('#build'))
@@ -88,7 +90,39 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path')
   const left=await a.evaluate(()=>world.offsetLeft)
   await a.keyboard.down('ArrowRight');await a.waitForFunction(()=>me.x>610);await a.keyboard.up('ArrowRight')
   assert.ok(await a.evaluate(()=>world.offsetLeft)<left)
-  await a.click('#tools .nxTools').then(()=>a.click('#build'));await a.locator('summary').filter({hasText:'Salón '}).first().click();await a.getByLabel('Ancho',{exact:true}).fill('32')
+  await a.click('#tools .nxTools').then(()=>a.click('#build'))
+  const structure=a.locator('summary').filter({hasText:'Estructura'})
+  await structure.click()
+  const trace=async(from,to)=>{
+   await a.mouse.move(...await position(from))
+   await a.mouse.down()
+   await a.mouse.move(...await position(to),{steps:4})
+  }
+  await click('Panel de vidrio')
+  await trace(218,215)
+  assert.deepEqual(await a.evaluate(()=>[previewValid,footprint.length,ghost?.repeat?.length,draftItems[215]]),[true,4,3,0])
+  await a.mouse.up()
+  await click('Divisor vertical')
+  await trace(219,279);await a.mouse.up()
+  await tile(310) // Solo toca la esquina del tramo.
+  await click('Panel de pared')
+  await a.click('[aria-label="Acabado 4"]')
+  await a.mouse.move(...await position(217))
+  await a.keyboard.down('Shift')
+  const connected=[215,216,217,218,219,249,279]
+  assert.deepEqual(await a.evaluate(()=>footprint.slice().sort((a,b)=>a-b)),connected)
+  await tile(217);await a.keyboard.up('Shift')
+  assert(await a.evaluate(ids=>ids.every(i=>draftItems[i]===Plan.code(47,3))&&draftItems[310]===Plan.code(56),connected))
+  await click('↶ Deshacer')
+  assert(await a.evaluate(()=>draftItems[216]===Plan.code(50)&&draftItems[279]===Plan.code(56)))
+  await click('Mampara')
+  await trace(370,374)
+  assert.equal(await a.evaluate(()=>previewValid),false)
+  await a.mouse.up()
+  assert.equal(await a.evaluate(()=>draftItems[370]),0)
+  await a.keyboard.press('Escape')
+  await structure.click()
+  await a.locator('summary').filter({hasText:'Salón '}).first().click();await a.getByLabel('Ancho',{exact:true}).fill('32')
   await a.getByLabel('Alto',{exact:true}).fill('16');await click('Ampliar')
   await click('→');await click('↓')
   await a.waitForFunction(()=>draftShape.start===14*32+15)

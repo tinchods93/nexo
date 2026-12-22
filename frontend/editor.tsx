@@ -1,6 +1,7 @@
 import React,{useEffect,useState,useSyncExternalStore} from 'react'
 import {bridge as b,type Draft,type Space,type Portal,type Accessory,type Ghost,type Picture} from './bridge'
 import {onTable,verifyArea,resize,anchor,editable,validate,key,wall,check,place,erase,stroke} from './design'
+import {wallStroke} from './walls'
 import {AccessPanel} from './access'
 import {campus,equip} from './campus'
 import {ViewControls} from './viewControls'
@@ -249,7 +250,7 @@ function generatorTiles(start:number,i:number,source:number){
 function generatorAt(i:number){
  return tab==='build'&&b.auth.rights.doors&&tool==='pick'?d.generators.findIndex(a=>a.tiles.includes(i)):-1
 }
-function apply(start:number,i:number,point:{x:number;y:number}){
+function apply(start:number,i:number,point:{x:number;y:number},shift=false){
  if(start<0||i<0||tab==='roles'||tab==='manage')return
  const spawn=generatorAt(start)
  if(tool==='generator'||spawn>=0){
@@ -266,6 +267,12 @@ function apply(start:number,i:number,point:{x:number;y:number}){
  }
  generator=-1
  if(b.track){refresh();return}
+ if(tool==='wall'){
+  const line=wallStroke(d,start,i,part,shift)
+  if(!line.apply)return warn(line.error)
+  mutate(line.apply)
+  return
+ }
  if(tool==='pick'){
   const area=tab==='build'&&b.auth.rights.doors?d.portals.findIndex(a=>a.tiles.includes(start)):-1
   if(area>=0){
@@ -323,8 +330,6 @@ function apply(start:number,i:number,point:{x:number;y:number}){
    if(n===m.size.start)continue
    if(tool==='zone'||tool==='clear'){
     if(m.cells[n]&&m.cells[n]<60)m.areas[n]=tool==='zone'?m.zone:0
-   }else if(tool==='wall'){
-    if(key(m.items[n])!==12)place(m,n,P.code(12,color))
    }else if(tool==='erase')erase(m,n)
   }
  })
@@ -364,7 +369,7 @@ function relocate(x:number,y:number,exact=false){
 }
 function selectColor(c:number){
  color=c
- if(tool==='paint'&&part<0)part=P.code(key(part),c)
+ if((tool==='paint'||tool==='wall')&&part<0)part=P.code(key(part),c)
  if(focus>=0&&d.items[focus]<0)mutate(m=>{
   if(m.details[focus]?.locked)throw Error('Desbloqueá el objeto primero.')
   check(m,focus)
@@ -381,7 +386,22 @@ function bind(){
  selection.className='surfaceSelection';selection.hidden=true
  const label=document.createElement('span')
  selection.append(label);world.append(selection)
- let start=-1,lastTile=-1
+ let start=-1,lastTile=-1,hoverTile=-1,shiftHeld=false
+ let lastWall=''
+ function previewWall(i:number,shift:boolean){
+  const from=start<0?i:start
+  const id=[from,i,part,shift,version].join()
+  if(id===lastWall)return
+  lastWall=id
+  const {tiles,anchors,error}=wallStroke(d,from,i,part,shift)
+  const [first,...repeat]=anchors
+  const [x,y]=P.center(first??i,d.size)
+  b.hover(i,!error,tiles.length?tiles:[i],first===undefined?undefined:{code:part,x,y,repeat})
+ }
+ function modifier(e:KeyboardEvent){
+  if(e.key!=='Shift'||tool!=='wall')return
+  if(start<0&&hoverTile>=0)previewWall(hoverTile,e.shiftKey)
+ }
  function previewArea(i:number){
   if(i===lastTile)return
   lastTile=i
@@ -425,6 +445,9 @@ function bind(){
    if(b.pictureEdit){clearPicture();refresh()}
   }
   start=tile(e);canvas.setPointerCapture(e.pointerId)
+  if(start>=0&&tool==='wall'){
+   shiftHeld=e.shiftKey;hoverTile=start;previewWall(start,shiftHeld)
+  }
   if(start>=0&&surfaceTool())previewArea(start)
  }
  const move=(e:PointerEvent|DragEvent)=>{
@@ -438,6 +461,8 @@ function bind(){
   if(tab==='decorate'&&tool==='pick'&&start<0&&hitPicture(d,point(e))){b.hover(-1,true);return}
   const i=tile(e)
   if(i<0){leave();return}
+  hoverTile=i
+  if(tool==='wall'){previewWall(i,start>=0?shiftHeld:e.shiftKey);return}
   if(start>=0&&surfaceTool()){previewArea(i);return}
   const spawn=generatorAt(start)
   if(tool==='generator'||spawn>=0){
@@ -479,7 +504,7 @@ function bind(){
    b.hover(i,valid,tiles,ghost)
   }else b.hover(i,i!==d.size.start,tool==='pick'?[]:[i])
  }
- const leave=()=>{lastTile=-1;selection.hidden=true;b.hover(-1,true)}
+ const leave=()=>{lastWall='';hoverTile=lastTile=-1;selection.hidden=true;b.hover(-1,true)}
  const cancel=()=>{
   if(drag){b.pictureEdit={id:drag.a.id};drag=undefined}
   start=-1;leave()
@@ -490,7 +515,7 @@ function bind(){
    const pic=position(drag,point(e))
    cancel();updatePicture(pic);return
   }
-  if(start>=0)apply(start,tile(e),point(e))
+  if(start>=0)apply(start,tile(e),point(e),shiftHeld)
   else if(tab==='decorate'&&tool==='pick')choose('pick')
   cancel()
  }
@@ -516,9 +541,11 @@ function bind(){
  const events={pointerdown:down,pointermove:move,pointerup:up,pointercancel:cancel,pointerleave:leave,dragover:move,dragleave:leave,drop}
  const handlers=Object.entries(events) as [string,EventListener][]
  handlers.forEach(([name,handler])=>canvas.addEventListener(name,handler))
+ window.addEventListener('keydown',modifier)
+ window.addEventListener('keyup',modifier)
  window.addEventListener('keydown',keyboard)
  window.addEventListener('blur',cancel)
- return ()=>{selection.remove();window.removeEventListener('blur',cancel);handlers.forEach(([name,handler])=>canvas.removeEventListener(name,handler));window.removeEventListener('keydown',keyboard)}
+ return ()=>{selection.remove();window.removeEventListener('keydown',modifier);window.removeEventListener('keyup',modifier);window.removeEventListener('blur',cancel);handlers.forEach(([name,handler])=>canvas.removeEventListener(name,handler));window.removeEventListener('keydown',keyboard)}
 }
 function remove(){
  if(generator>=0){
@@ -673,10 +700,17 @@ function Build(){
  </>}
  </details>
  {regular()&&rights.structure&&<details className="block nxSection"><summary><Icon name="grid"/><span>Estructura <small>Paredes y pisos</small></span><Icon name="down"/></summary>
- <Floors/><div className="inline">{toolButton('Trazar pared','wall')}<button aria-pressed={tool==='paint'&&key(part)===13} onClick={()=>choose('paint',P.code(13,color))}>Mampara</button>{toolButton('Borrar','erase')}</div>
+ <Floors/>
+ <div className="inline wallHeading"><strong>Paredes</strong>{toolButton('Borrar','erase')}</div>
  <div className="swatches">{b.controls.palette.map((c,i)=><button key={c} aria-label={'Acabado '+(i+1)} aria-pressed={color===i} style={{background:c}} onClick={()=>selectColor(i)}/>)}</div>
- <div className="gallery">{[47,50,56,71].map(i=><button key={i} onClick={()=>choose('paint',P.code(i,color))}><img src={thumb(P.code(i,color))} alt=""/>{P.pieces[i].nombre}</button>)}{[...b.library.values()].filter(i=>!i.archived&&i.tipo==='pared').map(i=><button key={i.codigo} onClick={()=>choose('paint',i.codigo)}><img loading="lazy" src={thumb(i.codigo)} alt=""/>{i.nombre}</button>)}</div>
- <small>Arrastrá entre dos casillas. Las paredes se unen automáticamente.</small>
+ <div className="gallery">
+  {P.pieces.filter(p=>p&&wall(P.code(p.key))).map(p=>{
+   const code=P.code(p.key,color)
+   return <button key={p.key} aria-pressed={tool==='wall'&&part===code} onClick={()=>choose('wall',code)}><img src={thumb(code)} alt=""/>{p.nombre}</button>
+  })}
+  {[...b.library.values()].filter(i=>!i.archived&&i.tipo==='pared').map(i=><button key={'custom'+i.codigo} aria-pressed={tool==='wall'&&part===i.codigo} onClick={()=>choose('wall',i.codigo)}><img loading="lazy" src={thumb(i.codigo)} alt=""/>{i.nombre}</button>)}
+ </div>
+ {tool!=='wall'&&<small>Elegí un modelo y arrastrá para trazar. Shift + clic reemplaza toda la pared conectada.</small>}
  <button onClick={()=>{if(confirm('¿Vaciar muebles y acabados sin borrar puertas ni zonas?'))mutate(m=>{
   for(let i=0;i<m.size.size;i++)if(m.cells[i]&&m.cells[i]<60&&!m.details[anchor(m,i)]?.locked){m.cells[i]=1;m.tiles[i]=0;m.items[i]=0;delete m.details[i]}
  })}}>Vaciar mobiliario</button></details>}
@@ -835,7 +869,7 @@ function Decoration({allowed,valid,change,reload}:{allowed:boolean;valid:boolean
   </>}
  </div>
 }
-const hints:Record<Tool,string>={generator:'Arrastrá para pintar dónde aparecen los autos.',pick:'Arrastrá un objeto o un área para moverlos.',paint:'Soltá la pieza en el mapa o tocá su destino.',zone:'Arrastrá un rectángulo para marcar el espacio.',clear:'Arrastrá sobre el área que quieras borrar.',erase:'Tocá el objeto que querés eliminar.',floor:'Pintá un piso arrastrando sobre el mapa.',door:'Arrastrá para pintar el acceso y elegí su destino.',wall:'Arrastrá una línea sobre el piso.',kit:'Elegí el origen del conjunto de 5 × 3.'}
+const hints:Record<Tool,string>={generator:'Arrastrá para pintar dónde aparecen los autos.',pick:'Arrastrá un objeto o un área para moverlos.',paint:'Soltá la pieza en el mapa o tocá su destino.',zone:'Arrastrá un rectángulo para marcar el espacio.',clear:'Arrastrá sobre el área que quieras borrar.',erase:'Tocá el objeto que querés eliminar.',floor:'Pintá un piso arrastrando sobre el mapa.',door:'Arrastrá para pintar el acceso y elegí su destino.',wall:'Arrastrá para trazar · Shift + clic reemplaza la pared conectada · Esc para salir',kit:'Elegí el origen del conjunto de 5 × 3.'}
 export function Editor(){
  useSyncExternalStore(subscribe,()=>version)
  const names=namingOnly()

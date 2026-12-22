@@ -34,6 +34,7 @@ class Office extends Phaser.Scene {
  private pictures=new PictureLayer()
  private cursor!:Phaser.GameObjects.Graphics
  private preview?:Phaser.GameObjects.Image
+ private copies:Phaser.GameObjects.Image[]=[]
  private previewKey=''
  private selection?:Phaser.GameObjects.Image
  private selectionKey=''
@@ -105,7 +106,18 @@ class Office extends Phaser.Scene {
     c.fillStyle(color,alpha).fillRect(hx,hy,32,32).lineStyle(2,color).strokeRect(hx+1,hy+1,30,30)
    }
    if(!document.body.classList.contains('decorating'))for(const i of f.selected)mark(i,0xffdc74,.13)
-   for(const i of f.footprint)mark(i,f.valid?0x55ffbb:0xff637c,.2)
+   if(f.ghost?.repeat&&f.valid){
+    // El contorno marca el tramo sin teñir el acabado elegido.
+    const cells=new Set(f.footprint),cols=width/32
+    c.lineStyle(1,0x72ffda)
+    for(const i of cells){
+     const x=i%cols*32,y=44+Math.floor(i/cols)*32
+     if(!cells.has(i-cols))c.lineBetween(x,y,x+32,y)
+     if(!cells.has(i+cols))c.lineBetween(x,y+32,x+32,y+32)
+     if(i%cols===0||!cells.has(i-1))c.lineBetween(x,y,x,y+32)
+     if(i%cols===cols-1||!cells.has(i+1))c.lineBetween(x+32,y,x+32,y+32)
+    }
+   }else for(const i of f.footprint)mark(i,f.valid?0x55ffbb:0xff637c,.2)
   }
   const item=f.editing&&f.highlight
   if(item){
@@ -121,15 +133,27 @@ class Office extends Phaser.Scene {
   }
   const v=f.editing&&f.ghost
   if(v){
-   const id=JSON.stringify([v.code,v.detail])
+   const id=JSON.stringify([v.code,v.detail,v.code>0?f.stamp:0])
+   const repeat=v.repeat||[]
+   const count=id===this.previewKey?repeat.length:0
+   while(this.copies.length>count)this.copies.pop()!.destroy()
    if(id!==this.previewKey){
     this.preview=this.layer('placement',()=>ui.ghost(v),1999,this.preview)
     this.previewKey=id
    }
-   this.preview?.setVisible(true).setPosition(v.x-32,v.y-48).setAlpha(.78)
-   if(f.valid)this.preview?.clearTint()
-   else this.preview?.setTint(0xff8888)
+   // El trazo entero comparte la textura de la pieza elegida.
+   const preview=(image:Phaser.GameObjects.Image,x:number,y:number)=>{
+    image.setPosition(x-32,y-48).setAlpha(.8)
+    if(f.valid)image.clearTint()
+    else image.setTint(0xff8888)
+   }
+   if(this.preview)preview(this.preview,v.x,v.y)
+   for(const [n,i] of repeat.entries()){
+    const image=this.copies[n]??=this.add.image(0,0,'placement').setOrigin(0).setDepth(1999)
+    preview(image,16+i%(width/32)*32,60+Math.floor(i/(width/32))*32)
+   }
   }else if(this.preview){
+   for(const image of this.copies.splice(0))image.destroy()
    this.preview.destroy();this.preview=undefined;this.previewKey='';this.textures.remove('placement')
   }
  }

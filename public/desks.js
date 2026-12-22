@@ -394,6 +394,7 @@ function drawCampusPiece(k,c,color,w){
  if(k===71){
   r(-6,-16,17,33,shade);r(-6,-18,12,34,ink);r(-4,-18,8,34,'#78a9c0')
   r(-3,-18,6,34,'#addfe2')
+  if(color)r(-4,-18,8,34,c+'88')
   for(const y of [-13,3]){r(-3,y,6,2,cream);r(-3,y+3,6,1,'#80a5bb')}
  }
  if(k===72)carpet(-16,-16,32,32,[face,c,cream])
