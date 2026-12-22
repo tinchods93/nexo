@@ -333,6 +333,8 @@ function go(a,x,y){
  for(let u=best;u!==start;u=prev[u])a.path.push([u%stride*4,Math.floor(u/stride)*4])
 }
 
+const walkSpeed=105,runSpeed=168
+const running=a=>!a.car&&a.sitting==null&&!!keys.shift
 function move(a,dt){
  const old=a.x,oy=a.y
  if(a.racing&&raceMode){
@@ -346,7 +348,7 @@ function move(a,dt){
   dy=+(!!(keys.s||keys.arrowdown))-(!!(keys.w||keys.arrowup))
  }
  if(a.car)a.speed=dx||dy||a.path.length?Math.min(245,(a.speed||90)+dt*620):0
- let amt=dt*(a.car?a.speed:105)
+ let amt=dt*(a.car?a.speed:running(a)?runSpeed:walkSpeed)
  if(dx||dy){
   pendingSeat=-1;pendingCar=null;a.path=[]
   const count=Math.max(1,Math.ceil(amt/4)),step=amt/(count*Math.hypot(dx,dy))
@@ -364,7 +366,8 @@ function move(a,dt){
   }
  }
  if(dx||dy)a.dir=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up')
- a.walk=old!==a.x||oy!==a.y?a.walk+dt:0
+ // La cadencia de los pasos sigue la distancia recorrida, también en diagonal.
+ a.walk=old!==a.x||oy!==a.y?a.walk+Math.hypot(a.x-old,a.y-oy)/walkSpeed:0
 }
 
 let pendingSeat=-1
@@ -468,7 +471,7 @@ window.onkeydown=e=>{
   else sitAt(me.sitting??nearestSeat())
   return
  }
- if(k==='shift'&&me.racing)keys.shift=true
+ if(k==='shift'&&(!me.car||me.racing))keys.shift=true
  if(['a','d','s','w','arrowup','arrowright','arrowdown','arrowleft'].includes(k)){if(me.car&&e.target.matches('header button'))e.target.blur();followPlayer();keys[k]=true;e.preventDefault()}
  if(k==='enter'&&!e.target.matches('button')){e.preventDefault();show('chat')}
  if(k==='+'||k==='=')scale(1.2)
@@ -505,13 +508,13 @@ function draw(now){
   const x=Math.round(me.x),y=Math.round(me.y),rc=me.racing&&raceMode?{yaw:Math.round((me.heading??raceMode.bearing(me.dir))*1000),slip:!!me.slip,braking:!!me.braking}:undefined
   const sig=[x,y,me.dir,rc?.yaw,rc?.slip,rc?.braking].join()
   if(sig!==lastPos&&now-lastSent>=50){
-   window.Nexo?.seat();send({type:'move',floor:me.floor,x,y,dir:me.dir,...rc});lastSent=now;lastPos=sig
+   window.Nexo?.seat();send({type:'move',floor:me.floor,x,y,dir:me.dir,running:running(me)||undefined,...rc});lastSent=now;lastPos=sig
   }
   if(!draft&&!me.racing&&sig===lastPos){checkGate(x,y);if(!crossing){finishSeating(x,y);finishGenerating()}}
   for(const a of people.values())if(a!==me&&a.floor===me.floor){
    const dx=a.tx-a.x,dy=a.ty-a.y,d=Math.hypot(dx,dy)
-   a.walk=d>.4?a.walk+dt:0
    const blend=d<.4||d>38?1:1-Math.exp(-dt*24)
+   a.walk=d>.4?a.walk+d*blend/walkSpeed:0
    a.x+=dx*blend;a.y+=dy*blend
    if(a.racing&&a.desiredHeading!=null){
     const current=a.heading??a.desiredHeading,delta=a.desiredHeading-current
