@@ -8,7 +8,9 @@ export type Accessory={slot:number;code:number;x?:number;y?:number}
 export type Portal={tiles:number[];target:number|null;arrival:number|null;mode:'in'|'out'|'both';roles:string[];enabled:boolean;name?:string;w?:number;h?:number;track?:boolean}
 export type Ghost={code:number;x:number;y:number;detail?:Detail}
 export interface Detail {parts:Accessory[];locked?:boolean;flip?:boolean}
+export type Picture={id:string;width:number;height:number;cols:number;delays:number[];x:number;y:number;w:number;h:number}
 export interface Draft {
+ pictures:Picture[]
  campus?:boolean;operation?:string;lastOperation?:{id:string;actor:string}
  cells:number[];areas:number[];items:number[];tiles:number[];spaces:Record<number,Space>;meetings:number[]
  size:Size;zone:number;name:string;floor:number;rev:number;details:Record<number,Detail>
@@ -22,6 +24,7 @@ interface Sprite {nombre:string;tipo:string;ancho:number;alto:number;archived?:b
 interface Piece extends Sprite {caminable:boolean;key:number;color:number;top:number;accent:number}
 type Catalog=Map<number,Sprite&{codigo:number}>
 export interface Plan {
+ pictureFits(a:Picture,d:Size,floor:number,cells:number[],areas:number[],spaces:Draft['spaces'],rights:Rules|null,user:string):boolean
  modular:(floor:number,d:Size)=>boolean
  locationId:(areas:number[],p:{floor:number;x:number;y:number},d:Size)=>number
  support:(code:number)=>[number,number]|undefined
@@ -47,6 +50,7 @@ export interface Plan {
  reshape(a:number[],from:Size,to:Size,dx:number,dy:number,fill:number):number[]
 }
 interface Bridge{
+ pictureEdit?:{id:string;preview?:Picture;valid?:boolean}
  messages:Message[];openPicker:(button:HTMLButtonElement,m:Message)=>void;reactTo:(m:Message,emoji:string)=>void
  stations:{seat:number;style:Record<string,number>}[];preview:boolean;mine:{room:number;roomName:string;zone:number;name:string;door:number|null}[]
  user:Member;auth:{rights:Rules;policy?:Policy;labels?:Record<string,string>};admin:boolean;roster:Member[]

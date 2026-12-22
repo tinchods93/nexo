@@ -546,6 +546,7 @@ function draw(now){
   }
  }
  return {width,height,actors,left,top,sc,w,h,room:me?.floor,stamp:paintVersion,zone:me?roomOf(me):0,
+  pictures:draft?draftPictures:pictures,
   aiming:target&&me?.path.length?target:null,hover,selected,highlight,footprint,ghost,valid:previewValid,editing:!!draft,
   background:sceneArt,shade:()=>bitmap(width,height,shadeMeetings)}
 }

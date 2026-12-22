@@ -1,3 +1,4 @@
+import {pictureService} from './pictures.mjs'
 import {releases} from './releases.mjs'
 import {social} from './social.mjs'
 import {supabase} from './supabase.mjs'
@@ -83,7 +84,8 @@ export async function office({preview=false,port=4780,lan=false,invite=secret(),
  let space
  const catalog=db&&catalogService({db,inUse:code=>space?space.inUse(code):Object.values(saved?.rooms||{}).some(r=>r.items?.includes(code)||r.tiles?.includes(code)),onChange:items=>broadcast({type:'catalog',items})})
  if(catalog)await catalog.load().catch(e=>console.warn('No se pudo cargar el catálogo: '+e.message))
- space=social({users,send,syncChat,planFile,saved,...(preview?preview.members():db?await db.desks():{}),persist,catalog:()=>catalog?catalog.map():new Map()})
+ const art=pictureService({db,planFile})
+ space=social({art,users,send,syncChat,planFile,saved,...(preview?preview.members():db?await db.desks():{}),persist,catalog:()=>catalog?catalog.map():new Map()})
  if(db)for(const r of await db.messages(120))history.push({to:r.destinatarios,floor:r.piso,zone:r.zona,
   msg:{type:'message',n:++number,channel:r.canal,id:r.autor,name:r.nombre,look:r.look,text:r.texto,at:Date.parse(r.creado),recipient:r.para??undefined}})
  const log=(user,tipo,detalle)=>{if(db&&user.account)db.log(user.person.id,tipo,detalle).catch(warn('Actividad'))}
@@ -300,6 +302,26 @@ export async function office({preview=false,port=4780,lan=false,invite=secret(),
    json(res,user?400:502,{error:user?e.message:'No se pudo completar. Revisá la conexión con Supabase.'})
   }
  }
+ async function pictures(req,res){
+  const token=/^Bearer (.+)$/.exec(req.headers.authorization||'')?.[1]
+  const u=token&&sessions.get(token)
+  if(!u?.ws||users.get(u.person.id)!==u)return json(res,401,{error:'Volvé a conectarte a la oficina.'})
+  const p=u.person,room=space.pictureRoom(p)
+  const file=/^\/api\/pictures\/([0-9a-f-]{36})$/.exec(req.url)
+  if(file&&req.method==='GET'){
+   try{
+    const data=await art.read(file[1],p,room)
+    if(!data||p.floor!==room.id)return json(res,404)
+    res.writeHead(200,{'Content-Type':'image/webp','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'})
+    return res.end(data)
+   }catch{return json(res,503)}
+  }
+  if(req.method!=='POST'||req.url!=='/api/pictures')return json(res,404)
+  const rights=space.permits(p,u.editor).rights
+  if(room.track||!rights.upload||!(rights.own||rights.common||rights.other))return json(res,403,{error:'No tenés permiso para subir imágenes.'})
+  try{return json(res,201,await art.upload(req,p))}
+  catch(e){return json(res,400,{error:e.message})}
+ }
  async function listen(address){
   const local=address==='127.0.0.1'
   const localHost=req=>[address,...(local?['localhost']:[])].some(h=>req.headers.host===h+':'+port)
@@ -314,6 +336,7 @@ export async function office({preview=false,port=4780,lan=false,invite=secret(),
     res.writeHead(200,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})
     res.end(JSON.stringify(db?db.config:preview?{preview:true}:{}));return
    }
+   if(req.url.startsWith('/api/pictures')&&validHost(req)&&(!req.headers.origin||req.headers.origin===scheme+req.headers.host))return pictures(req,res)
    if(catalog&&validHost(req)&&(req.url.startsWith('/api/')||req.url.startsWith('/sprites/')))return backoffice(req,res)
    const deploy=local&&localHost(req)&&req.method==='POST'&&stopKey&&same(req.headers.authorization,'Bearer '+stopKey)
     &&/^\/deploy\/(prepare|activate|cancel)\/([a-f0-9]{40})$/.exec(req.url)
@@ -327,7 +350,7 @@ export async function office({preview=false,port=4780,lan=false,invite=secret(),
    res.writeHead(200,{'Content-Type':file[0].startsWith('image/')?file[0]:file[0]+'; charset=utf-8',
     'Cache-Control':req.url.startsWith('/v/')?'public, max-age=31536000, immutable':file[0].startsWith('image/')?'public, max-age=3600':req.url.startsWith('/assets/')&&!req.url.includes('/main.')?'public, max-age=31536000, immutable':'no-store',
     'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
-    'Content-Security-Policy':"default-src 'self'; connect-src 'self' "+(plain?'ws://':'wss://')+req.headers.host+(db?' '+db.origin:'')+"; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"})
+    'Content-Security-Policy':"default-src 'self'; connect-src 'self' "+(plain?'ws://':'wss://')+req.headers.host+(db?' '+db.origin:'')+"; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"})
    res.end(file[1])
   })
   server.on('upgrade',(req,socket,head)=>{

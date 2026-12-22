@@ -1,9 +1,10 @@
 import React,{useEffect,useState,useSyncExternalStore} from 'react'
-import {bridge as b,type Draft,type Space,type Portal,type Accessory,type Ghost} from './bridge'
+import {bridge as b,type Draft,type Space,type Portal,type Accessory,type Ghost,type Picture} from './bridge'
 import {onTable,verifyArea,resize,anchor,editable,validate,key,wall,check,place,erase,stroke} from './design'
 import {AccessPanel} from './access'
 import {campus,equip} from './campus'
 import {ViewControls} from './viewControls'
+import {type Drag,Upload,PicturePanel,uploadFile,initialPosition,hitPicture,position,fits} from './pictureTools'
 import './editor.css'
 const P=b.plan
 const namingOnly=()=>tab==='build'&&!b.auth.rights.build&&b.auth.rights.rename
@@ -13,6 +14,39 @@ type Tool='pick'|'paint'|'erase'|'zone'|'clear'|'door'|'floor'|'wall'|'kit'
 let d:Draft,tab:Tab,tool:Tool,part=0,color=0,focus=-1,copy=false,brush=1,kit=0
 let past:Draft[]=[],future:Draft[]=[],pending=false,conflict=false,message='',version=0
 let portal=-1,child=-1,spotlight=0
+let uploading:AbortController|undefined,drag:Drag|undefined
+function clearPicture(){drag=undefined;b.pictureEdit=undefined}
+function resetPictures(){uploading?.abort();uploading=undefined;clearPicture()}
+function removePicture(){
+ const id=b.pictureEdit?.id
+ if(!id||pending)return
+ clearPicture()
+ mutate(m=>{m.pictures=m.pictures.filter(a=>a.id!==id)})
+}
+function updatePicture(a:Picture){
+ if(!fits(d,a))return warn('Dejá la imagen dentro de los espacios que podés decorar.')
+ mutate(m=>{m.pictures=m.pictures.map(pic=>pic.id===a.id?a:pic)})
+}
+async function upload(file:File){
+ if(uploading||pending)return
+ if(d.pictures.length>=32)return warn('Máximo de 32 imágenes por salón.')
+ const controller=uploading=new AbortController()
+ message='';refresh()
+ try{
+  const meta=await uploadFile(file,controller.signal)
+  if(controller.signal.aborted||tab!=='decorate')return
+  const bounds=document.getElementById('map')!.getBoundingClientRect()
+  const center=point({clientX:bounds.x+bounds.width/2,clientY:bounds.y+bounds.height/2})
+  const pic=initialPosition(d,meta,spotlight,center)
+  choose('pick')
+  b.pictureEdit={id:pic.id}
+  mutate(m=>{m.pictures.push(pic)})
+ }catch(e){
+  if(!controller.signal.aborted)warn(e instanceof TypeError?'No se pudo subir la imagen. Revisá la conexión.':(e as Error).message)
+ }finally{
+  if(uploading===controller){uploading=undefined;refresh()}
+ }
+}
 const chosen=()=>portal>=0?d.portals[portal]?.tiles||[]:focus>=0&&d.items[focus]?P.span(focus,P.part(d.items[focus],b.library)!,d.size)||[]:[]
 const listeners=new Set<()=>void>()
 function accessoryGhost(m:Draft,index:number,item:Accessory):Ghost{
@@ -44,6 +78,7 @@ function currentSpace(){
  return P.locationId(d.areas,{floor,x:Math.round(x),y:Math.round(y)},d.size)
 }
 export function begin(model:Draft,mode:string){
+ resetPictures();model.pictures??=[]
  d=model;tab=mode==='own'?'decorate':mode as Tab;tool='pick'
  spotlight=mode==='own'?d.zone:tab==='decorate'||namingOnly()?currentSpace():0
  if(spotlight)d.zone=spotlight
@@ -52,7 +87,7 @@ export function begin(model:Draft,mode:string){
  if(mode==='own')message='Tu espacio está resaltado. Elegí una pieza para empezar.'
  render()
 }
-export function end(){past=[];future=[];pending=false;message='';b.hover(-1,true);b.select([])}
+export function end(){resetPictures();past=[];future=[];pending=false;message='';b.hover(-1,true);b.select([])}
 function mutate(fn:(m:Draft)=>void){
  if(pending)return
  const next=structuredClone(d)
@@ -66,9 +101,9 @@ function history(back=true){
  if(pending)return
  const src=back?past:future,dst=back?future:past
  if(!src.length)return
- dst.push(d);d=src.pop()!;focus=portal=child=-1;tool='pick';message='';render()
+ clearPicture();dst.push(d);d=src.pop()!;focus=portal=child=-1;tool='pick';message='';render()
 }
-function choose(t:Tool,code=0){tool=t;part=code;copy=false;focus=portal=child=-1;b.hover(-1,true);message='';refresh()}
+function choose(t:Tool,code=0){clearPicture();tool=t;part=code;copy=false;focus=portal=child=-1;b.hover(-1,true);message='';refresh()}
 function zone(z:number){
  spotlight=z
  if(z)d.zone=z
@@ -295,12 +330,30 @@ function bind(){
  const down=(e:PointerEvent)=>{
   if(e.button!==0||!e.isPrimary)return
   ;(document.activeElement as HTMLElement)?.blur()
+  if(tab==='decorate'&&(tool==='pick'||tool==='erase')){
+   const from=point(e),hit=hitPicture(d,from)
+   if(hit){
+    if(!fits(d,hit.a))return warn('No podés decorar este espacio.')
+    focus=portal=child=start=-1;b.hover(-1,true);message=''
+    b.pictureEdit={id:hit.a.id}
+    if(tool==='erase'){removePicture();return}
+    drag={...hit,from}
+    canvas.setPointerCapture(e.pointerId);refresh();return
+   }
+   if(b.pictureEdit){clearPicture();refresh()}
+  }
   start=tile(e);canvas.setPointerCapture(e.pointerId)
   if(start>=0&&surfaceTool())previewArea(start)
  }
  const move=(e:PointerEvent|DragEvent)=>{
   e.preventDefault()
   if('isPrimary' in e&&!e.isPrimary)return
+  if(drag){
+   const preview=position(drag,point(e))
+   b.pictureEdit={id:preview.id,preview,valid:fits(d,preview)}
+   return
+  }
+  if(tab==='decorate'&&tool==='pick'&&start<0&&hitPicture(d,point(e))){b.hover(-1,true);return}
   const i=tile(e)
   if(i<0){leave();return}
   if(start>=0&&surfaceTool()){previewArea(i);return}
@@ -338,9 +391,16 @@ function bind(){
   }else b.hover(i,i!==d.size.start,tool==='pick'?[]:[i])
  }
  const leave=()=>{lastTile=-1;selection.hidden=true;b.hover(-1,true)}
- const cancel=()=>{start=-1;leave()}
+ const cancel=()=>{
+  if(drag){b.pictureEdit={id:drag.a.id};drag=undefined}
+  start=-1;leave()
+ }
  const up=(e:PointerEvent)=>{
   if(!e.isPrimary||e.button!==0)return
+  if(drag){
+   const pic=position(drag,point(e))
+   cancel();updatePicture(pic);return
+  }
   if(start>=0)apply(start,tile(e),point(e))
   cancel()
  }
@@ -350,6 +410,7 @@ function bind(){
   if(e.key==='Escape'){cancel();choose('pick')}
   else if(e.ctrlKey&&e.key.toLowerCase()==='z')history(!e.shiftKey)
   else if(e.ctrlKey&&e.key.toLowerCase()==='y')history(false)
+  else if(b.pictureEdit&&e.key==='Delete'){if(!e.repeat)removePicture()}
   else if((focus>=0||portal>=0)&&e.key==='Delete'){if(!e.repeat)remove()}
   else if(focus>=0&&e.key.toLowerCase()==='r')flip()
   else if(focus>=0&&e.ctrlKey&&e.key.toLowerCase()==='d')duplicate()
@@ -521,7 +582,8 @@ function Decorate(){
  const options=[...P.pieces.slice(1).filter(p=>!!p&&![12,13,47,50,56,71].includes(p.key)).map(p=>({code:P.code(p.key,color),name:p.nombre})),
  ...[...b.library.values()].filter(i=>!i.archived&&i.tipo!=='pared').map(i=>({code:i.codigo,name:i.nombre}))]
  const list=options.filter(o=>o.name.toLowerCase().includes(query.toLowerCase())&&(group==='Todo'||groups[group]?.includes(key(o.code))))
- if(!regular())return <div className="tip">La planta baja conserva su dibujo original. Un administrador puede preparar las 15 oficinas en Construcción → Salón.</div>
+ const uploader=<Upload busy={!!uploading||pending} send={upload}/>
+ if(!regular())return <>{uploader}<div className="tip">La planta baja conserva su dibujo original. Un administrador puede preparar las 15 oficinas en Construcción → Salón.</div></>
  return <>
  <div className="inline">{toolButton('Seleccionar','pick')}{toolButton('Borrar','erase')}
  <button disabled={!spotlight} onClick={()=>{if(confirm('¿Vaciar la zona seleccionada?'))mutate(m=>{
@@ -537,6 +599,7 @@ function Decorate(){
  {namedZones().map(i=><option key={i} value={i}>{spaceLabel(i)}</option>)}</select>
  <div className="swatches">{b.controls.palette.map((c,i)=><button key={c} title={'Color '+(i+1)} aria-pressed={color===i} style={{background:c}} onClick={()=>selectColor(i)}/>)}</div>
 
+ {uploader}
  <input placeholder="Buscar objetos…" value={query} onChange={e=>{search(e.target.value);category('Todo')}}/>
  <div className="filters">{Object.keys(groups).map(g=><button key={g} aria-pressed={g===group} onClick={()=>{category(g);search('')}}>{g}</button>)}</div>
  {group==='Pisos'&&<Floors/>}
@@ -578,10 +641,11 @@ export function Editor(){
  const names=namingOnly()
  useEffect(()=>names?undefined:bind(),[names])
  const {rights}=b.auth
+ const selectedPicture=d.pictures.find(a=>a.id===b.pictureEdit?.id)
  const adminTab=tab==='roles'||tab==='manage'
  const allowed=tab==='build'?rights.build||rights.rename:adminTab?b.admin:rights.own||rights.common||rights.other
  const valid=validate(d)
- function change(next:Tab){tab=next;zone(next==='decorate'||namingOnly()?currentSpace():0)}
+ function change(next:Tab){resetPictures();tab=next;zone(next==='decorate'||namingOnly()?currentSpace():0)}
  return <div className="studio">
  <ViewControls zone={spotlight} clear={()=>{if(spotlight){spotlight=0;render()}}}/>
  <div className="modes">{(rights.build||rights.rename)&&<button aria-pressed={tab==='build'} onClick={()=>change('build')}>{rights.build?'Construcción':'Renombrar'}</button>}
@@ -591,12 +655,12 @@ export function Editor(){
  <button aria-pressed={tab==='manage'} onClick={()=>change('manage')}>Espacios</button>
  <button aria-pressed={tab==='roles'} onClick={()=>change('roles')}>Roles y permisos</button></div>}
  <div className="inspector" key={tab+":"+focus+":"+portal}>
- {!allowed?<p>Ya no tenés acceso a esta herramienta.</p>:names?<Names/>:portal>=0?<AccessPanel d={d} index={portal} close={()=>choose('pick')} remove={remove} change={changePortal}/>:focus>=0&&d.items[focus]?<Inspector/>:tab==='roles'?<Roles key={b.auth.policy?.rev}/>:tab==='manage'?<Manage/>:tab==='build'?<Build/>:<Decorate/>}
+ {!allowed?<p>Ya no tenés acceso a esta herramienta.</p>:names?<Names/>:selectedPicture?<PicturePanel a={selectedPicture} close={()=>choose('pick')} remove={removePicture} change={updatePicture}/>:portal>=0?<AccessPanel d={d} index={portal} close={()=>choose('pick')} remove={remove} change={changePortal}/>:focus>=0&&d.items[focus]?<Inspector/>:tab==='roles'?<Roles key={b.auth.policy?.rev}/>:tab==='manage'?<Manage/>:tab==='build'?<Build/>:<Decorate/>}
  </div>
  <div className="changes">
  {tab!=='roles'&&<div className="inline"><button disabled={!past.length} onClick={()=>history()}>↶ Deshacer</button><button disabled={!future.length} onClick={()=>history(false)}>↷ Rehacer</button><small>{past.length} {past.length===1?'cambio':'cambios'}</small></div>}
- <div role="status" className={!valid||message?'issue':''}>{message||(!valid?'Revisá las zonas y los caminos a la salida.':tab==='roles'?'Los cambios de acceso se aplican al guardar.':tab==='manage'?'Al publicar se guardan todos los cambios del plano.':names?'Podés cambiar el nombre del salón y de los espacios existentes.':surfaceTool()?'Arrastrá para cubrir un área. Esc para salir del pincel.':hints[tool])}</div>
- {tab!=='roles'&&<button className="primary" id="publish" disabled={!valid||!allowed||pending||conflict||!dirty()} onClick={save}>{pending?'Guardando…':names?'Guardar nombres':tab==='build'||tab==='manage'?'Publicar plano':'Guardar cambios'}</button>}
+ <div role="status" className={!valid||message?'issue':''}>{message||(selectedPicture?'Supr elimina la imagen · Esc vuelve al catálogo.':!valid?'Revisá las zonas y los caminos a la salida.':tab==='roles'?'Los cambios de acceso se aplican al guardar.':tab==='manage'?'Al publicar se guardan todos los cambios del plano.':names?'Podés cambiar el nombre del salón y de los espacios existentes.':surfaceTool()?'Arrastrá para cubrir un área. Esc para salir del pincel.':hints[tool])}</div>
+ {tab!=='roles'&&<button className="primary" id="publish" disabled={!valid||!allowed||pending||!!uploading||conflict||!dirty()} onClick={save}>{pending?'Guardando…':names?'Guardar nombres':tab==='build'||tab==='manage'?'Publicar plano':'Guardar cambios'}</button>}
  {conflict&&<button onClick={()=>{if(confirm('¿Descartar tu borrador y volver al plano vigente?'))begin(b.snapshot(),tab)}}>Recargar plano</button>}
  </div></div>
 }

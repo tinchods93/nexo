@@ -11,6 +11,7 @@ export function equip(d:Draft,i:number,tone:number,style=0){
 export function campus(d:Draft){
  if(d.floor||d.portals.length||Object.values(d.spaces).some(s=>s.owner))throw Error('Revisá los accesos y asignaciones antes de convertir la planta.')
  const P=b.plan,size=P.shape(40,24),at=(x:number,y:number)=>y*size.w+x
+ for(const a of d.pictures||[]){a.x+=11*32;a.y+=16*32}
  d.campus=true;d.size=size;d.mover={dx:11,dy:16}
  d.cells=Array(size.size).fill(1);d.tiles=Array(size.size).fill(0)
  d.items=d.tiles.slice();d.areas=d.tiles.slice();d.details={};d.spaces={};d.meetings=[]

@@ -1,9 +1,10 @@
 import * as Phaser from 'phaser'
-import {bridge as ui,type Ghost} from './bridge'
+import {PictureLayer} from './pictureLayer'
+import {bridge as ui,type Picture,type Ghost} from './bridge'
 
 type Art = () => HTMLCanvasElement
 type Actor = {id:string,x:number,y:number,frame:string,art:Art}
-type Frame = {width:number,height:number,left:number,top:number,sc:number,w:number,h:number,
+type Frame = {pictures:Picture[],width:number,height:number,left:number,top:number,sc:number,w:number,h:number,
  editing:boolean,highlight?:Ghost,selected:number[],footprint:number[],ghost?:Ghost,stamp:number,zone:number,actors:Actor[],hover:number,valid:boolean,background:Art,shade:Art,aiming:number[]|null}
 
 // La máscara conserva los huecos y el contorno del sprite, incluso sobre mesas giradas.
@@ -30,6 +31,7 @@ class Office extends Phaser.Scene {
  private images=new Map<string,number>()
  private ground?: Phaser.GameObjects.Image
  private shade?: Phaser.GameObjects.Image
+ private pictures=new PictureLayer()
  private cursor!:Phaser.GameObjects.Graphics
  private preview?:Phaser.GameObjects.Image
  private previewKey=''
@@ -44,7 +46,7 @@ class Office extends Phaser.Scene {
   this.cameras.main.roundPixels=true
   document.getElementById('world')!.style.backgroundImage='none'
   this.game.canvas.dataset.engine='Phaser '+Phaser.VERSION
-  this.events.once('shutdown',()=>{this.actors.clear();this.images.clear()})
+  this.events.once('shutdown',()=>{this.pictures.clear(this);this.actors.clear();this.images.clear()})
  }
  private layer(key:string,make:Art,depth:number,old?:Phaser.GameObjects.Image){
   old?.destroy()
@@ -53,7 +55,7 @@ class Office extends Phaser.Scene {
   return this.add.image(0,0,key).setOrigin(0).setDepth(depth)
  }
  update(time:number){
-  if(!ui.user)return
+  if(!ui.user){this.pictures.clear(this);return}
   const f:Frame=ui.frame(time)
   const {width,height,left,top,sc,w,h}=f
   const sw=Math.min(width,Math.max(1,Math.ceil(w/sc))),sh=Math.min(height,Math.max(1,Math.ceil(h/sc)))
@@ -94,6 +96,7 @@ class Office extends Phaser.Scene {
    for(const [id,stamp] of this.images)if(time-stamp>30000){this.textures.remove(id);this.images.delete(id)}
   }
   const c=this.cursor.clear()
+  this.pictures.draw(this,f.pictures,x,y,sw,sh,time,c)
   if(f.aiming&&!f.editing)c.lineStyle(2,0xfff5d5).strokeCircle(f.aiming[0],f.aiming[1],5)
   if(f.editing){
    const mark=(i:number,color:number,alpha:number)=>{

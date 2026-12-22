@@ -5,6 +5,7 @@ const shapeOf=m=>m.size?Plan.shape(m.size.w,m.size.h,m.size.start):Plan.base
 let cells=Plan.initial(),rev=0,locks={},editor=false,draft=null,undo=[],tool=10,source=-1,hover=-1
 const tints=['#8562ee','#23a99e','#4285e8','#e85682','#eb862d','#668f32']
 const grounds=[null,['#ce875e','#ffc287','#ffd098','#f8ba80'],['#985e83','#e7a6be','#efb6c8','#edacc3'],['#449b95','#88dabe','#9ee2cb','#90dbcc'],['#648aca','#8fbbf4','#a4cbfb','#99c8ef'],['#8a62b9','#cdaaf1','#b996e7','#cea9f8']]
+let pictures=[],draftPictures=[]
 let meetings=[],draftMeetings=[]
 const rounded=p=>({floor:p.floor,x:Math.round(p.x),y:Math.round(p.y)})
 const roomOf=p=>Plan.zone(areas,rounded(p),meetings,roomShape)
@@ -300,7 +301,7 @@ function loadRoom(m){
  followPlayer()
  pendingSeat=-1
  lastOperation=m.operation
- details=m.details||{};track=!!m.track;paintVersion++;raceMode=null
+ pictures=m.pictures||[];details=m.details||{};track=!!m.track;paintVersion++;raceMode=null
  if(track)window.Nexo?.circuit()
  roomShape=shapeOf(m)
  const hit=switchGraphics(!me.floor&&modular(roomShape)?-1:me.floor,m.rev)
@@ -363,7 +364,7 @@ function studioEvent(m){
   if(!m.keepPath){pendingSeat=-1;me.path=[]}
   lastOperation=m.operation
   ;({cells,locks,rev,areas,roomName,gates,exitName,meetings,tiles,items,closedDoors=[],doorTargets={},triggers={},returnSettings:returnAccess,accessAreas:portals=[]}=m)
-  roomShape=shapeOf(m);details=m.details||{}
+  roomShape=shapeOf(m);pictures=m.pictures||[];details=m.details||{}
   if(draft&&m.by===me.id){closingDraft=true;show('');closingDraft=false;toast('Plano publicado')}
   else if(draft)window.Nexo?.warning('Cambió el plano. Tu borrador sigue abierto. Revisá los cambios antes de recargar.',true)
   paintStudio();if(!m.onlySpaces)updateGrid();refresh()
@@ -476,6 +477,7 @@ function endBuild(){
 let focusedZone=0
 function toDraft(model,focus=0){
  pendingSeat=-1
+ draftPictures=model.pictures||[]
  draft=model.cells;draftItems=model.items;draftAreas=model.areas;draftTiles=model.tiles
  draftPortals=model.portals;draftClosed=model.closedDoors;draftMeetings=model.meetings;draftDetails=model.details;draftShape=model.size
  selectedZone=model.zone;draftSpaces=model.spaces;focusedZone=focus
@@ -492,7 +494,7 @@ function snapshot(){
   if(returnAccess)links.push({...returnAccess,tiles:[size.start],target:-1,mode:'out',arrival:null})
   else size.start=-1
  }
- return structuredClone({lastOperation,floor:me.floor,rev,size,zone:1,portals:links,cells:cells.map(v=>v>=60?v%10:v),areas,spaces,meetings,name:roomName,
+ return structuredClone({pictures,lastOperation,floor:me.floor,rev,size,zone:1,portals:links,cells:cells.map(v=>v>=60?v%10:v),areas,spaces,meetings,name:roomName,
    tiles:tiles||pad(),items:items||pad(),details,doorTargets,closedDoors,puertas:{},trackDoors:[],doorNames:{},mover:{dx:0,dy:0}})
 }
 function previewPiece(code){

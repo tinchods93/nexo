@@ -133,6 +133,26 @@ const Plan=(()=>{
  const baseNames=['','Living','Estudio Azul','Cafetería','Estudio Coral','Oficina central','Sala de reuniones']
  const defaults=floor=>floor?[1,2,3,4,5,6]:[2,4,6]
  const modular=(floor,d=base)=>!!floor||d.w!==base.w||d.h!==base.h
+ // El rectángulo puede cruzar varias zonas, incluso en la planta original.
+ function pictureFits(a,d,floor,cells,areas,spaces,rights,user){
+  const {x,y,w,h}=a
+  if(![x,y,w,h].every(Number.isInteger)||w<1||h<1||w>320||h>320||
+   x<0||y<0||x+w>d.w*32||y+h>44+d.h*32)return false
+  for(let v=y;v<y+h;v+=32-(v-44+64)%32){
+   for(let u=x;u<x+w;u+=32-u%32){
+    const bottom=Math.min(y+h-1,v+31-(v-44+64)%32)
+    const right=Math.min(x+w-1,u+31-u%32)
+    for(const px of [u,right])for(const py of [v,bottom]){
+     const pos={x:px,y:Math.max(44,py),floor}
+     if(!cells[index(px,pos.y,d)])return false
+     if(!rights)continue
+     const owner=spaces?.[locationId(areas,pos,d)]?.owner
+     if(!(owner?owner===user?rights.own:rights.other:rights.common))return false
+    }
+   }
+  }
+  return true
+ }
  function locationId(areas,p,d=base){
   const painted=areas[index(p.x,p.y,d)]
   if(modular(p.floor,d))return painted||7
@@ -240,7 +260,7 @@ const Plan=(()=>{
  }
  const carDesigns={classic:'Clásico',formula:'Fórmula',buggy:'Buggy',delorean:'DeLorean'}
  const garage=Array.from({length:4},(_,i)=>({x:148+62*i,y:195}))
- return {entersSeat,garage,carDesigns,modular,road,pieces,code,part,support,position,accessory,fitsTop,desk,span,cover,cleanLayers,defaults,locationId,baseNames,landing,gate,initial,initialAreas,colors,validAreas,valid,index,center,start,walk,labels,zone,near,
+ return {pictureFits,entersSeat,garage,carDesigns,modular,road,pieces,code,part,support,position,accessory,fitsTop,desk,span,cover,cleanLayers,defaults,locationId,baseNames,landing,gate,initial,initialAreas,colors,validAreas,valid,index,center,start,walk,labels,zone,near,
   base,shape,of,fits,limits,entry,pixels,inside,remap,reshape,width}
 })()
 if(typeof module!=='undefined')module.exports=Plan

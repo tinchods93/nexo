@@ -12,7 +12,34 @@ export function supabase({url,anonKey,serviceKey,request=fetch}){
  }
  const eq=v=>'eq.'+encodeURIComponent(v)
  const minimal='return=minimal'
+ const bucket='nexo-decoraciones',storage='/storage/v1/object/'+bucket
+ let ready=false
+ async function ensureBucket(){
+  if(ready)return
+  const info=()=>call('/storage/v1/bucket/'+bucket)
+  let status
+  try{status=await info()}catch{
+   await call('/storage/v1/bucket',{method:'POST',body:{id:bucket,name:bucket,public:false,allowed_mime_types:['image/webp'],file_size_limit:5242880}})
+   status=await info()
+  }
+  if(status.public!==false)throw Error('El bucket de decoraciones debe ser privado.')
+  ready=true
+ }
  return {
+  async putPicture(id,bytes){
+   await ensureBucket()
+   const r=await request(url+storage+'/'+id+'.webp',{method:'POST',redirect:'error',signal:AbortSignal.timeout(20000),
+    headers:{...auth(serviceKey),'content-type':'image/webp','x-upsert':'true'},body:bytes})
+   if(!r.ok)throw Error('Storage respondió '+r.status)
+  },
+  async getPicture(id){
+   const r=await request(url+storage+'/'+id+'.webp',{headers:auth(serviceKey),redirect:'error',signal:AbortSignal.timeout(20000)})
+   if(!r.ok)throw Error('Storage respondió '+r.status)
+   return Buffer.from(await r.arrayBuffer())
+  },
+  removePictures(ids){
+   return call(storage,{method:'DELETE',body:{prefixes:ids.map(id=>id+'.webp')}})
+  },
   config:{supabaseUrl:url,anonKey},
   origin:new URL(url).origin,
   // Valida el access_token del navegador con Supabase Auth.

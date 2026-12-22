@@ -5,12 +5,12 @@ export const labels={
  build:'Abrir Construcción',structure:'Pisos, paredes y tamaño',doors:'Gestionar puertas',remove:'Eliminar salones',
  rename:'Renombrar espacios y salones',zones:'Editar espacios',assign:'Asignar titulares',meet:'Configurar reuniones',
  own:'Decorar mi espacio',common:'Decorar espacios comunes',other:'Decorar espacios ajenos',
- finishes:'Cambiar revestimientos',lock:'Bloquear muebles'
+ upload:'Subir imágenes y GIF',finishes:'Cambiar revestimientos',lock:'Bloquear muebles'
 }
 const roles=['Miembro','Constructor','Invitado']
 const bools=(fn)=>Object.fromEntries(Object.keys(labels).map(k=>[k,fn(k)]))
 export const initial=()=>({rev:0,members:{},roles:{
- Miembro:bools(k=>['own','common','finishes'].includes(k)),
+ Miembro:bools(k=>['own','common','finishes','upload'].includes(k)),
  Constructor:bools(k=>!['remove','other','assign'].includes(k)),
  Invitado:bools(()=>false)
 }})

@@ -12,7 +12,7 @@
     "prepreview": "npm run build",
     "preview": "node local.mjs",
     "prestart": "npm run build",
-    "test:browser": "node smoke-phaser.cjs && node smoke-social.cjs && node smoke-campus.cjs && node smoke-updates.cjs && node smoke.cjs"
+    "test:browser": "node smoke-phaser.cjs && node smoke-pictures.cjs && node smoke-social.cjs && node smoke-campus.cjs && node smoke-updates.cjs && node smoke.cjs"
   },
   "dependencies": {
     "faye-websocket": "0.11.4",
@@ -21,6 +21,7 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "safe-buffer": "5.1.2",
+    "sharp": "^0.35.6",
     "websocket-driver": "0.7.5",
     "websocket-extensions": "0.1.4"
   },
