@@ -103,7 +103,7 @@ class Office extends Phaser.Scene {
     const hx=i%(width/32)*32,hy=44+Math.floor(i/(width/32))*32
     c.fillStyle(color,alpha).fillRect(hx,hy,32,32).lineStyle(2,color).strokeRect(hx+1,hy+1,30,30)
    }
-   for(const i of f.selected)mark(i,0xffdc74,.13)
+   if(!document.body.classList.contains('decorating'))for(const i of f.selected)mark(i,0xffdc74,.13)
    for(const i of f.footprint)mark(i,f.valid?0x55ffbb:0xff637c,.2)
   }
   const item=f.editing&&f.highlight

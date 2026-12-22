@@ -526,5 +526,6 @@ export function social({art,users,send,syncChat,planFile,saved,persist,profiles,
   }
  }
  const keysFor=locks
- return {pictureRoom:room,disconnect(p){vehicles.park(p);leave(p)},spawn,inUse:code=>Object.values(world.rooms).some(r=>r.items?.includes(code)||r.tiles?.includes(code)),permits,rename:seats.rename,near,allowed,inside,join,moved,zone,handle,routes,leave,view,local,locked:(x,y)=>!!locks({floor:0})[zone({x,y,floor:0})]}
+ const myPictures=p=>Object.values(world.rooms).flatMap(r=>(r.pictures||[]).filter(a=>a.author===p.id))
+ return {myPictures,pictureRoom:room,disconnect(p){vehicles.park(p);leave(p)},spawn,inUse:code=>Object.values(world.rooms).some(r=>r.items?.includes(code)||r.tiles?.includes(code)),permits,rename:seats.rename,near,allowed,inside,join,moved,zone,handle,routes,leave,view,local,locked:(x,y)=>!!locks({floor:0})[zone({x,y,floor:0})]}
 }

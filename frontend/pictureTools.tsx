@@ -39,9 +39,9 @@ export function position({a,resize,from}:Drag,p:Point){
  const factor=1+(dx*a.w+dy*a.h)/(a.w*a.w+a.h*a.h)
  return scale(a,Math.max(a.w,a.h)*factor)
 }
-export async function uploadFile(file:File,signal:AbortSignal):Promise<Picture>{
- if(file.size>5242880)throw Error('El archivo supera los 5 MB.')
- const response=await fetch('/api/pictures',{method:'POST',signal,headers:{Authorization:'Bearer '+sessionStorage.getItem('session')},body:file})
+export async function uploadFile(file:File|Picture,signal:AbortSignal):Promise<Picture>{
+ if(file instanceof File&&file.size>5242880)throw Error('El archivo supera los 5 MB.')
+ const response=await fetch('/api/pictures'+(file instanceof File?'':'/'+file.id),{method:'POST',signal,headers:{Authorization:'Bearer '+sessionStorage.getItem('session')},body:file instanceof File?file:undefined})
  const data=await response.json()
  if(!response.ok)throw Error(data.error||'No se pudo subir la imagen.')
  return data
@@ -52,23 +52,10 @@ export function Upload({busy,send}:{busy:boolean;send:(file:File)=>void}){
  return <div className="artUpload">
   <input ref={input} aria-label="Archivo de imagen" type="file" accept="image/png,image/jpeg,image/webp,image/gif"
    onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)send(file)}}/>
-  <button disabled={busy} onClick={()=>input.current?.click()}>
+  <button aria-label="Subir imagen o GIF" title="PNG, JPG, WebP o GIF · hasta 5 MB" disabled={busy} onClick={()=>input.current?.click()}>
    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 14v5q0 2 2 2h12q2 0 2-2v-5"/></svg>
-   {busy?'Subiendo…':'Subir imagen o GIF'}
+   <span>{busy?'Subiendo…':'Subir imagen o GIF'}</span>
   </button>
   <small>PNG, JPG, WebP o GIF · hasta 5 MB</small>
- </div>
-}
-export function PicturePanel({a,close,remove,change}:{a:Picture;close:()=>void;remove:()=>void;change:(pic:Picture)=>void}){
- const side=Math.max(a.w,a.h)
- return <div className="artPanel">
-  <button onClick={close}>← Volver al catálogo</button>
-  <div className="selection"><strong>{a.delays.length?'Imagen animada':'Imagen'}</strong><span>{a.w} × {a.h} px</span></div>
-  <div className="inline"><span>Tamaño</span>
-   <button aria-label="Achicar imagen" disabled={side<=8} onClick={()=>change(scale(a,side-8))}>−</button>
-   <button aria-label="Agrandar imagen" disabled={side>=320} onClick={()=>change(scale(a,side+8))}>+</button>
-  </div>
-  <p>Arrastrá la imagen para moverla o tirá de la esquina inferior derecha para cambiar el tamaño.</p>
-  <button onClick={remove}>Eliminar imagen</button>
  </div>
 }

@@ -8,7 +8,7 @@ export type Accessory={slot:number;code:number;x?:number;y?:number}
 export type Portal={tiles:number[];target:number|null;arrival:number|null;mode:'in'|'out'|'both';roles:string[];enabled:boolean;name?:string;w?:number;h?:number;track?:boolean}
 export type Ghost={code:number;x:number;y:number;detail?:Detail}
 export interface Detail {parts:Accessory[];locked?:boolean;flip?:boolean}
-export type Picture={id:string;width:number;height:number;cols:number;delays:number[];x:number;y:number;w:number;h:number}
+export type Picture={id:string;author?:string;width:number;height:number;cols:number;delays:number[];x:number;y:number;w:number;h:number}
 export interface Draft {
  pictures:Picture[]
  campus?:boolean;operation?:string;lastOperation?:{id:string;actor:string}

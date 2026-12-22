@@ -89,20 +89,30 @@ export function pictureService({db,planFile}){
  }
  return {
   staged,
-  async upload(req,p){
+  async upload(req,p,source,library){
    if(busy.size>=2||busy.has(p.id))throw new Invalid('Esperá a que termine la otra subida.')
    if(Number(req.headers['content-length'])>limit)throw new Invalid('Máximo de 5 MB por archivo.')
    const user=p.id,floor=p.floor
    busy.add(user)
    try{
-    const parts=[]
-    let size=0
-    for await(const chunk of req.iterator({destroyOnReturn:false})){
-     size+=chunk.length
-     if(size>limit)throw new Invalid('Máximo de 5 MB por archivo.')
-     parts.push(chunk)
+    const read=async()=>{
+     if(source){
+      const original=staged(source,user,floor)?.meta||library.pictures?.find(a=>a.id===source)
+      if(!original)throw new Invalid('La imagen ya no está disponible.')
+      const {width,height,cols,delays}=original
+      return {meta:{id:randomUUID(),width,height,cols,delays},data:await this.read(source,p,library)}
+     }
+     const parts=[]
+     let size=0
+     for await(const chunk of req.iterator({destroyOnReturn:false})){
+      size+=chunk.length
+      if(size>limit)throw new Invalid('Máximo de 5 MB por archivo.')
+      parts.push(chunk)
+     }
+     return encodePicture(Buffer.concat(parts))
     }
-    const {data,meta}=await encodePicture(Buffer.concat(parts))
+    const {data,meta}=await read()
+    meta.author=user
     const all=[...drafts.values()]
     if(all.filter(a=>a.user===user).length>=32||all.reduce((n,a)=>n+a.data.length,data.length)>48*1024*1024)
      throw new Invalid('Guardá los cambios antes de subir más imágenes.')

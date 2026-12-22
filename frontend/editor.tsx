@@ -4,7 +4,8 @@ import {onTable,verifyArea,resize,anchor,editable,validate,key,wall,check,place,
 import {AccessPanel} from './access'
 import {campus,equip} from './campus'
 import {ViewControls} from './viewControls'
-import {type Drag,Upload,PicturePanel,uploadFile,initialPosition,hitPicture,position,fits} from './pictureTools'
+import {Action,Catalog,Floating,Menu,type Choice} from './decoration'
+import {type Drag,scale,uploadFile,initialPosition,hitPicture,position,fits} from './pictureTools'
 import './editor.css'
 const P=b.plan
 const namingOnly=()=>tab==='build'&&!b.auth.rights.build&&b.auth.rights.rename
@@ -15,7 +16,7 @@ let d:Draft,tab:Tab,tool:Tool,part=0,color=0,focus=-1,copy=false,brush=1,kit=0
 let past:Draft[]=[],future:Draft[]=[],pending=false,conflict=false,message='',version=0
 let portal=-1,child=-1,spotlight=0
 let uploading:AbortController|undefined,drag:Drag|undefined
-function clearPicture(){drag=undefined;b.pictureEdit=undefined}
+function clearPicture(){rug=undefined;drag=undefined;b.pictureEdit=undefined}
 function resetPictures(){uploading?.abort();uploading=undefined;clearPicture()}
 function removePicture(){
  const id=b.pictureEdit?.id
@@ -27,7 +28,7 @@ function updatePicture(a:Picture){
  if(!fits(d,a))return warn('Dejá la imagen dentro de los espacios que podés decorar.')
  mutate(m=>{m.pictures=m.pictures.map(pic=>pic.id===a.id?a:pic)})
 }
-async function upload(file:File){
+async function upload(file:File|Picture,duplicate=false){
  if(uploading||pending)return
  if(d.pictures.length>=32)return warn('Máximo de 32 imágenes por salón.')
  const controller=uploading=new AbortController()
@@ -37,7 +38,8 @@ async function upload(file:File){
   if(controller.signal.aborted||tab!=='decorate')return
   const bounds=document.getElementById('map')!.getBoundingClientRect()
   const center=point({clientX:bounds.x+bounds.width/2,clientY:bounds.y+bounds.height/2})
-  const pic=initialPosition(d,meta,spotlight,center)
+  const offset=duplicate&&!(file instanceof File)?{...meta,x:file.x+12,y:file.y+12,w:file.w,h:file.h}:null
+  const pic=offset&&fits(d,offset)?offset:initialPosition(d,meta,spotlight,center)
   choose('pick')
   b.pictureEdit={id:pic.id}
   mutate(m=>{m.pictures.push(pic)})
@@ -47,7 +49,37 @@ async function upload(file:File){
   if(uploading===controller){uploading=undefined;refresh()}
  }
 }
-const chosen=()=>portal>=0?d.portals[portal]?.tiles||[]:focus>=0&&d.items[focus]?P.span(focus,P.part(d.items[focus],b.library)!,d.size)||[]:[]
+type Rug={start:number;w:number;h:number}
+let rug:Rug|undefined
+function selectRug(i:number){
+ const code=d.tiles[i],cols=d.size.w
+ if(!code||!b.auth.rights.finishes||!editable(d,i))return
+ const matches=(j:number)=>j>=0&&j<d.size.size&&d.tiles[j]===code&&editable(d,j)&&d.areas[i]===d.areas[j]
+ let start=i,w=1,h=1
+ while(start%cols&&matches(start-1))start--
+ while(start%cols+w<cols&&matches(start+w))w++
+ const row=(n:number)=>Array.from({length:w},(_,x)=>n+x).every(matches)
+ while(row(start-cols))start-=cols
+ while(row(start+cols*h))h++
+ rug={start,w,h}
+}
+function rugTiles({start,w,h}:Rug){
+ return Array.from({length:w*h},(_,i)=>start+Math.floor(i/w)*d.size.w+i%w)
+}
+function editRug(w:number,h:number,code:number){
+ if(!rug||!b.auth.rights.finishes||![w,h].every(n=>Number.isInteger(n)&&n>0))return
+ const prev=rug,next={start:prev.start,w,h}
+ if(next.start%d.size.w+w>d.size.w||Math.floor(next.start/d.size.w)+h>d.size.h)return warn('El revestimiento sale del plano.')
+ mutate(m=>{
+  for(const i of rugTiles(prev)){check(m,i);m.tiles[i]=0}
+  if(code)for(const i of rugTiles(next)){
+   if(m.tiles[i])throw Error('Hay otro revestimiento en esa casilla.')
+   place(m,i,code)
+  }
+  rug=code?next:undefined
+ })
+}
+const chosen=()=>rug?rugTiles(rug):portal>=0?d.portals[portal]?.tiles||[]:focus>=0&&d.items[focus]?P.span(focus,P.part(d.items[focus],b.library)!,d.size)||[]:[]
 const listeners=new Set<()=>void>()
 function accessoryGhost(m:Draft,index:number,item:Accessory):Ghost{
  const [x,y]=P.center(index,m.size),pos=P.position(item),flip=m.details[index]?.flip
@@ -70,6 +102,7 @@ export function dirty(){return !!past.length}
 export function warn(text:string,block=false){message=text;pending=false;conflict||=block;refresh()}
 function render(){
  if(spotlight!==d.zone)spotlight=0
+ document.body.classList.toggle('decorating',tab==='decorate')
  b.toDraft(tab==='build'?d:{...d,zone:-1},spotlight)
  refresh()
 }
@@ -87,7 +120,7 @@ export function begin(model:Draft,mode:string){
  if(mode==='own')message='Tu espacio está resaltado. Elegí una pieza para empezar.'
  render()
 }
-export function end(){resetPictures();past=[];future=[];pending=false;message='';b.hover(-1,true);b.select([])}
+export function end(){document.body.classList.remove('decorating');resetPictures();past=[];future=[];pending=false;message='';b.hover(-1,true);b.select([])}
 function mutate(fn:(m:Draft)=>void){
  if(pending)return
  const next=structuredClone(d)
@@ -204,6 +237,7 @@ function apply(start:number,i:number,point:{x:number;y:number}){
    })
    refresh();return
   }
+  rug=undefined
   const src=anchor(d,start)
   if(child>=0&&anchor(d,i)===focus&&src===focus){
    const {x,y}=onTable(d,focus,point);relocate(x,y);return
@@ -215,7 +249,7 @@ function apply(start:number,i:number,point:{x:number;y:number}){
   }
   if(src>=0&&i!==start)mutate(m=>{focus=place(m,i,m.items[src],src,false,point)})
   else if(copy&&focus>=0){mutate(m=>{focus=place(m,i,m.items[focus],focus,true)});copy=false}
-  else{focus=src;message='';refresh()}
+  else{focus=src;if(src<0&&tab==='decorate')selectRug(start);message='';refresh()}
   return
  }
  mutate(m=>{
@@ -333,6 +367,7 @@ function bind(){
   if(tab==='decorate'&&(tool==='pick'||tool==='erase')){
    const from=point(e),hit=hitPicture(d,from)
    if(hit){
+    rug=undefined
     if(!fits(d,hit.a))return warn('No podés decorar este espacio.')
     focus=portal=child=start=-1;b.hover(-1,true);message=''
     b.pictureEdit={id:hit.a.id}
@@ -402,6 +437,7 @@ function bind(){
    cancel();updatePicture(pic);return
   }
   if(start>=0)apply(start,tile(e),point(e))
+  else if(tab==='decorate'&&tool==='pick')choose('pick')
   cancel()
  }
  const drop=(e:DragEvent)=>{e.preventDefault();const i=tile(e);if(e.dataTransfer?.types.includes('application/x-nexo'))apply(i,i,point(e));cancel()}
@@ -410,6 +446,11 @@ function bind(){
   if(e.key==='Escape'){cancel();choose('pick')}
   else if(e.ctrlKey&&e.key.toLowerCase()==='z')history(!e.shiftKey)
   else if(e.ctrlKey&&e.key.toLowerCase()==='y')history(false)
+  else if(rug&&e.key==='Delete'){if(!e.repeat)editRug(rug.w,rug.h,0)}
+  else if(b.pictureEdit&&b.auth.rights.upload&&e.ctrlKey&&e.key.toLowerCase()==='d'){
+   const pic=d.pictures.find(a=>a.id===b.pictureEdit?.id)
+   if(pic&&!e.repeat)upload(pic,true)
+  }
   else if(b.pictureEdit&&e.key==='Delete'){if(!e.repeat)removePicture()}
   else if((focus>=0||portal>=0)&&e.key==='Delete'){if(!e.repeat)remove()}
   else if(focus>=0&&e.key.toLowerCase()==='r')flip()
@@ -438,7 +479,7 @@ function remove(){
   b.hover(-1,true)
  })
 }
-function flip(){mutate(m=>{const f=m.details[focus]??={parts:[]};if(f.locked)throw Error('Objeto bloqueado.');f.flip=!f.flip})}
+function flip(){mutate(m=>{check(m,focus);if(wall(m.items[focus])||m.items[focus]>0)throw Error('Esa pieza no se puede girar.');const f=m.details[focus]??={parts:[]};if(f.locked)throw Error('Objeto bloqueado.');f.flip=!f.flip})}
 function duplicate(){copy=true;child=-1;message='Tocá el destino de la copia.';refresh()}
 function toolButton(label:string,t:Tool){return <button aria-pressed={tool===t} onClick={()=>choose(t)}>{label}</button>}
 function Floors(){
@@ -478,29 +519,29 @@ function Assignment(){
  </>
 }
 const normalize=(s:string)=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim()
-function SpacePicker(){
+function SpacePicker({decorating=false}:{decorating?:boolean}){
  const [query,setQuery]=useState<string|null>(null),[cursor,setCursor]=useState(0)
  const open=query!==null
- const label=(i:number)=>spaceName(i)+' · '+(ownerName(i)||((d.spaces[i]?.kind||'common')==='common'?'Común':'Sin asignar'))
- const ids=namedZones().filter(i=>normalize(label(i)).includes(normalize(query||'')))
+ const label=(i:number)=>!i?'Todo el salón':spaceName(i)+' · '+(ownerName(i)||((d.spaces[i]?.kind||'common')==='common'?'Común':'Sin asignar'))
+ const ids=(decorating?[0,...namedZones()]:namedZones()).filter(i=>normalize(label(i)).includes(normalize(query||'')))
  const active=ids[cursor]??ids[0]
  function select(id:number){
   zone(id);setQuery(null)
   document.getElementById('spaceSearch')?.blur()
  }
  useEffect(()=>{
-  if(open&&active)document.getElementById('spaceOption'+active)?.scrollIntoView({block:'nearest'})
+  if(open&&active!=null)document.getElementById('spaceOption'+active)?.scrollIntoView({block:'nearest'})
  },[open,active])
  return <div className="spacePicker">
- <label htmlFor="spaceSearch">Espacio del salón</label>
- <input id="spaceSearch" role="combobox" autoComplete="off" aria-autocomplete="list" aria-expanded={open} aria-controls="spaceList"
- aria-activedescendant={open&&active?'spaceOption'+active:undefined} placeholder="Buscar espacio o titular…"
- value={query??(spotlight?label(spotlight):'')}
+ {decorating?<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0ZM15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z"/></svg>:<label htmlFor="spaceSearch">Espacio del salón</label>}
+ <input aria-label={decorating?"Zona para decorar":undefined} id="spaceSearch" role="combobox" autoComplete="off" aria-autocomplete="list" aria-expanded={open} aria-controls="spaceList"
+ aria-activedescendant={open&&active!=null?'spaceOption'+active:undefined} placeholder="Buscar espacio o titular…"
+ value={query??(decorating?(spotlight?spaceLabel(spotlight):label(0)):spotlight?label(spotlight):'')}
  onFocus={()=>{setQuery('');setCursor(0)}} onBlur={()=>setQuery(null)}
  onChange={e=>{setQuery(e.target.value);setCursor(0)}}
  onKeyDown={e=>{
   if(e.key==='Escape'){e.stopPropagation();e.currentTarget.blur()}
-  if(e.key==='Enter'&&active){e.preventDefault();select(active)}
+  if(e.key==='Enter'&&active!=null){e.preventDefault();select(active)}
   if(e.key==='ArrowDown'||e.key==='ArrowUp'){
    e.preventDefault();setCursor(Math.max(0,Math.min(ids.length-1,cursor+(e.key==='ArrowDown'?1:-1))))
   }
@@ -569,45 +610,146 @@ function Build(){
  </details>
  </>
 }
-const groups:Record<string,number[]>={'Todo':[],'Muebles':[1,2,3,4,5,6,7,9,10,28,34,37,45,51,59,62,68,75,78],'Tecnología':[21,22,23,29,16,32,33,35],'Deco':[8,11,14,15,20,24,25,26,27,30,36,48,49,52,53,55,57,60,61,63,64,65,66,67,70,73,74,76,77,79],'Cocina':[17,18,19,31,46,54,69],'Accesos':[38,39,40,41,42,43,44],'Pisos':[27,58,70,72],'Conjuntos':[]}
 const images=new Map<number,string>()
 function thumb(code:number){
  if(code>0)return b.previewPiece(code)
  if(!images.has(code))images.set(code,b.previewPiece(code))
  return images.get(code)
 }
-function Decorate(){
- const [query,search]=useState(''),[group,category]=useState('Todo')
- const rights=b.auth.rights
- const options=[...P.pieces.slice(1).filter(p=>!!p&&![12,13,47,50,56,71].includes(p.key)).map(p=>({code:P.code(p.key,color),name:p.nombre})),
- ...[...b.library.values()].filter(i=>!i.archived&&i.tipo!=='pared').map(i=>({code:i.codigo,name:i.nombre}))]
- const list=options.filter(o=>o.name.toLowerCase().includes(query.toLowerCase())&&(group==='Todo'||groups[group]?.includes(key(o.code))))
- const uploader=<Upload busy={!!uploading||pending} send={upload}/>
- if(!regular())return <>{uploader}<div className="tip">La planta baja conserva su dibujo original. Un administrador puede preparar las 15 oficinas en Construcción → Salón.</div></>
- return <>
- <div className="inline">{toolButton('Seleccionar','pick')}{toolButton('Borrar','erase')}
- <button disabled={!spotlight} onClick={()=>{if(confirm('¿Vaciar la zona seleccionada?'))mutate(m=>{
+const collection={
+ Muebles:[6,1,5,7,68,78,9,10,4,28,2,3,34,37,45,51,59,62,75],
+ Tecnología:[21,22,23,29,16,32,33,35],
+ Cocina:[17,18,19,31,46,54,69],
+ Accesos:[38,39,40,41,42,43,44],
+ Pisos:[27,72,58,70,79]
+}
+function options(){
+ const all:Choice[]=[]
+ function piece(k:number,name:string,category:string){
+  const tint=[6,7,37].includes(k)?4:k===68?5:0
+  const code=k>0?(tool==='paint'&&key(part)===k?part:P.code(k,tint)):-k
+  all.push({id:'p'+k,name,category,image:thumb(code),selected:tool==='paint'&&code===part||focus>=0&&key(d.items[focus])===k&&k>0,pick:()=>{color=P.part(code,b.library)?.color||0;choose('paint',code)}})
+ }
+ for(const [group,keys] of Object.entries(collection)){
+  if(group==='Pisos'){
+   if(!b.auth.rights.finishes)continue
+   ;['Madera','Rosa','Menta','Cielo','Lila'].forEach((name,i)=>{
+    const [,base,light,dark]=b.controls.grounds[i+1]
+    all.push({id:'f'+i,name,category:group,floor:'repeating-linear-gradient('+base+' 0 7px,'+light+' 7px 8px,'+dark+' 8px 10px)',selected:tool==='floor'&&brush===i+1,pick:()=>{brush=i+1;choose('floor')}})
+   })
+  }
+  for(const k of keys)piece(k,P.pieces[k].nombre,group)
+ }
+ const grouped=new Set(Object.values(collection).flat())
+ for(const p of P.pieces)if(p&&!grouped.has(p.key)&&!wall(P.code(p.key)))piece(p.key,p.nombre,'Deco')
+ for(const it of b.library.values())if(!it.archived&&it.tipo!=='pared'&&(it.tipo!=='piso'||b.auth.rights.finishes))
+  piece(-it.codigo,it.nombre,it.tipo==='piso'?'Pisos':'Deco')
+ b.kits.forEach(([name],i)=>all.push({id:'k'+i,name,category:'Conjuntos',image:thumb(P.code([2,45,7,46][i]||1)),selected:tool==='kit'&&kit===i,pick:()=>{kit=i;choose('kit')}}))
+ return all
+}
+function emptyZone(){
+ if(!spotlight||!confirm('¿Vaciar los muebles y revestimientos de la zona seleccionada?'))return
+ choose('pick')
+ mutate(m=>{
   for(let i=0;i<m.size.size;i++)if((m.areas[i]||7)===m.zone&&m.cells[i]&&m.cells[i]<60&&i!==m.size.start&&editable(m,i)){
    const a=anchor(m,i)
    if(m.details[a]?.locked||wall(m.items[a]))continue
    if(a>=0||m.cells[i]>=10&&m.cells[i]<50)erase(m,i)
-   if(rights.finishes){m.tiles[i]=0;m.cells[i]=m.cells[i]-m.cells[i]%10+1}
+   if(b.auth.rights.finishes){m.tiles[i]=0;m.cells[i]=m.cells[i]-m.cells[i]%10+1}
   }
- })}}>Vaciar zona</button></div>
- <select aria-label="Zona para decorar" value={spotlight} onChange={e=>zone(+e.target.value)}>
- <option value={0}>Todo el salón</option>
- {namedZones().map(i=><option key={i} value={i}>{spaceLabel(i)}</option>)}</select>
- <div className="swatches">{b.controls.palette.map((c,i)=><button key={c} title={'Color '+(i+1)} aria-pressed={color===i} style={{background:c}} onClick={()=>selectColor(i)}/>)}</div>
-
- {uploader}
- <input placeholder="Buscar objetos…" value={query} onChange={e=>{search(e.target.value);category('Todo')}}/>
- <div className="filters">{Object.keys(groups).map(g=><button key={g} aria-pressed={g===group} onClick={()=>{category(g);search('')}}>{g}</button>)}</div>
- {group==='Pisos'&&<Floors/>}
- {group==='Conjuntos'?<div className="gallery">{b.kits.map(([name],i)=><button key={i} aria-pressed={tool==='kit'&&kit===i} onClick={()=>{kit=i;choose('kit')}}>{name}</button>)}</div>:
- <div className="gallery">{list.map(({code,name})=><button draggable key={code} onDragStart={e=>{e.dataTransfer.setData('application/x-nexo',String(code));choose('paint',code)}} aria-pressed={part===code&&tool==='paint'} onClick={()=>choose('paint',code)}>
- <img draggable={false} loading="lazy" src={thumb(code)} alt=""/><span>{name}</span></button>)}</div>}
- {!list.length&&query&&<small>No encontramos ese objeto.</small>}
- </>
+ })
+}
+function Swatches({value,select}:{value:number;select:(c:number)=>void}){
+ return <div className="dcColors">{b.controls.palette.map((c,i)=><button key={c} title={'Color '+(i+1)} aria-label={'Color '+(i+1)} aria-pressed={value===i} style={{background:c}} onClick={()=>select(i)}/>)}</div>
+}
+function box(x:number,y:number,w:number,h:number){
+ const {W,H}=P.pixels(d.size)
+ return {x:x/W,y:y/H,w:w/W,h:h/H}
+}
+function Selection(){
+ const pic=d.pictures.find(a=>a.id===b.pictureEdit?.id)
+ if(pic){
+  const side=Math.max(pic.w,pic.h)
+  return <Floating box={box(pic.x,pic.y,pic.w,pic.h)} art>
+   <Action label="Achicar imagen" icon="minus" disabled={side<=8} onClick={()=>updatePicture(scale(pic,side-8))}/>
+   <output>{pic.w} × {pic.h}</output>
+   <Action label="Agrandar imagen" icon="plus" disabled={side>=320} onClick={()=>updatePicture(scale(pic,side+8))}/>
+   <i/>{b.auth.rights.upload&&<Action label="Duplicar imagen" icon="copy" disabled={!!uploading} onClick={()=>upload(pic,true)}/>}
+   <Action label="Eliminar imagen" icon="trash" className="dcDanger" onClick={removePicture}/>
+  </Floating>
+ }
+ if(rug){
+  const {start,w,h}=rug,[x,y]=P.center(start,d.size),code=d.tiles[start]
+  return <Floating box={box(x-16,y-16,w*32,h*32)}>
+   {code<0&&<Swatches value={P.part(code)!.color} select={c=>editRug(w,h,P.code(key(code),c))}/>}
+   <i/><label>Ancho<input type="number" min="1" max={d.size.w} value={w} onChange={e=>editRug(+e.target.value,h,code)}/></label>
+   <label>Alto<input type="number" min="1" max={d.size.h} value={h} onChange={e=>editRug(w,+e.target.value,code)}/></label>
+   <Action label="Eliminar revestimiento" icon="trash" className="dcDanger" onClick={()=>editRug(w,h,0)}/>
+  </Floating>
+ }
+ const code=d.items[focus]
+ if(!code||copy)return null
+ const p=P.part(code,b.library)!,det=d.details[focus],a=det?.parts[child],locked=!!det?.locked
+ const [x,y]=P.center(focus,d.size),selected=a?P.part(a.code)!:p
+ const can=editable(d,focus)&&!locked
+ const furniture=can&&!wall(code)
+ const extra=det?.parts.length?16:0
+ const area=box(x-16,y-16-extra,p.ancho*32,p.alto*32+extra)
+ return <Floating box={area}>
+  <span className="dcName">{selected.nombre}</span>
+  {can&&code<0&&(!wall(code)||b.auth.rights.finishes)&&<Swatches value={selected.color} select={selectColor}/>}
+  {locked&&<span>Bloqueado</span>}
+  {!editable(d,focus)&&<span>Solo lectura</span>}
+  {furniture&&<><i/>
+   {a?<Action label="Seleccionar mesa" icon="table" onClick={()=>{child=-1;refresh()}}/>:<>
+    {code<0&&<Action label="Girar" icon="rotate" onClick={flip}/>}
+    <Action label="Duplicar" icon="copy" onClick={duplicate}/>
+   </>}
+   <Action label={a?'Quitar accesorio':'Eliminar objeto'} icon="trash" className="dcDanger" onClick={remove}/>
+  </>}
+  {d.tiles[focus]&&b.auth.rights.finishes&&editable(d,focus)?<Action label="Seleccionar revestimiento" icon="layers" onClick={()=>{selectRug(focus);focus=child=-1;refresh()}}/>:null}
+  {b.auth.rights.lock&&<Action label={locked?'Desbloquear':'Bloquear'} icon={locked?'lock':'unlock'} onClick={()=>mutate(m=>{const f=m.details[focus]??={parts:[]};f.locked=!f.locked})}/>}
+  {!!det?.parts.length&&<div className="dcParts">
+   {det.parts.map((v,i)=><button key={v.slot} aria-pressed={i===child} onClick={()=>{child=i;refresh()}}>{P.part(v.code)?.nombre} · {i+1}</button>)}
+   {a&&can&&<div>{['←','↑','↓','→'].map((arrow,i)=><button key={i} aria-label={'Mover accesorio '+arrow} onClick={()=>{
+    const {x,y}=P.position(a);relocate(x+[-1,0,0,1][i],y+[0,-1,1,0][i],true)
+   }}>{arrow}</button>)}</div>}
+  </div>}
+ </Floating>
+}
+function Decoration({allowed,valid,change,reload}:{allowed:boolean;valid:boolean;change:(t:Tab)=>void;reload:()=>void}){
+ const {rights}=b.auth
+ const status=!allowed?'Ya no tenés acceso a Decoración.':message||(!valid?'Revisá las zonas y los caminos a la salida.':tool==='erase'?'Borrador activo · Esc para salir':surfaceTool()?'Arrastrá para cubrir un área · Esc para salir':'')
+ const paint=part<0&&tool==='paint'
+ return <div className="dc">
+  <div className="dcHead">
+   <div className="dcLogo"><img alt="" src="/nexo.svg"/>Nexo</div><b>Decorar</b>
+   <SpacePicker decorating/>
+   <div className="dcHistory">
+    <Action label="Deshacer" icon="undo" disabled={!past.length||pending} onClick={()=>history()}/>
+    <Action label="Rehacer" icon="redo" disabled={!future.length||pending} onClick={()=>history(false)}/>
+   </div>
+   <small>{past.length} {past.length===1?'cambio':'cambios'}</small>
+   <button className="primary" id="publish" disabled={!valid||!allowed||pending||!!uploading||conflict||!dirty()} onClick={save}>{pending?'Guardando…':'Guardar cambios'}</button>
+   <Menu>
+    {toolButton('Seleccionar','pick')}
+    {regular()&&toolButton('Borrar','erase')}
+    {regular()&&<button disabled={!spotlight} onClick={emptyZone}>Vaciar zona</button>}
+    {(rights.build||rights.rename)&&<button onClick={()=>change('build')}>{rights.build?'Construcción':'Renombrar'}</button>}
+    {b.admin&&<button onClick={()=>change('manage')}>Administrar</button>}
+   </Menu>
+   <Action label="Cerrar decoración" icon="close" onClick={()=>b.show('')}/>
+  </div>
+  {status&&<div className="dcNotice" role="status">{status}
+   {conflict?<button onClick={reload}>Recargar plano</button>:<Action icon="close" label="Cerrar aviso" onClick={()=>choose('pick')}/>}
+  </div>}
+  {allowed&&<>
+   <Selection/>
+   <Catalog options={regular()?options():[]} fixed={!regular()} busy={!!uploading||pending} upload={upload} reuse={a=>upload(a)}
+    clear={()=>choose('pick')} pictures={d.pictures}
+    colors={paint?<div className="dcPaint"><Swatches value={color} select={selectColor}/><Action icon="close" label="Cancelar colocación" onClick={()=>choose('pick')}/></div>:undefined}/>
+  </>}
+ </div>
 }
 function Roles(){
  const pol=b.auth.policy!,labels=b.auth.labels!
@@ -641,26 +783,28 @@ export function Editor(){
  const names=namingOnly()
  useEffect(()=>names?undefined:bind(),[names])
  const {rights}=b.auth
- const selectedPicture=d.pictures.find(a=>a.id===b.pictureEdit?.id)
  const adminTab=tab==='roles'||tab==='manage'
  const allowed=tab==='build'?rights.build||rights.rename:adminTab?b.admin:rights.own||rights.common||rights.other
  const valid=validate(d)
  function change(next:Tab){resetPictures();tab=next;zone(next==='decorate'||namingOnly()?currentSpace():0)}
+ const reload=()=>{if(confirm('¿Descartar tu borrador y volver al plano vigente?'))begin(b.snapshot(),tab)}
+ const view=<ViewControls zone={spotlight} clear={()=>{if(spotlight)zone(0)}}/>
+ if(tab==='decorate')return <>{view}<Decoration allowed={!!allowed} valid={!!valid} change={change} reload={reload}/></>
  return <div className="studio">
- <ViewControls zone={spotlight} clear={()=>{if(spotlight){spotlight=0;render()}}}/>
+ {view}
  <div className="modes">{(rights.build||rights.rename)&&<button aria-pressed={tab==='build'} onClick={()=>change('build')}>{rights.build?'Construcción':'Renombrar'}</button>}
- {(rights.own||rights.common||rights.other)&&<button aria-pressed={tab==='decorate'} onClick={()=>change('decorate')}>Decoración</button>}
+ {(rights.own||rights.common||rights.other)&&<button onClick={()=>change('decorate')}>Decoración</button>}
  {b.admin&&<button aria-pressed={adminTab} onClick={()=>change('manage')}>Administrar</button>}</div>
  {adminTab&&b.admin&&<div className="adminTabs">
  <button aria-pressed={tab==='manage'} onClick={()=>change('manage')}>Espacios</button>
  <button aria-pressed={tab==='roles'} onClick={()=>change('roles')}>Roles y permisos</button></div>}
  <div className="inspector" key={tab+":"+focus+":"+portal}>
- {!allowed?<p>Ya no tenés acceso a esta herramienta.</p>:names?<Names/>:selectedPicture?<PicturePanel a={selectedPicture} close={()=>choose('pick')} remove={removePicture} change={updatePicture}/>:portal>=0?<AccessPanel d={d} index={portal} close={()=>choose('pick')} remove={remove} change={changePortal}/>:focus>=0&&d.items[focus]?<Inspector/>:tab==='roles'?<Roles key={b.auth.policy?.rev}/>:tab==='manage'?<Manage/>:tab==='build'?<Build/>:<Decorate/>}
+ {!allowed?<p>Ya no tenés acceso a esta herramienta.</p>:names?<Names/>:portal>=0?<AccessPanel d={d} index={portal} close={()=>choose('pick')} remove={remove} change={changePortal}/>:focus>=0&&d.items[focus]?<Inspector/>:tab==='roles'?<Roles key={b.auth.policy?.rev}/>:tab==='manage'?<Manage/>:<Build/>}
  </div>
  <div className="changes">
  {tab!=='roles'&&<div className="inline"><button disabled={!past.length} onClick={()=>history()}>↶ Deshacer</button><button disabled={!future.length} onClick={()=>history(false)}>↷ Rehacer</button><small>{past.length} {past.length===1?'cambio':'cambios'}</small></div>}
- <div role="status" className={!valid||message?'issue':''}>{message||(selectedPicture?'Supr elimina la imagen · Esc vuelve al catálogo.':!valid?'Revisá las zonas y los caminos a la salida.':tab==='roles'?'Los cambios de acceso se aplican al guardar.':tab==='manage'?'Al publicar se guardan todos los cambios del plano.':names?'Podés cambiar el nombre del salón y de los espacios existentes.':surfaceTool()?'Arrastrá para cubrir un área. Esc para salir del pincel.':hints[tool])}</div>
+ <div role="status" className={!valid||message?'issue':''}>{message||(!valid?'Revisá las zonas y los caminos a la salida.':tab==='roles'?'Los cambios de acceso se aplican al guardar.':tab==='manage'?'Al publicar se guardan todos los cambios del plano.':names?'Podés cambiar el nombre del salón y de los espacios existentes.':surfaceTool()?'Arrastrá para cubrir un área. Esc para salir del pincel.':hints[tool])}</div>
  {tab!=='roles'&&<button className="primary" id="publish" disabled={!valid||!allowed||pending||!!uploading||conflict||!dirty()} onClick={save}>{pending?'Guardando…':names?'Guardar nombres':tab==='build'||tab==='manage'?'Publicar plano':'Guardar cambios'}</button>}
- {conflict&&<button onClick={()=>{if(confirm('¿Descartar tu borrador y volver al plano vigente?'))begin(b.snapshot(),tab)}}>Recargar plano</button>}
+ {conflict&&<button onClick={reload}>Recargar plano</button>}
  </div></div>
 }

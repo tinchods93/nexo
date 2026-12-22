@@ -71,6 +71,7 @@ function resizeStudio(d){
  if(office2.width!==W||office2.height!==H){office2.width=W;office2.height=H}
 }
 function drawZones(board,zones){
+ if(draft&&document.body.classList.contains('decorating'))return
  const d=draft?draftShape:roomShape
  for(let i=0;i<d.size;i++){
   const [x,y]=Plan.center(i,d),id=modular(d)?zones[i]:Plan.locationId(zones,{floor:0,x,y}),z=(draft?draftMeetings:meetings).includes(id)?id:0
@@ -327,6 +328,7 @@ function syncFloor(){
  const rights=accessState.rights
  $('build').hidden=track||!(rights.build||rights.rename)
  $('build').textContent=rights.build?'Construir':'Renombrar'
+ $('manageOffice').hidden=track||!editor
  $('decorate').hidden=track||!(rights.own||rights.common||rights.other)
  window.Nexo?.update()
  for(const p of people.values()){
@@ -466,6 +468,7 @@ function bindStudio(){
  $('floorSwitch').onclick=()=>{if(me?.racing)toast('Bajá del auto antes de salir.');else if(!draft&&ready)walkExit()}
  $('door').onclick=()=>send({type:'lock'})
  $('build').onclick=()=>window.Nexo?.edit('build')
+ $('manageOffice').onclick=()=>window.Nexo?.edit('manage')
  $('decorate').onclick=()=>window.Nexo?.edit('decorate')
 }
 function endBuild(){
@@ -500,7 +503,16 @@ function snapshot(){
 function previewPiece(code){
  const part=Plan.part(code,catalog)
  if(code>0)return '/sprites/'+code+'.png?v='+part.v
- return bitmap(part.ancho*32+8,60+(part.alto-1)*32,()=>drawPiece(part,20,42)).toDataURL()
+ // Recortar el margen de la casilla, sin cambiar el tamaño de la pieza en el plano.
+ const sprite=bitmap(part.ancho*32+8,68+(part.alto-1)*32,()=>drawPiece(part,20,42))
+ const {width:w,height:h}=sprite,data=sprite.getContext('2d').getImageData(0,0,w,h).data
+ let x0=w,y0=h,x1=0,y1=0
+ for(let i=0;i<w*h;i++)if(data[i*4+3]){
+  const x=i%w,y=Math.floor(i/w)
+  x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y)
+ }
+ if(x1<x0)return sprite.toDataURL()
+ return bitmap(x1-x0+5,y1-y0+5,()=>g.drawImage(sprite,2-x0,2-y0)).toDataURL()
 }
 function openDraft(mode){
  if(track||!ready){toast(track?'Salí de la pista antes de editar.':'Esperá a que se restablezca la conexión.');return}

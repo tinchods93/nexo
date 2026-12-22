@@ -308,18 +308,20 @@ export async function office({preview=false,port=4780,lan=false,invite=secret(),
   if(!u?.ws||users.get(u.person.id)!==u)return json(res,401,{error:'Volvé a conectarte a la oficina.'})
   const p=u.person,room=space.pictureRoom(p)
   const file=/^\/api\/pictures\/([0-9a-f-]{36})$/.exec(req.url)
+  if(!file&&req.url==='/api/pictures'&&req.method==='GET')return json(res,200,space.myPictures(p))
+  const library=file&&!room.pictures?.some(a=>a.id===file[1])?{pictures:space.myPictures(p)}:room
   if(file&&req.method==='GET'){
    try{
-    const data=await art.read(file[1],p,room)
+    const data=await art.read(file[1],p,library)
     if(!data||p.floor!==room.id)return json(res,404)
     res.writeHead(200,{'Content-Type':'image/webp','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'})
     return res.end(data)
    }catch{return json(res,503)}
   }
-  if(req.method!=='POST'||req.url!=='/api/pictures')return json(res,404)
+  if(req.method!=='POST'||!file&&req.url!=='/api/pictures')return json(res,404)
   const rights=space.permits(p,u.editor).rights
   if(room.track||!rights.upload||!(rights.own||rights.common||rights.other))return json(res,403,{error:'No tenés permiso para subir imágenes.'})
-  try{return json(res,201,await art.upload(req,p))}
+  try{return json(res,201,await art.upload(req,p,file?.[1],library))}
   catch(e){return json(res,400,{error:e.message})}
  }
  async function listen(address){

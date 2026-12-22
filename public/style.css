@@ -121,12 +121,12 @@ body:has(aside:not([hidden])) .keys{display:none}
 @media(max-width:730px){header{height:57px;gap:7px;padding:0 10px}.brand{font-size:19px}.brand svg{width:27px}#profile{padding:0}#profile i{display:none}#invite{padding:7px;font-size:13px}#invite i{display:none}.pill{font-size:12px;padding:6px 8px}.keys{display:none}#zoom{position:fixed;top:69px;right:10px;gap:2px}nav button{padding:9px}#toast{top:74px;width:max-content}}
 @media(max-height:530px){#looks{gap:2px}.panelTitle{padding:6px 12px}footer{bottom:5px}}
 
-#floorSwitch,#build,#decorate,#builder button:not(.primary),#personal button:not(.colors button),#door,#hear,#screenView button{background:#2b2c49;border:1px solid #454766;font-size:13px;padding:8px 12px}
-#build,#decorate,#door,#hear{color:#bfaaff}
+#floorSwitch,#build,#decorate,#manageOffice,body:not(.decorating) #builder button:not(.primary),#personal button:not(.colors button),#door,#hear,#screenView button{background:#2b2c49;border:1px solid #454766;font-size:13px;padding:8px 12px}
+#build,#decorate,#manageOffice,#door,#hear{color:#bfaaff}
 #builder{overflow:auto;padding:16px;scrollbar-width:thin}
 #builder p{color:#bdbddd;font-size:13px;margin:14px 0}
 #builder h3{font-size:14px;margin:16px 0 8px}
-#builder #publish{width:100%;margin-bottom:12px}
+body:not(.decorating) #builder #publish{width:100%;margin-bottom:12px}
 .tools{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 #builder .tools button{justify-content:start}
 #builder .tools button[aria-pressed=true],#changeLook button[aria-pressed=true],.colors button[aria-pressed=true]{outline:2px solid #b594ff;outline-offset:-2px;background:#48358b}
@@ -137,7 +137,7 @@ body:has(aside:not([hidden])) .keys{display:none}
 .colors{display:flex;gap:10px;padding:14px 3px}
 .colors button{height:30px;width:30px;border-radius:50%}
 .colors button[aria-pressed=true]{outline:2px solid white;outline-offset:2px}
-.building footer,.building #floorSwitch,.building #build,.building #decorate,.building #profile,.building #invite,.building #screenView{display:none!important}
+.building footer,.building #floorSwitch,.building #build,.building #decorate,.building #manageOffice,.building #profile,.building #invite,.building #screenView{display:none!important}
 .building #stage{cursor:crosshair;touch-action:none}
 #roomBar{position:absolute;left:14px;top:7px;font-size:12px;display:flex;align-items:center;gap:6px;color:#d1cef5;z-index:2}
 #audience,#roomBar button{background:#201e3bee;border:1px solid #484968;padding:6px 10px;border-radius:10px}
@@ -191,7 +191,7 @@ footer .keys{display:none}
 #builder:not([data-tab=surface]) h3:has(+.extraTools:not(.zoneTools)),
 #builder:not([data-tab=gate]) h3:has(+.gateTools),.baseEdit [data-tab=surface]{display:none}
 #builder #planInfo{margin:5px 0 10px}
-#builder #publish{margin-bottom:8px}
+body:not(.decorating) #builder #publish{margin-bottom:8px}
 #builder .row:last-child{justify-content:end;gap:5px}
 @media(max-width:730px){.building aside{height:60%}.building #map{height:40%}#builder .row:first-child b{display:none}#builder .row:first-child{position:absolute;right:60px;top:15px}#builder #editorTabs{margin:0}#builder #planInfo{font-size:12px}}
 
