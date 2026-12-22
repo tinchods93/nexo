@@ -211,14 +211,18 @@ export async function office({preview=false,port=4780,lan=false,invite=secret(),
    if(m.type==='move'){
 
     if(!Number.isFinite(m.x)||!Number.isFinite(m.y))return
+    if(m.floor!==undefined&&m.floor!==p.floor)return
     const distance=Math.hypot(p.x-m.x,p.y-m.y)
     const racing=p.car&&p.racing
     const running=!p.car&&p.sitting==null&&m.running===true
     const rate=racing ? .35:p.car ? .30:running ? .20:.135
-    user.credit=Math.min(racing?90:60,user.credit+(now-user.lastMove)*rate)
+    // WebSocket puede entregar varios movimientos juntos. Reservar hasta 750 ms
+    // de viaje para el auto, sin ampliar el salto permitido por cada mensaje.
+    const maxStep=racing?90:60
+    const reserve=p.car?750*rate:maxStep
+    user.credit=Math.min(reserve,user.credit+Math.max(0,now-user.lastMove)*rate)
     user.lastMove=now
-    if(m.floor!==undefined&&m.floor!==p.floor)return
-    let clear=distance<=user.credit&&space.inside(p,m.x,m.y)&&space.allowed(p,m.x,m.y)
+    let clear=distance<=maxStep&&distance<=user.credit&&space.inside(p,m.x,m.y)&&space.allowed(p,m.x,m.y)
     if((p.car||running)&&clear)for(let step=4;step<distance;step+=4){
      if(!space.allowed(p,p.x+(m.x-p.x)*step/distance,p.y+(m.y-p.y)*step/distance)){clear=false;break}
     }

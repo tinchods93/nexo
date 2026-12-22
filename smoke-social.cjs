@@ -172,7 +172,25 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path')
   await a.waitForFunction(()=>Math.hypot(me.x-Plan.circuit(roomShape).start[0],me.y-Plan.circuit(roomShape).start[1])<5&&!me.path.length)
   await click('Iniciar vuelta')
   await a.waitForFunction(()=>me.racing)
+  // En la recta, entregar juntos varios movimientos válidos que suman más de 90 px.
+  await a.evaluate(()=>{
+   const original=ws.send.bind(ws),batch=[],start=me.x
+   window.driveTest={sent:0,resets:0}
+   ws.addEventListener('message',e=>{if(JSON.parse(e.data).type==='reset')window.driveTest.resets++})
+   ws.send=data=>{
+    const m=JSON.parse(data)
+    if(m.type!=='move'||start-m.x<170)return original(data)
+    batch.push(data)
+    if(start-m.x<310)return
+    ws.send=original
+    window.driveTest.sent=batch.length
+    for(const chunk of batch)original(chunk)
+   }
+  })
   await a.keyboard.down('w');await a.waitForFunction(()=>me.checkpoint===1);await a.keyboard.up('w')
+  const burst=await a.evaluate(()=>window.driveTest)
+  assert.ok(burst.sent>1)
+  assert.equal(burst.resets,0)
   await snap('pista')
   // Con el volante en reposo el auto conserva inercia. El freno de mano permite cruzarlo.
   await a.keyboard.down('w');await a.keyboard.down('d');await a.keyboard.down('Shift')
