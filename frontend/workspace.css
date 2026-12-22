@@ -1,0 +1,143 @@
+/* El encabezado y las herramientas pertenecen al editor activo. */
+body:is(.managing,.constructing) :is(header,.panelTitle){display:none}
+body:is(.managing,.constructing) main aside{position:static;width:342px;box-shadow:none;height:auto;min-height:0}
+body.constructing main aside{width:298px;order:-1;border-left:none;border-right:1px solid var(--line)}
+body:is(.managing,.constructing) main #map{height:auto}
+body.roleView main aside{display:none}
+.nxHead,.nxRow,.nxTitle,.nxTabs,.nxHead strong,.nxField,.nxSaved,.nxBadge,.nxFind,.nxFind>span,.nxFace,.nxEmpty{display:flex;align-items:center;gap:12px}
+.nxHead{min-height:68px;padding:0 24px;border-bottom:1px solid var(--line);background:#191a30;font-size:14px;position:relative}
+.nxHead strong{font-weight:800;font-size:22px;letter-spacing:-.8px;gap:6px}
+.nxHead strong img{width:31px;height:31px}
+.nxHead strong:after{content:"";height:24px;width:1px;background:#464862;margin:0 2px 0 13px}
+.nxHead .nxTools,.nxExit,.nxFind>button,.nxRoleSave button:not(.primary){border:1px solid #464765;background:#292b47;padding:8px 12px}
+.nxHead .nxTools,.nxFind>button[aria-pressed=true]{background:#342d56;border-color:#5d508d}
+.nxTools svg,.nxTabs button[aria-pressed=true],.nxDetails button svg,.nxSection svg,.nxShortcut svg,.nxBadge{color:#c2acff}
+.nxExit{margin-left:auto}
+.nxTabs{position:absolute;height:100%;left:50%;transform:translateX(-50%);gap:10px}
+.nxTabs button{white-space:nowrap;height:100%;border-radius:0;border-bottom:3px solid transparent;color:#c5c6df;padding:3px 15px 0}
+.nxTabs button[aria-pressed=true]{border-color:#ac91ff}
+.nxExit:hover,.nxHead .nxTools:hover,.nxFind>button:hover,.nxRoleSave button:hover{background:#413b62}
+.nxGrow{flex:1;min-width:0;overflow-wrap:anywhere}
+.nxBadge,.nxFace{border-radius:12px;justify-content:center;flex:none;background:#383056;border:1px solid #574b80;width:43px;height:43px}
+.nxBadge svg{width:22px;height:22px}
+.nxFace{width:32px;height:32px;border-radius:10px;background:#cab7ff;border:0;color:#262240;font-weight:700}
+.nxDetails small,.nxRoles small,.nxFind small,.nxTitle small,.nxSection summary small{font-size:13px;font-weight:400;color:#bdc4e0}
+.nxRow h2{font-size:20px;letter-spacing:-.5px}
+.nxTitle{padding:5px 0 21px;margin-bottom:20px;justify-content:space-between;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.nxTitle small{flex:none}
+.studio .nxSection{border:0;background:none;margin:0 0 4px;padding:0}
+.studio .nxSection[open]{padding-bottom:10px}
+.studio .nxSection summary{display:flex;align-items:center;gap:13px;list-style:none;padding:10px 9px;min-height:62px;border-radius:10px}
+.nxSection summary span{flex:1}
+.studio .nxSection summary small{display:block;float:none;margin-top:3px}
+.nxSection summary svg:last-child,.nxDetails button svg:last-of-type:not(:only-child),.nxOwner>button svg{width:15px;margin-left:auto}
+.nxSection summary:hover,.nxSection[open] summary{background:#282a47}
+.nxSection[open] summary svg:last-child{transform:rotate(180deg)}
+.nxShortcut{margin-top:23px;padding:22px 0;border-top:1px solid var(--line)}
+body.constructing #builder .nxShortcut button:not(.primary){border:none;background:transparent;padding-left:0;font-size:14px}
+body.constructing #builder .nxShortcut button:hover{color:#c1a9ff}
+.nxSection>.inline,.nxSection .measure{flex-wrap:wrap}
+body.constructing #builder .nxSection .gallery{grid-template-columns:repeat(2,minmax(0,1fr))}
+body:is(.constructing,.managing) .mapTools{z-index:4;bottom:12px;padding:6px}
+.nxSaved{justify-content:center;font-size:13px;border-top:1px solid var(--line);height:60px;color:#c2cae5}
+.nxSaved svg{color:var(--mint)}
+.managing .studio .inspector{padding:26px 24px;font-size:14px}
+.nxDetails .nxBadge{color:#81f4db;background:#203e43;border-color:#316760}
+.nxDetails section{border-top:1px solid var(--line);margin-top:21px;padding-top:21px}
+.nxDetails label,.nxOwner{font-weight:600}
+.nxDetails section small{display:block;margin-top:6px}
+#builder .nxDetails select,#builder .nxOwner>button{width:100%;margin:8px 0 0;min-height:44px;border:1px solid #494c70;border-radius:10px;background:#15172e;font-size:14px}
+#builder .nxDetails button{justify-content:flex-start;padding:5px 1px;font-size:14px;min-height:43px}
+#builder .nxOwner>button{padding:6px 12px}
+.nxOwner{margin-top:20px}
+.nxOwner img,.nxOwner .nxFace{width:26px;height:26px;border-radius:8px}
+.nxEmpty{color:#cacdea;line-height:1.6}
+.nxField,.nxRoles select{display:flex;gap:10px;min-width:0;border-radius:10px;border:1px solid #494c70;background:#14162d;min-height:44px;padding:0 13px;color:#b6b9d8}
+.nxField input{width:100%;border:0;border-radius:0;min-width:0;background:none;outline:none;padding:0;color:white}
+.nxField input::placeholder{color:#b3b8d4}
+.nxField:focus-within,.nxFind:focus-within{border-color:#b697ff}
+.nxFind{position:absolute;top:19px;left:20px;z-index:5;max-width:calc(100% - 40px);padding:6px;background:#1c1d35;box-shadow:0 4px 15px #100c2744;border:1px solid #4b4d6e;border-radius:15px;font-size:14px;font-weight:600;gap:8px}
+.nxFind>button.nxLevel{background:transparent;border:0;padding:0 14px 0 10px;border-radius:0;border-right:1px solid #474967;max-width:190px;font-size:14px}
+.nxLevel span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.nxLevel svg:last-child{width:14px}
+.nxFind .nxField{background:none;border:0;min-height:36px;width:250px;padding:0 7px}
+.nxFind>button{font-size:13px;padding:7px 10px}
+.nxFind #spaceList{top:calc(100% + 5px)}
+.nxFind #spaceList button{width:100%;justify-content:space-between}
+.nxFind #spaceList small{padding:0}
+.managing #toast{top:77px;pointer-events:none;z-index:8}
+.roleView #toast{top:9px}
+.managing #world{clip-path:inset(0 0 var(--editor-cut,0px) 0)}
+.nxLabels,.nxLabels>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.nxLabels{z-index:2}
+.nxLabels>svg path{pointer-events:none;fill:none;stroke:#7cffe1;stroke-width:3;stroke-linejoin:round;stroke-linecap:round}
+.nxLabels button{line-height:1.4;position:absolute;transform:translate(-50%,-50%);pointer-events:auto;border-radius:20px;background:#20213a;box-shadow:0 3px 8px #110c3355;padding:4px 10px;gap:6px;white-space:nowrap;font-size:12px;border:1px solid #616488}
+.nxLabels button.vacant{border-style:dashed}
+.nxLabels button span:not(.nxFace){max-width:105px;text-overflow:ellipsis;overflow:hidden}
+.nxLabels button[aria-pressed=true],.nxLabels button:hover{border-color:#6dffd9;color:#89ffe1;background:#143743}
+.nxLabels button:has(.nxFace){padding-left:5px}
+.nxLabels .nxFace{width:21px;height:21px;border-radius:50%}
+.nxLabels button svg{width:14px;height:14px}
+.panReady .nxLabels button{pointer-events:none}
+.managing #map:not(.panReady) #stage{cursor:pointer}
+
+/* Roles y personas */
+.nxBackdrop{position:absolute;inset:0;z-index:7;display:grid;place-items:center;grid-template:100% / 100%;background:#111227;padding:26px}
+.nxRoles{grid-template-rows:minmax(0,1fr);border:1px solid #383a58;display:grid;grid-template-columns:min(30%,310px) 1fr;border-radius:17px;overflow:hidden;width:min(1110px,100%);height:100%;max-height:850px;background:#1b1d33;font-size:14px}
+.nxDirectory,.nxRuleList{scrollbar-width:thin;scrollbar-color:#545574 transparent;overflow:auto;min-height:0}
+.nxDirectory{background:#191a30;padding:18px;border-right:1px solid var(--line)}
+.nxDirectory button{border:1px solid transparent;width:100%;text-align:left;padding:8px 12px;gap:12px;min-height:50px;justify-content:flex-start;margin:3px 0}
+.nxDirectory button[aria-pressed=true]{background:#392e61;border-color:#66519c;color:#ded5ff}
+.nxDirectory h3{font-size:13px;color:#b9bdd7;margin:15px 10px 6px;font-weight:500}
+.nxDirectory button+h3{padding-top:20px;margin-top:18px;border-top:1px solid var(--line)}
+.nxRoleBody{display:flex;flex-direction:column;min-width:0;min-height:0;padding:28px 32px;gap:16px}
+.nxRoleBody h1{font-size:23px;letter-spacing:-.6px}
+.nxRoleBody select{color:white;max-width:45%}
+.nxRuleList section,.nxRuleList>details{background:#22243d;border:1px solid #3a3c58;border-radius:15px;padding:0 18px;margin-bottom:17px}
+.nxRuleList h3,.nxRuleList summary{font-size:14px;color:#d3c6ff;padding:16px 0}
+.nxRuleList summary{cursor:pointer}
+.nxRule{border-top:1px solid #393b57;min-height:54px}
+.nxRule label{display:grid;font-weight:400;grid-template-columns:1fr auto;flex:1;cursor:pointer;padding:10px 0;align-items:center;column-gap:10px}
+.nxRule small{grid-column:1}
+.nxRule .nxSwitch{grid-column:2;grid-row:1/span 2}
+:is(#builder,.nxRoles) input.nxSwitch{appearance:none;border:0;cursor:pointer;margin:0 0 0 auto;border-radius:15px;background:#50536e;padding:3px;width:41px;height:23px;flex:none}
+:is(#builder,.nxRoles) input.nxSwitch:checked{background:#7751ea}
+input.nxSwitch:before{display:block;content:"";background:white;border-radius:50%;width:17px;height:17px;transition:transform .18s}
+input.nxSwitch:checked:before{transform:translateX(18px)}
+.nxRoleSave{justify-content:space-between}
+.nxRoleSave button.primary{min-height:44px;margin-left:auto;white-space:nowrap}
+.nxInherit{font-size:12px;color:#cfbaff}
+@media(max-width:940px){
+ .nxHead{padding:0 12px}
+ .nxHead strong{display:none}
+ .nxTabs button{padding:0 6px}
+ .nxLevel span,.nxLevel svg:last-child{display:none}
+ .nxRoleBody{padding:16px}
+ .nxBackdrop{padding:12px}
+ .nxDirectory{padding:10px}
+}
+@media(max-width:730px){
+ body:is(.constructing,.managing) main{flex-direction:column}
+ body:is(.constructing,.managing) main aside{width:100%;height:49%;order:1;border-top:1px solid var(--line)}
+ .nxHead{min-height:56px}
+ .nxHead .nxTools span,.nxHead .nxExit span{display:none}
+ .nxTabs{font-size:13px}
+ .nxTabs svg{display:none}
+ .nxRoles{grid-template-columns:1fr;grid-template-rows:30% 70%}
+ .nxDirectory{border:0;border-bottom:1px solid var(--line)}
+ .nxFind{top:5px;left:8px;max-width:calc(100% - 16px);padding:3px}
+ .nxFind .nxField{font-size:12px;width:220px}
+ .nxRoleSave small{display:none}
+ .nxRoleBody{gap:9px;padding:10px}
+ .nxRuleList section{padding:0 9px}
+ .nxRoleSave button{font-size:12px;padding:5px}
+ .nxRule{gap:4px}
+ .nxHead .nxTools,.nxHead .nxExit{padding:7px}
+ .nxHead .nxTools svg:last-child{display:none}
+ .nxRoleBody h1{font-size:18px}
+ .nxRoleBody .nxBadge{display:none}
+ .nxTabs{gap:0}
+ .nxTabs button{white-space:normal}
+ .nxBackdrop{padding:4px}
+}
+.nxWarning{position:absolute;top:8px;background:#393158;color:#fff0bd;border-radius:9px;padding:6px 12px;max-width:95%;z-index:1;pointer-events:none}

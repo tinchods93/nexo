@@ -6,7 +6,12 @@ import {campus,equip} from './campus'
 import {ViewControls} from './viewControls'
 import {Action,Catalog,Floating,Menu,type Choice} from './decoration'
 import {type Drag,scale,uploadFile,initialPosition,hitPicture,position,fits} from './pictureTools'
+import {createPortal} from 'react-dom'
+import {Tools,Icon} from './navigation'
+import {Management} from './management'
+import {Roles} from './roles'
 import './editor.css'
+import './workspace.css'
 const P=b.plan
 const namingOnly=()=>tab==='build'&&!b.auth.rights.build&&b.auth.rights.rename
 const regular=()=>P.modular(d.floor,d.size)
@@ -102,9 +107,17 @@ export function dirty(){return !!past.length}
 export function warn(text:string,block=false){message=text;pending=false;conflict||=block;refresh()}
 function render(){
  if(spotlight!==d.zone)spotlight=0
+ document.body.classList.toggle('managing',tab==='manage'||tab==='roles')
+ document.body.classList.toggle('constructing',tab==='build')
+ document.body.classList.toggle('roleView',tab==='roles')
  document.body.classList.toggle('decorating',tab==='decorate')
  b.toDraft(tab==='build'?d:{...d,zone:-1},spotlight)
  refresh()
+}
+function initialZone(){
+ const z=currentSpace()
+ if(tab==='manage')return z===7?namedZones()[0]:z
+ return tab==='decorate'||namingOnly()?z:0
 }
 function currentSpace(){
  const {floor,x,y}=b.user
@@ -113,14 +126,14 @@ function currentSpace(){
 export function begin(model:Draft,mode:string){
  resetPictures();model.pictures??=[]
  d=model;tab=mode==='own'?'decorate':mode as Tab;tool='pick'
- spotlight=mode==='own'?d.zone:tab==='decorate'||namingOnly()?currentSpace():0
+ spotlight=mode==='own'?d.zone:initialZone()
  if(spotlight)d.zone=spotlight
  focus=-1;part=color=0;copy=conflict=pending=false;past=[];future=[];message=''
  portal=child=-1
  if(mode==='own')message='Tu espacio está resaltado. Elegí una pieza para empezar.'
  render()
 }
-export function end(){document.body.classList.remove('decorating');resetPictures();past=[];future=[];pending=false;message='';b.hover(-1,true);b.select([])}
+export function end(){document.body.classList.remove('decorating','constructing','managing','roleView');resetPictures();past=[];future=[];pending=false;message='';b.hover(-1,true);b.select([])}
 function mutate(fn:(m:Draft)=>void){
  if(pending)return
  const next=structuredClone(d)
@@ -364,6 +377,11 @@ function bind(){
  const down=(e:PointerEvent)=>{
   if(e.button!==0||!e.isPrimary)return
   ;(document.activeElement as HTMLElement)?.blur()
+  if(tab==='manage'){
+   const id=P.locationId(d.areas,{...point(e),floor:d.floor},d.size)
+   if(namedZones().includes(id))zone(id)
+   return
+  }
   if(tab==='decorate'&&(tool==='pick'||tool==='erase')){
    const from=point(e),hit=hitPicture(d,from)
    if(hit){
@@ -382,7 +400,7 @@ function bind(){
  }
  const move=(e:PointerEvent|DragEvent)=>{
   e.preventDefault()
-  if('isPrimary' in e&&!e.isPrimary)return
+  if(tab==='manage'||'isPrimary' in e&&!e.isPrimary)return
   if(drag){
    const preview=position(drag,point(e))
    b.pictureEdit={id:preview.id,preview,valid:fits(d,preview)}
@@ -442,6 +460,7 @@ function bind(){
  }
  const drop=(e:DragEvent)=>{e.preventDefault();const i=tile(e);if(e.dataTransfer?.types.includes('application/x-nexo'))apply(i,i,point(e));cancel()}
  const keyboard=(e:KeyboardEvent)=>{
+  if(document.querySelector('.nxPop:popover-open'))return
   if((e.target as HTMLElement)?.matches('input,select,textarea')||!b.editing)return
   if(e.key==='Escape'){cancel();choose('pick')}
   else if(e.ctrlKey&&e.key.toLowerCase()==='z')history(!e.shiftKey)
@@ -496,7 +515,7 @@ function Doors(){
  const [deleting,select]=useState('')
  const rooms=b.destinations.filter(r=>r.id!==d.floor&&r.id>1)
  const target=rooms.find(r=>String(r.id)===deleting)
- return <details className="inner"><summary>Accesos y salones</summary>
+ return <details className="block nxSection"><summary><Icon name="link"/><span>Accesos <small>Traslados entre salones</small></span><Icon name="down"/></summary>
  {b.auth.rights.doors&&<>{toolButton('Pintar acceso','door')}
  <small>Arrastrá sobre el piso. Seleccioná el área pintada para definir el destino y los permisos.</small></>}
  {b.auth.rights.remove&&<div className="roomRemoval">
@@ -553,14 +572,6 @@ function SpacePicker({decorating=false}:{decorating?:boolean}){
  </div>}
  </div>
 }
-function Manage(){
- return <div className="permissions">
- <h3>{d.name}</h3>
- <SpacePicker/>
- {spotlight>0&&<div className="block"><Assignment/>
- {(d.spaces[d.zone]?.kind||'common')==='common'&&<small>Elegí Oficina personal o Escritorio para asignar un titular.</small>}</div>}
- </div>
-}
 function Names(){
  return <div className="permissions">
   <label>Nombre del salón<input maxLength={24} value={d.name} onChange={e=>mutate(m=>m.name=e.target.value)}/></label>
@@ -579,7 +590,8 @@ function Build(){
   choose('zone')
  }
  return <>
- <details className="block"><summary>Salón <small>{d.size.w} × {d.size.h}</small></summary>
+ <div className="nxTitle"><h2>{d.name}</h2><small>{d.size.w} × {d.size.h}</small></div>
+ <details className="block nxSection"><summary><Icon name="layers"/><span>Salón <small>Nombre y tamaño</small></span><Icon name="down"/></summary>
  <input aria-label="Nombre del salón" value={d.name} disabled={!rights.rename} maxLength={24} onChange={e=>mutate(m=>m.name=e.target.value)}/>
  {!regular()&&b.admin&&<button onClick={()=>{
   if(confirm('¿Preparar la planta de 15 oficinas en lugar del dibujo fijo? Podés deshacer antes de publicar.')){choose('pick');mutate(campus)}
@@ -589,7 +601,7 @@ function Build(){
  <div className="inline">Correr todo {['←','↑','↓','→'].map((a,i)=><button key={a} onClick={()=>mutate(m=>resize(m,m.size.w,m.size.h,[-1,0,0,1][i],[0,-1,1,0][i]))}>{a}</button>)}</div>
  </>}
  </details>
- {regular()&&rights.structure&&<details className="block"><summary>Estructura y pisos</summary>
+ {regular()&&rights.structure&&<details className="block nxSection"><summary><Icon name="grid"/><span>Estructura <small>Paredes y pisos</small></span><Icon name="down"/></summary>
  <Floors/><div className="inline">{toolButton('Trazar pared','wall')}<button aria-pressed={tool==='paint'&&key(part)===13} onClick={()=>choose('paint',P.code(13,color))}>Mampara</button>{toolButton('Borrar','erase')}</div>
  <div className="swatches">{b.controls.palette.map((c,i)=><button key={c} aria-label={'Acabado '+(i+1)} aria-pressed={color===i} style={{background:c}} onClick={()=>selectColor(i)}/>)}</div>
  <div className="gallery">{[47,50,56,71].map(i=><button key={i} onClick={()=>choose('paint',P.code(i,color))}><img src={thumb(P.code(i,color))} alt=""/>{P.pieces[i].nombre}</button>)}{[...b.library.values()].filter(i=>!i.archived&&i.tipo==='pared').map(i=><button key={i.codigo} onClick={()=>choose('paint',i.codigo)}><img loading="lazy" src={thumb(i.codigo)} alt=""/>{i.nombre}</button>)}</div>
@@ -597,7 +609,7 @@ function Build(){
  <button onClick={()=>{if(confirm('¿Vaciar muebles y acabados sin borrar puertas ni zonas?'))mutate(m=>{
   for(let i=0;i<m.size.size;i++)if(m.cells[i]&&m.cells[i]<60&&!m.details[anchor(m,i)]?.locked){m.cells[i]=1;m.tiles[i]=0;m.items[i]=0;delete m.details[i]}
  })}}>Vaciar mobiliario</button></details>}
- <details className="block"><summary>Espacios y asignaciones</summary>
+ <details className="block nxSection" id="limits"><summary><Icon name="map"/><span>Espacios <small>Límites y usos</small></span><Icon name="down"/></summary>
  <div className="inline"><select value={z} aria-label="Espacio" onChange={e=>zone(+e.target.value)}>
  {ids.map(i=><option key={i} value={i}>{spaceLabel(i)}</option>)}</select>
  {rights.zones&&<button onClick={add}>+ Nuevo</button>}</div>
@@ -606,8 +618,8 @@ function Build(){
  {rights.meet&&<label className="check"><input type="checkbox" checked={d.meetings.includes(z)} onChange={()=>mutate(m=>m.meetings=m.meetings.includes(z)?m.meetings.filter(i=>i!==z):[...m.meetings,z])}/>Modo reunión</label>}
  {rights.zones&&<div className="inline">{!fixed&&toolButton('Pintar área','zone')}{toolButton('Borrar área','clear')}
  {z>=8&&<button onClick={()=>mutate(m=>{m.areas=m.areas.map(i=>i===z?0:i);delete m.spaces[z];m.meetings=m.meetings.filter(i=>i!==z);m.zone=1;tool='pick'})}>Quitar</button>}</div>}
- {(rights.doors||rights.remove)&&<Doors/>}
  </details>
+ {(rights.doors||rights.remove)&&<Doors/>}
  </>
 }
 const images=new Map<number,string>()
@@ -751,60 +763,57 @@ function Decoration({allowed,valid,change,reload}:{allowed:boolean;valid:boolean
   </>}
  </div>
 }
-function Roles(){
- const pol=b.auth.policy!,labels=b.auth.labels!
- const [member,select]=useState(''),[role,chooseRole]=useState('Miembro')
- const [rules,setRules]=useState<Record<string,boolean>>({...pol.roles.Miembro})
- function setMember(id:string){
-  select(id);chooseRole(pol.members[id]?.role||'Miembro');setRules(id?{...pol.members[id]?.rules}:{...pol.roles.Miembro})
- }
- return <div className="permissions">
- <label>Editar permisos de<select aria-label="Editar permisos de" value={member} onChange={e=>setMember(e.target.value)}>
- <option value="">Un rol completo</option>{b.roster.filter(a=>a.id!==b.user.id).map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
- <label>Rol<select aria-label="Rol" value={role} onChange={e=>{chooseRole(e.target.value);if(!member)setRules({...pol.roles[e.target.value]})}}>{Object.keys(pol.roles).map(r=><option key={r}>{r}</option>)}</select></label>
- <small>Los administradores conservan sus permisos. El rol Constructor necesita acceso a Construcción.</small>
- <button className="primary" onClick={()=>b.action({type:'rights',member,role,rules,rev:pol.rev})}>Guardar permisos</button>
- <details className="block"><summary>Permisos detallados</summary>
- {Object.entries(labels).map(([k,l])=><label className="rule" key={k}>{l}
- {member?<select value={rules[k]===undefined?'':String(rules[k])} onChange={e=>{
-  const next={...rules};if(!e.target.value)delete next[k];else next[k]=e.target.value==='true';setRules(next)
- }}><option value="">Heredar · {pol.roles[role][k]?'Sí':'No'}</option><option value="true">Permitir</option><option value="false">Denegar</option></select>:
- <input type="checkbox" role="switch" checked={!!rules[k]} onChange={e=>setRules({...rules,[k]:e.target.checked})}/>}</label>)}
- </details>
- <details className="block"><summary>Historial de permisos</summary>
- {(pol.audit||[]).map((a,i)=><details key={i}><summary>{a.actor} → {a.target} · {new Date(a.at).toLocaleString('es-AR')}</summary>
- <p>Rol {a.role}</p>{Object.entries(a.rules).map(([k,v])=><p key={k}>{labels[k]} · {v?'Sí':'No'}</p>)}</details>)}
- {!pol.audit?.length&&<small>Sin cambios anteriores.</small>}</details>
- </div>
-}
 const hints:Record<Tool,string>={pick:'Arrastrá un mueble para moverlo.',paint:'Soltá la pieza en el mapa o tocá su destino.',zone:'Arrastrá un rectángulo para marcar el espacio.',clear:'Arrastrá sobre el área que quieras borrar.',erase:'Tocá el objeto que querés eliminar.',floor:'Pintá un piso arrastrando sobre el mapa.',door:'Arrastrá para pintar el acceso y elegí su destino.',wall:'Arrastrá una línea sobre el piso.',kit:'Elegí el origen del conjunto de 5 × 3.'}
 export function Editor(){
  useSyncExternalStore(subscribe,()=>version)
  const names=namingOnly()
- useEffect(()=>names?undefined:bind(),[names])
+ const [request,center]=useState(0)
+ const refocus=()=>center(n=>n+1)
+ useEffect(()=>names||tab==='roles'?undefined:bind(),[names,tab])
  const {rights}=b.auth
  const adminTab=tab==='roles'||tab==='manage'
  const allowed=tab==='build'?rights.build||rights.rename:adminTab?b.admin:rights.own||rights.common||rights.other
  const valid=validate(d)
- function change(next:Tab){resetPictures();tab=next;zone(next==='decorate'||namingOnly()?currentSpace():0)}
+ function change(next:Tab,z?:number){
+  if(next===tab)return
+  const keep=next==='manage'&&spotlight&&namedZones().includes(spotlight)?spotlight:undefined
+  resetPictures();tab=next;zone(z??keep??initialZone())
+ }
+ function limits(){
+  change('build',d.zone)
+  requestAnimationFrame(()=>{
+   const el=document.querySelector<HTMLDetailsElement>('#limits')
+   if(el){el.open=true;el.scrollIntoView({block:'nearest'})}
+  })
+ }
  const reload=()=>{if(confirm('¿Descartar tu borrador y volver al plano vigente?'))begin(b.snapshot(),tab)}
- const view=<ViewControls zone={spotlight} clear={()=>{if(spotlight)zone(0)}}/>
+ const view=<ViewControls request={request} zone={spotlight} clear={()=>{if(spotlight)zone(0)}}/>
  if(tab==='decorate')return <>{view}<Decoration allowed={!!allowed} valid={!!valid} change={change} reload={reload}/></>
+ const head=createPortal(<div className="nxHead">
+  <div className="nxRow"><strong><img src="/nexo.svg" alt=""/>Nexo</strong><Tools current={adminTab?'manage':'build'} change={change}/></div>
+  {adminTab&&b.admin&&<div className="nxTabs">
+   <button aria-pressed={tab==='manage'} onClick={()=>change('manage')}><Icon name="map"/>Espacios</button>
+   <button aria-pressed={tab==='roles'} onClick={()=>change('roles')}><Icon name="people"/>Roles y permisos</button>
+  </div>}
+  <button className="nxExit" aria-label="Volver a la oficina" onClick={()=>b.show('')}><Icon name="x"/><span>Volver a la oficina</span></button>
+ </div>,document.getElementById('workspaceHeader')!)
+ if(tab==='roles')return <>{head}{createPortal(<div className="nxBackdrop">
+  {message&&<div className="nxWarning" role="alert">{message}</div>}
+  {!allowed?'Ya no tenés acceso a esta herramienta.':b.auth.policy&&b.auth.labels?<Roles key={b.auth.policy.rev}/>:'Cargando permisos…'}
+ </div>,document.querySelector('main')!)}</>
+ const clean=!dirty()&&!future.length&&!message&&!conflict&&!pending&&valid
  return <div className="studio">
- {view}
- <div className="modes">{(rights.build||rights.rename)&&<button aria-pressed={tab==='build'} onClick={()=>change('build')}>{rights.build?'Construcción':'Renombrar'}</button>}
- {(rights.own||rights.common||rights.other)&&<button onClick={()=>change('decorate')}>Decoración</button>}
- {b.admin&&<button aria-pressed={adminTab} onClick={()=>change('manage')}>Administrar</button>}</div>
- {adminTab&&b.admin&&<div className="adminTabs">
- <button aria-pressed={tab==='manage'} onClick={()=>change('manage')}>Espacios</button>
- <button aria-pressed={tab==='roles'} onClick={()=>change('roles')}>Roles y permisos</button></div>}
+ {head}{view}
  <div className="inspector" key={tab+":"+focus+":"+portal}>
- {!allowed?<p>Ya no tenés acceso a esta herramienta.</p>:names?<Names/>:portal>=0?<AccessPanel d={d} index={portal} close={()=>choose('pick')} remove={remove} change={changePortal}/>:focus>=0&&d.items[focus]?<Inspector/>:tab==='roles'?<Roles key={b.auth.policy?.rev}/>:tab==='manage'?<Manage/>:<Build/>}
+ {!allowed?<p>Ya no tenés acceso a esta herramienta.</p>:names?<Names/>:portal>=0?<AccessPanel d={d} index={portal} close={()=>choose('pick')} remove={remove} change={changePortal}/>:focus>=0&&d.items[focus]?<Inspector/>:tab==='manage'?
+ <Management d={d} active={spotlight} ids={namedZones()} select={zone} name={spaceName} owner={ownerName} change={changeSpace}
+  refocus={refocus} edit={limits} meeting={()=>mutate(m=>m.meetings=m.meetings.includes(m.zone)?m.meetings.filter(i=>i!==m.zone):[...m.meetings,m.zone])}/>:
+ <><Build/>{b.admin&&<div className="nxShortcut"><button onClick={()=>change('manage')}><Icon name="admin"/>Administrar espacios</button></div>}</>}
  </div>
- <div className="changes">
- {tab!=='roles'&&<div className="inline"><button disabled={!past.length} onClick={()=>history()}>↶ Deshacer</button><button disabled={!future.length} onClick={()=>history(false)}>↷ Rehacer</button><small>{past.length} {past.length===1?'cambio':'cambios'}</small></div>}
- <div role="status" className={!valid||message?'issue':''}>{message||(!valid?'Revisá las zonas y los caminos a la salida.':tab==='roles'?'Los cambios de acceso se aplican al guardar.':tab==='manage'?'Al publicar se guardan todos los cambios del plano.':names?'Podés cambiar el nombre del salón y de los espacios existentes.':surfaceTool()?'Arrastrá para cubrir un área. Esc para salir del pincel.':hints[tool])}</div>
- {tab!=='roles'&&<button className="primary" id="publish" disabled={!valid||!allowed||pending||!!uploading||conflict||!dirty()} onClick={save}>{pending?'Guardando…':names?'Guardar nombres':tab==='build'||tab==='manage'?'Publicar plano':'Guardar cambios'}</button>}
+ {clean&&!names&&tool==='pick'?(tab==='manage'&&<div className="nxSaved"><Icon name="ok"/>Sin cambios pendientes</div>):<div className="changes">
+ <div className="inline"><button disabled={!past.length} onClick={()=>history()}>↶ Deshacer</button><button disabled={!future.length} onClick={()=>history(false)}>↷ Rehacer</button><small>{past.length} {past.length===1?'cambio':'cambios'}</small></div>
+ <div role="status" className={!valid||message?'issue':''}>{message||(!valid?'Revisá las zonas y los caminos a la salida.':tab==='manage'?'Al publicar se guardan todos los cambios del plano.':names?'Podés cambiar el nombre del salón y de los espacios existentes.':surfaceTool()?'Arrastrá para cubrir un área. Esc para salir del pincel.':hints[tool])}</div>
+ <button className="primary" id="publish" disabled={!valid||!allowed||pending||!!uploading||conflict||!dirty()} onClick={save}>{pending?'Guardando…':names?'Guardar nombres':tab==='build'?'Publicar plano':'Guardar cambios'}</button>
  {conflict&&<button onClick={reload}>Recargar plano</button>}
- </div></div>
+ </div>}</div>
 }

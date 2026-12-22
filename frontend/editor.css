@@ -1,9 +1,8 @@
 body.building aside{width:380px}
 #builder{padding:0!important}
 .studio{display:flex;flex-direction:column;min-height:0;flex:1;gap:0;font-size:13px}
-.studio .modes,.studio .changes{padding:12px 16px;border-bottom:1px solid #3a3c57}
-.studio .modes,.inline,.swatches,.filters,.measure,.rule,.selname{display:flex;align-items:center;gap:7px}
-.studio .modes button:not(:last-child){flex:1}
+.studio .changes{padding:12px 16px;border-bottom:1px solid #3a3c57}
+.inline,.swatches,.filters,.measure,.selname{display:flex;align-items:center;gap:7px}
 #builder .studio button{padding:8px 11px;line-height:1.2;min-height:34px;font-weight:600;border-radius:10px;color:#eff0ff;min-width:0}
 #builder .studio button:hover{background:#43446c}
 #builder .studio button[aria-pressed=true]{background:#6a48d9;border-color:#a78aff;color:white}
@@ -32,13 +31,11 @@ body.building aside{width:380px}
 #builder .swatches button[aria-pressed=true]{outline:2px solid white;outline-offset:1px}
 .studio .changes{border-top:1px solid #373954;background:#1c1e35;color:#bcbfdf}
 .studio .issue{color:#ffce8a}
-#builder .changes button.primary,.studio .permissions .primary{margin:9px 0 0;width:100%;height:41px}
+#builder .changes button.primary{margin:9px 0 0;width:100%;height:41px}
 .studio .inline small{margin-left:auto}
-#builder .permissions .rule{display:flex;justify-content:space-between;min-height:37px;color:#efecff;border-bottom:1px solid #3b3c5c}
-#builder .permissions .rule select{width:125px;margin:0}
 #builder input[type=checkbox]{accent-color:#9560ff;width:17px;height:17px;vertical-align:middle}
 #world{image-rendering:pixelated}#stage{outline:none}.building #world{filter:none}
-@media(max-width:730px){body.building aside{width:100%;height:60%}.studio .modes,.studio .changes{padding:6px 10px}.studio .inspector{padding:8px 10px}.studio .inline{margin-bottom:4px}.race-note{display:none}#builder .studio button{min-height:30px;padding:6px 8px}}
+@media(max-width:730px){body.building aside{width:100%;height:60%}.studio .changes{padding:6px 10px}.studio .inspector{padding:8px 10px}.studio .inline{margin-bottom:4px}.race-note{display:none}#builder .studio button{min-height:30px;padding:6px 8px}}
 .studio .roomRemoval{margin-top:12px;padding-top:10px;border-top:1px solid #42415c;overflow-wrap:anywhere}
 #builder .studio .roomRemoval button{color:#ffb6b1;border-color:#945361;margin-bottom:8px}
 .studio .roomRemoval small,.studio .inner>small{display:block;margin-top:7px;line-height:1.4}
@@ -57,9 +54,6 @@ body.building aside{width:380px}
 .mapTools button[aria-pressed=true]{background:#6949d9;box-shadow:inset 0 0 0 1px #9379ff}
 .mapTools span{height:19px;width:1px;margin:0 3px;background:#484a68}
 .mapTools output{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;text-align:center;width:45px}
-#builder .studio .modes button{flex:1;padding:7px 4px;font-size:13px}
-.studio .adminTabs{display:flex;gap:6px;padding:10px 16px;background:#16172b}
-.studio .adminTabs button{flex:1}
 .studio .spacePicker{position:relative;color:#c4c4df}
 .studio .spacePicker::after{content:'⌄';position:absolute;right:12px;bottom:11px;pointer-events:none}
 #builder .spacePicker input{padding-right:30px;text-overflow:ellipsis}
@@ -70,7 +64,6 @@ body.building aside{width:380px}
 .studio .permissions h3{margin:0 0 14px}
 .studio .permissions details{margin-top:12px}
 .studio .permissions small{display:block;color:#c1c3db;line-height:1.5}
-@media(max-width:370px){#builder .studio .modes button{font-size:11px;padding:5px 2px}}
 .surfaceSelection{position:absolute;pointer-events:none;z-index:2;color:#63ffda;background:#2fffc02e;box-shadow:inset 0 0 0 2px currentColor,0 0 0 1px #14213ca6}
 .surfaceSelection.invalid{color:#ff8292;background:#ff455438}
 .surfaceSelection span{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;background:#17182f;border:1px solid currentColor;border-radius:7px;box-shadow:0 2px 5px #16152560;padding:3px 8px;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}

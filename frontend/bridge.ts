@@ -50,11 +50,13 @@ export interface Plan {
  reshape(a:number[],from:Size,to:Size,dx:number,dy:number,fill:number):number[]
 }
 interface Bridge{
+ placeMenu:(button:HTMLElement,panel:HTMLElement)=>void
+ travel:(tile?:number)=>void;exitName:string
  pictureEdit?:{id:string;preview?:Picture;valid?:boolean}
  messages:Message[];openPicker:(button:HTMLButtonElement,m:Message)=>void;reactTo:(m:Message,emoji:string)=>void
  stations:{seat:number;style:Record<string,number>}[];preview:boolean;mine:{room:number;roomName:string;zone:number;name:string;door:number|null}[]
  user:Member;auth:{rights:Rules;policy?:Policy;labels?:Record<string,string>};admin:boolean;roster:Member[]
- team:Member[];track:boolean;editing:boolean;online:boolean;panel:string;model:Draft&{roomShape:Size}
+ team:Member[];track:boolean;editing:boolean;online:boolean;panel:string;model:Draft&{roomShape:Size;roomName:string}
  canRename:boolean
  avatar:(a:Pick<Member,'look'|'shirt'|'glasses'|'scarf'>,clear?:boolean,dir?:string)=>string
  controls:{outfitColors:string[];shades:string[];avatars:string[];statuses:string[];tones:string[];tints:string[];palette:string[];grounds:string[][]}

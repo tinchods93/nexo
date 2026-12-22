@@ -121,8 +121,8 @@ body:has(aside:not([hidden])) .keys{display:none}
 @media(max-width:730px){header{height:57px;gap:7px;padding:0 10px}.brand{font-size:19px}.brand svg{width:27px}#profile{padding:0}#profile i{display:none}#invite{padding:7px;font-size:13px}#invite i{display:none}.pill{font-size:12px;padding:6px 8px}.keys{display:none}#zoom{position:fixed;top:69px;right:10px;gap:2px}nav button{padding:9px}#toast{top:74px;width:max-content}}
 @media(max-height:530px){#looks{gap:2px}.panelTitle{padding:6px 12px}footer{bottom:5px}}
 
-#floorSwitch,#build,#decorate,#manageOffice,body:not(.decorating) #builder button:not(.primary),#door,#hear,#screenView button{background:#2b2c49;border:1px solid #454766;font-size:13px;padding:8px 12px}
-#build,#decorate,#manageOffice,#door,#hear{color:#bfaaff}
+body.constructing #builder button:not(.primary),#door,#hear,#screenView button{background:#2b2c49;border:1px solid #454766;font-size:13px;padding:8px 12px}
+#door,#hear{color:#bfaaff}
 #builder{overflow:auto;padding:16px;scrollbar-width:thin}
 #builder p{color:#bdbddd;font-size:13px;margin:14px 0}
 #builder h3{font-size:14px;margin:16px 0 8px}
@@ -133,7 +133,7 @@ body:not(.decorating) #builder #publish{width:100%;margin-bottom:12px}
 .colors{display:flex;gap:10px;padding:14px 3px}
 .colors button{height:30px;width:30px;border-radius:50%}
 .colors button[aria-pressed=true]{outline:2px solid white;outline-offset:2px}
-.building footer,.building #floorSwitch,.building #build,.building #decorate,.building #manageOffice,.building #profile,.building #invite,.building #screenView{display:none!important}
+.building footer,.building #profile,.building #invite,.building #screenView{display:none!important}
 .building #stage{cursor:crosshair;touch-action:none}
 #roomBar{position:absolute;left:14px;top:7px;font-size:12px;display:flex;align-items:center;gap:6px;color:#d1cef5;z-index:2}
 #audience,#roomBar button{background:#201e3bee;border:1px solid #484968;padding:6px 10px;border-radius:10px}
@@ -154,7 +154,6 @@ footer .keys{display:none}
 @media(max-width:1090px){#zoom{position:fixed;top:112px;right:10px}body:has(aside:not([hidden])) #zoom{display:none}#screenView{width:min(85%,460px)}}
 @media(max-width:730px){
  #roomBar{left:5px;font-size:11px;gap:3px}#audience,#roomBar button{padding:6px}
- #floorSwitch,#build,#decorate{padding:6px;font-size:12px}
  .liveOnly#profile{margin-left:auto}
  body:not(.joining) #connection:not(.wait),body:not(.joining) header .space{display:none}
  footer{left:4px;right:4px}nav{gap:1px}nav button{font-size:12px;padding:6px}
@@ -164,15 +163,13 @@ footer .keys{display:none}
 }
 .baseEdit #emptyLot,.baseEdit #tools h3:has(+.extraTools),.baseEdit #tools .extraTools{display:none}
 #roomName{margin-top:10px;padding:7px 10px}
-#floorSwitch{max-width:154px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #builder .tools button{padding:6px 8px}
 #builder .row button{padding:7px}
-@media(max-width:540px){#floorSwitch{max-width:85px} .building #builder .tools{grid-template-columns:1fr 1fr} #audience{max-width:160px}}
+@media(max-width:540px){ .building #builder .tools{grid-template-columns:1fr 1fr} #audience{max-width:160px}}
 #meetingModes{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 #meetingModes label{display:flex;gap:6px;align-items:center;cursor:pointer;padding:7px;border-radius:8px;background:#292b47;font-size:12px;overflow-wrap:anywhere}
 #meetingModes label:has(:checked){background:#413467;outline:1px solid #9176e1}
 #meetingModes input{width:15px;height:15px;flex-shrink:0;accent-color:#8558ed}
-#floorSwitch{align-items:center}
 #cast:disabled{opacity:.4}
 #builder{display:flex;flex-direction:column;min-height:0;overflow:hidden;flex:1;padding:14px}
 #editorTabs{display:flex;gap:4px;margin:10px 0 4px;padding:4px;background:#111327;border-radius:12px}
@@ -217,16 +214,6 @@ body.auth .authOnly{display:block}
 #paintColors{margin:8px 0;gap:6px}
 #builder #paintColors button{width:29px;height:29px;padding:0;border-radius:50%}
 #kit #pieceHint{min-height:32px;margin:8px 0}
-#actions{display:flex;align-items:center;gap:8px}
-#actions button{background:#383960;padding:8px 10px;min-height:34px;font-size:13px;line-height:1.2;border-radius:10px}
-#actions button:hover{background:#55498b}
-.race-note{font-size:12px;color:#9afcdf}
-#actions:empty{display:none}
-@media(max-width:1220px){
- #actions{position:absolute;z-index:4;left:50%;transform:translateX(-50%);top:76px;white-space:nowrap;background:#17182dee;border-radius:10px;padding:4px}
- #actions .race-note{padding-right:6px}
-}
-@media(max-width:730px){#actions{top:116px}#actions .race-note{max-width:165px;white-space:normal}}
 
 #releaseNotice{position:absolute;top:54px;right:16px;z-index:6;display:flex;gap:12px;align-items:flex-start;max-width:calc(100% - 32px);padding:16px;border:1px solid #61538c;border-radius:16px;background:#1d1e39;box-shadow:0 8px 28px #09091e66;touch-action:manipulation}
 #releaseNotice p{margin:4px 0 12px;font-size:13px;color:var(--muted)}
@@ -239,12 +226,66 @@ body.auth .authOnly{display:block}
 #recallCars{position:absolute;z-index:4;transform:translateY(-50%);background:#252443;border:2px solid #ffde73;color:#fff6d8;box-shadow:0 3px #22203977;padding:6px 10px;min-height:32px;font-size:13px;white-space:nowrap}
 #recallCars:hover{background:#514796}
 
-#actions .carIcon{width:33px;height:21px;image-rendering:pixelated}
-#actions #carDesigns{position:fixed;inset:auto;margin:0;width:min(260px,96vw);max-height:calc(100dvh - 16px);padding:14px;background:#1b1b34;color:#fbfaff;border:1px solid #494973;border-radius:16px;box-shadow:0 12px 28px #07071a88;font-size:14px}
-.carOptions{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:10px}
-#actions .carOptions button{background:#292943;flex-direction:column;gap:2px;border:1px solid #404062;padding:6px}
-#actions .carOptions button:hover{background:#39395b}
-#actions .carOptions button[aria-pressed=true],#actions .hoverCar[aria-pressed=true]{background:#493890;border-color:#b69aff;box-shadow:inset 0 0 0 1px #b69aff}
-.carOptions img{width:88px;height:56px;image-rendering:pixelated}
-@media(max-width:1370px){#actions:has(.carIcon) .race-note{display:none}}
-@media(max-width:730px){#actions:has(.carIcon){flex-wrap:wrap;justify-content:center;width:max-content;max-width:96vw}#actions .carIcon+span,#actions .hoverCar kbd{display:none}}
+
+/* Navegación de la oficina y selector compartido con los editores. */
+header #locationMenu{display:flex;padding:0 8px 0 16px;border-radius:0;min-height:28px;min-width:0}
+#area{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nxTools{border:1px solid #494966;background:#2b2c48;min-height:38px;font-size:14px}
+.nxTools:hover,.nxTools:has(+ :popover-open){background:#3c365e}
+.nxTools svg:last-child,#locationMenu i:last-child svg,#actions .carIcon~svg{width:15px}
+.nxPop{position:fixed;inset:auto;margin:0;padding:7px;width:min(268px,calc(100vw - 12px));max-height:min(410px,80dvh);overflow:auto;scrollbar-width:thin;background:#1c1d35;color:#faf9ff;border:1px solid #4a4b69;border-radius:16px;box-shadow:0 8px 25px #0d0a2555;font-size:14px}
+.nxPop button,.nxPop>div{display:flex;align-items:center;gap:12px;width:100%;justify-content:flex-start;min-height:42px;border:0;border-radius:10px;text-align:left;padding:9px 11px;overflow-wrap:anywhere}
+.nxPop button:hover,.nxPop button[aria-pressed=true]{background:#373755}
+.nxPop svg{color:#c2abff;flex:none}
+.nxPop span{flex:1}
+.nxPop small{display:block;font-size:12px;color:#bdc0dd;font-weight:400;margin-top:3px}
+.nxPop>small{padding:7px 10px}
+#roomList{width:min(238px,92vw)}
+#tools:empty{display:none}
+@media(max-width:800px){
+ header .nxTools{padding:0 9px}
+ header .nxTools span,header .nxTools svg:last-child,header .brand span:not(.nexoMark){display:none}
+ header #locationMenu{padding-left:7px;gap:3px;font-size:13px}
+}
+@media(max-width:530px){
+ header .brand{font-size:0;gap:0}
+ header #invite{font-size:0;padding:6px;gap:0}
+ header #invite i{display:flex}
+ header #connection{display:none}
+ header #locationMenu{flex:1;justify-content:flex-start}
+ header #profile{margin-left:0}
+}
+
+/* La anchura disponible cambia al abrir Chat o Equipo. */
+footer{container:controls / inline-size}
+#actions{display:flex;align-items:center;pointer-events:auto;gap:2px;white-space:nowrap;padding:6px;background:#1c1d35;border:1px solid #4a4b69;border-radius:16px;box-shadow:0 5px 20px #07062066}
+#actions:empty{display:none}
+#actions>button{min-height:37px;padding:0 9px;font-size:13px}
+#actions .carIcon,#carDesigns img{width:46px;image-rendering:pixelated}
+#actions [popovertarget=carDesigns]{margin-right:6px;position:relative}
+#actions [popovertarget=carDesigns]:after{content:"";width:1px;height:24px;right:-5px;position:absolute;background:#444663}
+#actions [aria-pressed=true]{color:#76efd3;background:#254146}
+#actions .lapAction{color:#ffdc8c}
+#actions .race-note{color:#9afcdf;font-size:12px}
+#actions kbd{padding:2px 6px;border-bottom-width:1px;font:600 12px 'Segoe UI',sans-serif}
+#actions .nxPop{white-space:normal;width:min(235px,94vw)}
+#driveHelp>div{justify-content:space-between;font-size:13px}
+footer:has(.carIcon) nav,footer:has(.carIcon) #reactBox{left:calc(50% + 120px)}
+@container controls (max-width:1290px){
+ footer:has(.carIcon) #actions{position:absolute;bottom:64px;left:0}
+ footer:has(.carIcon) nav,footer:has(.carIcon) #reactBox{left:50%}
+ footer:has(.carIcon) #reactBox{bottom:124px}
+}
+@container controls (max-width:790px){
+ #actions{position:absolute;bottom:64px;left:0;max-width:100%;flex-wrap:wrap}
+ #actions .carIcon+span,#actions kbd{display:none}
+ #actions>button{padding:0 7px}
+ footer:has(#actions:not(:empty)) #reactBox{bottom:128px}
+}
+@container controls (max-width:565px){
+ #actions{padding:4px;gap:1px}
+ #actions>button{font-size:12px;padding:0 5px;gap:4px;min-height:33px}
+ #actions .carIcon{width:32px}
+ #actions [popovertarget=carDesigns]{margin:0}
+ #actions [popovertarget=carDesigns]:after,#actions .hoverCar svg,#actions .lapAction svg{display:none}
+}

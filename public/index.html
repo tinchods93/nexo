@@ -11,16 +11,15 @@
 <body class="joining">
 <header>
  <div class="brand"><span class="nexoMark" aria-hidden="true"><img src="/nexo.svg" alt=""></span>Nexo <span>Equipo</span></div>
- <div class="location"><i data-icon="pin"></i><span id="area">Oficina central</span></div>
- <button class="liveOnly" id="floorSwitch">Ir a la escalera</button>
- <button class="liveOnly" id="build" hidden>Construir</button>
- <button class="liveOnly" id="decorate" hidden>Decorar</button>
- <button class="liveOnly" id="manageOffice" hidden>Administrar</button><span class="liveOnly" id="actions"></span>
+ <button class="location" id="locationMenu" popovertarget="roomList" title="Accesos del salón"><i data-icon="pin"></i><span id="area">Oficina central</span><i data-icon="down"></i></button>
+ <div id="roomList" popover="auto" class="nxPop" role="group" aria-label="Accesos del salón"></div>
+ <div id="tools"></div>
  <span class="space"></span>
  <span class="pill" id="connection" role="status">Red local</span>
  <button class="liveOnly" id="invite" hidden><i data-icon="link"></i>Invitar</button>
  <button class="liveOnly" id="profile" aria-expanded="false" aria-controls="account" title="Mi perfil" aria-label="Mi perfil"><img alt="" id="portrait"><b id="myName"></b><i data-icon="down"></i></button>
 </header>
+<div id="workspaceHeader"></div>
 <main>
  <section id="map" aria-label="Mapa de la oficina">
   <div id="world"><canvas width="576" height="324" id="stage"></canvas><div id="spaceOwners"></div><button id="recallCars" hidden title="Devolver a la cochera los autos sin conductor">↩ Traer autos libres</button></div>
@@ -35,7 +34,7 @@
    </div>
   </section>
   <footer class="liveOnly">
-   <div class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> o clic para moverte</div>
+   <div id="actions"></div>
    <div id="reactBox" hidden></div>
    <nav>
     <button id="mic" aria-label="Activar micrófono" title="Activar micrófono" aria-pressed="false"><i data-icon="mic"></i></button>

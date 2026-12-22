@@ -71,7 +71,7 @@ function resizeStudio(d){
  if(office2.width!==W||office2.height!==H){office2.width=W;office2.height=H}
 }
 function drawZones(board,zones){
- if(draft&&document.body.classList.contains('decorating'))return
+ if(draft&&document.body.matches('.decorating,.managing'))return
  const d=draft?draftShape:roomShape
  for(let i=0;i<d.size;i++){
   const [x,y]=Plan.center(i,d),id=modular(d)?zones[i]:Plan.locationId(zones,{floor:0,x,y}),z=(draft?draftMeetings:meetings).includes(id)?id:0
@@ -112,7 +112,7 @@ function spaceArea(z,layout,shape){
 function spaceLabels(){
  const layer=$('spaceOwners')
  layer.replaceChildren()
- if(!me||track)return
+ if(!me||track||document.body.classList.contains('managing'))return
  const shape=draft?draftShape:roomShape
  for(const [key,s] of Object.entries(draft?draftSpaces:spaces)){
   if(!s.owner||s.kind==='common')continue
@@ -158,6 +158,14 @@ function checkGate(x,y){
  stand=i
  crossing=true;keys={};me.path=[]
  send({type:'floor',from:me.floor,tile:i})
+}
+function travel(tile){
+ if(draft||!ready||crossing)return
+ if(me.racing)return toast('Cancelá la vuelta antes de salir.')
+ if(tile==null)return walkExit()
+ if(!gates[tile])return
+ if(stand===tile)stand=-1
+ walkTo(...Plan.center(tile,roomShape))
 }
 function walkExit(){
  if(!exitName)return
@@ -322,14 +330,6 @@ function syncFloor(){
   recall.style.left=378/W*100+'%'
   recall.style.top=187/H*100+'%'
  }
- $('floorSwitch').hidden=!exitName
- $('floorSwitch').textContent=(me.floor?'↩ ':'↓ ')+exitName
- $('floorSwitch').title='Caminar a la puerta de '+exitName
- const rights=accessState.rights
- $('build').hidden=track||!(rights.build||rights.rename)
- $('build').textContent=rights.build?'Construir':'Renombrar'
- $('manageOffice').hidden=track||!editor
- $('decorate').hidden=track||!(rights.own||rights.common||rights.other)
  window.Nexo?.update()
  for(const p of people.values()){
   p.tag.hidden=!!draft||p.floor!==me.floor
@@ -458,11 +458,9 @@ function avatarArt(a,step){
 }
 function bindStudio(){
  $('recallCars').onclick=()=>send({type:'recall'})
- $('floorSwitch').onclick=()=>{if(me?.racing)toast('Bajá del auto antes de salir.');else if(!draft&&ready)walkExit()}
+ $('roomList').onbeforetoggle=e=>{if(e.newState==='open')placeMenu($('locationMenu'),$('roomList'))}
+ $('roomList').onclick=()=>$('roomList').hidePopover()
  $('door').onclick=()=>send({type:'lock'})
- $('build').onclick=()=>window.Nexo?.edit('build')
- $('manageOffice').onclick=()=>window.Nexo?.edit('manage')
- $('decorate').onclick=()=>window.Nexo?.edit('decorate')
 }
 function endBuild(){
  if(!draft)return

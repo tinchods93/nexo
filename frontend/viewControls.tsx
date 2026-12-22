@@ -100,6 +100,7 @@ class View {
   map.addEventListener('lostpointercapture',finish,opts)
   const reset=()=>{this.hand=this.space=false;this.drag=undefined;this.sync()}
   window.addEventListener('keydown',e=>{
+   if(document.querySelector('.nxPop:popover-open'))return
    if((e.target as HTMLElement).matches('input,textarea,select,[contenteditable]')||e.ctrlKey||e.altKey||e.metaKey)return
    if(e.key==='Escape'&&(this.hand||this.space||this.drag)){reset();e.stopImmediatePropagation()}
    else if(e.code==='Space'&&(map.matches(':hover')||!(e.target as HTMLElement).matches('button'))){
@@ -117,11 +118,11 @@ class View {
   }
  }
 }
-export function ViewControls({zone,clear}:{zone:number;clear:()=>void}){
+export function ViewControls({zone,clear,request}:{zone:number;request?:number;clear:()=>void}){
  const [,refresh]=useState(0)
  const [view]=useState(()=>new View(document.getElementById('map')!,()=>refresh(n=>n+1)))
  useLayoutEffect(()=>view.bind(),[view])
- useLayoutEffect(()=>view.focus(),[view,zone])
+ useLayoutEffect(()=>view.focus(),[view,zone,request])
  return createPortal(<div className="mapTools" onMouseDown={e=>e.preventDefault()} role="group" aria-label="Vista del plano">
   <button aria-label="Mover plano" title="Mover plano · También podés mantener Espacio y arrastrar" aria-pressed={view.hand||view.space} onClick={()=>{view.hand=!view.hand;view.sync()}}><Icon name="hand"/></button>
   <span/>

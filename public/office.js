@@ -446,6 +446,7 @@ window.onkeydown=e=>{
  if(!me)return
  if(draft||document.querySelector('#account dialog[open]'))return
  if(e.target.closest?.('#account')&&e.key!=='Escape')return
+ if(e.key==='Escape'&&document.querySelector('.nxPop:popover-open'))return
  if(e.key==='Escape'&&screen==='account'){show('');return}
  if(e.key==='Escape'&&freeView){followPlayer();return}
  if(e.key==='Escape'){if(pickerTarget)hidePicker(true);else show('');return}
@@ -453,7 +454,7 @@ window.onkeydown=e=>{
  if(e.target.isContentEditable||e.target.matches('input,textarea,select')||e.metaKey||e.ctrlKey||e.altKey)return
  const k=e.key.toLowerCase()
  if(e.code==='Space'&&ready&&me.car&&me.carDesign==='delorean'&&!crossing){
-  if(document.querySelector('#carDesigns:popover-open')||e.target.closest('button:focus-visible')&&!e.target.closest('#actions'))return
+  if(document.querySelector('.nxPop:popover-open')||e.target.closest('button:focus-visible')&&!e.target.closest('#actions'))return
   e.preventDefault()
   if(!e.repeat)send({type:'carHover',id:me.car})
   return
@@ -523,6 +524,7 @@ function draw(now){
  const camera=freeView||me
  const left=view?.left??offset(width,w,camera?.x??288),top=view?.top??offset(height,h,camera?.y??162)
  const style='width:'+Math.round(width*sc)+'px;height:'+Math.round(height*sc)+'px;left:'+left+'px;top:'+top+'px'
+  +(view?';--editor-cut:'+Math.max(0,Math.round(height*sc)+top-h)+'px':'')
  if(style!==world.dataset.layout){world.style.cssText=style;world.dataset.layout=style}
  const actors=[]
  if(!draft&&me)for(const c of parkedCars)actors.push({id:'car:'+c.id,x:c.x,y:c.y,
@@ -590,7 +592,17 @@ openLobby().catch(()=>fail('No se pudo cargar el acceso a Nexo.','retry'))
 window.addEventListener('beforeunload',e=>{if(draft&&window.Nexo?.dirty){e.preventDefault();e.returnValue=true}})
 
 
+function placeMenu(button,panel){
+ requestAnimationFrame(()=>{
+  if(!panel.matches(':popover-open'))return
+  const r=button.getBoundingClientRect()
+  panel.style.left=Math.max(6,Math.min(innerWidth-panel.offsetWidth-6,r.left))+'px'
+  panel.style.top=Math.max(6,r.bottom+panel.offsetHeight+10>innerHeight?r.top-panel.offsetHeight-10:r.bottom+9)+'px'
+ })
+}
+window.addEventListener('resize',()=>document.querySelectorAll('.nxPop:popover-open').forEach(p=>p.hidePopover()))
 window.nexoBridge={
+ placeMenu,travel,get exitName(){return exitName},
  get messages(){return messages.filter(m=>thread(m)===channel)},openPicker,reactTo,
  get stations(){return stations},get mine(){return mine},get preview(){return localPreview},get user(){return me},get auth(){return accessState},get admin(){return editor},get roster(){return directory},
  get track(){return track},get library(){return catalog},get destinations(){return destinations},get names(){return gates},
