@@ -126,7 +126,9 @@ const palettes=[
 ]
 const skins=[['#da805e','#f9a777','#ffd095','#f58476'],['#a94c36','#d77f56','#ed9967','#c4554c'],['#713342','#90493c','#b16a4c','#833946'],['#d48074','#ffb2a2','#ffdbc0','#f58886']]
 const shades=['#b490ff','#ffcd96','#88dcef','#98ebbe','#fda6d1','#ffda77','#9fbaff','#70e0e8','#e7b5ff','#ffa9a0','#afd8ff','#cff891']
-function sprite(id,x,y,step=0,dir='down',scale=1){
+// Los primeros seis colores mantienen el orden de las bufandas guardadas.
+const outfitColors=['','#8562ee','#23a99e','#4285e8','#e85682','#eb862d','#668f32','#f1eada','#484967']
+function sprite(id,x,y,step=0,dir='down',scale=1,outfit={}){
  const [d,s,f,blush]=skins[[0,3,1,2,0,1,3,2,3,1,2,0][id]]
  let [a,b,c,m,n,l]=palettes[id],p={k:'#191933',a,b,c,d,s,f,p:blush,m,n,l,w:'#fff4d8',j:'#3f4063'}
  g.save();g.translate(Math.round(x),Math.round(y));g.scale(scale,scale)
@@ -134,18 +136,46 @@ function sprite(id,x,y,step=0,dir='down',scale=1){
  let back=dir==='up', side=dir==='left'||dir==='right'
  function row(lines,y){lines.forEach((line,j)=>[...line].forEach((k,i)=>{if(p[k])r(i-8,y+j,1,1,p[k])}))}
  for(let i of [-1,1]){let t=i*step;box(i*3-2,-5+Math.min(t,0),5,6+Math.min(t,0),'#353450');r(i*3-1,-1+Math.min(t*2,0),3,1,cream)}
+ const shirt=outfitColors[outfit.shirt]
+ if(shirt){
+  p.m=shirt
+  p.n='color-mix(in srgb,'+shirt+' 62%, white)'
+  p.l='color-mix(in srgb,'+shirt+' 58%, #14142c)'
+ }
  let dy=step?1:0
  row(['    kkllllkk    ','   kmmnnnnmmk   ','  knmmmlmmmnmk  ','  kmmmmlmmmmmk  ','  klkmmnmmklmk  ','  kdkmmnmmkddk  ','  ksklllllksk   ','   kkkkkkkkkk   '],-12-dy)
- if(back)r(-3,-10-dy,6,4,l)
+ if(back)r(-3,-10-dy,6,4,p.l)
  let top=-24-dy
  row(heads[id%3],top)
+ const scarf=outfitColors[outfit.scarf],glasses=outfitColors[outfit.glasses]
+ if(scarf){
+  box(-6,-13-dy,12,4,scarf)
+  r(3,-10-dy,3,4,scarf)
+ }
  if(back){r(-6,top+6,12,7,c);r(-5,top+6,10,3,a);r(-4,top+13,8,1,p.k)}
  else if(side){r(-6,top+6,7,6,c);r(-3,top+9,3,3,p.f);r(1,top+9,5,3,p.f);r(4,top+9,1,2,p.k)}
  if(id%3===0){r(-7,top+1,14,3,m);r(-5,top,10,2,n);r(-3,top+2,4,1,'#d6a4ff');r(side?0:-7,top+4,10,1,l)}
  if(id%3===2){r(-7,top+2,1,7,n);r(6,top+2,1,7,n);r(-8,top+7,2,5,m);r(6,top+7,2,5,m)}
+ if(glasses&&!back){
+  for(const i of side?[2]:[-6,1]){
+   r(i,top+8,5,4,p.k);r(i+1,top+9,3,2,glasses);r(i+1,top+9,1,1,'white')
+  }
+  r(side?-2:-1,top+9,side?4:2,1,p.k)
+ }
  g.restore()
 }
-function portrait(id,clear=false){
+// Evita codificar de nuevo cada retrato al actualizar el equipo o el perfil.
+const portraitCache=new Map()
+function portrait(id,clear=false,outfit={},dir='down'){
+ const key=[id,clear,dir,outfit.shirt||0,outfit.scarf||0,outfit.glasses||0].join(':')
+ if(portraitCache.has(key))return portraitCache.get(key)
  let p=document.createElement('canvas'),old=g;p.width=32;p.height=32;g=p.getContext('2d')
- if(!clear)r(0,0,32,32,shades[id]);sprite(id,16,29);g=old;return p.toDataURL()
+ try{
+  if(!clear)r(0,0,32,32,shades[id])
+  sprite(id,16,29,0,dir,1,outfit)
+ }finally{g=old}
+ const url=p.toDataURL()
+ if(portraitCache.size>=96)portraitCache.delete(portraitCache.keys().next().value)
+ portraitCache.set(key,url)
+ return url
 }

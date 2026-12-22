@@ -35,6 +35,10 @@ export function resize(d:Draft,w:number,h:number,dx=0,dy=0){
  }
  d.closedDoors=d.closedDoors.map(dest)
  d.trackDoors=d.trackDoors.map(dest)
+ for(const a of d.pictures||[]){
+  a.x+=dx*32;a.y+=dy*32
+  assert(P.pictureFits(a,to,d.floor,d.cells,d.areas,d.spaces,null,b.user.id),'Mové las imágenes antes de recortar el salón.')
+ }
  d.mover.dx+=dx;d.mover.dy+=dy;d.size=to
  assert(d.items.every((c,i)=>!c||P.span(i,P.part(c,b.library)!,to)),'Un mueble quedaría afuera.')
 }

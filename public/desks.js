@@ -71,7 +71,6 @@ function deskEvent(m){
  if(m.type==='directory'&&draft)ownerOptions()
  if(m.type==='desks'){
   for(const a of people.values())if(a.floor===me.floor)a.desk=stations.find(s=>s.id===a.id)?.seat??null
-  if(screen==='account')deskMenu()
   if(draft)ownerOptions()
  }
 }

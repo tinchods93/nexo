@@ -94,7 +94,7 @@ async function connect(){
    $('shareTitle').textContent=online?'Invitar':'Invitar por red local';$('copy').textContent=copyLabel()
    if(invitation&&!online)document.getElementById('remotePanel').href='http://127.0.0.1:'+(Number(location.port)+1)+'/'
    $('invite').hidden=!invitation;$('url').value=invitation
-   $('portrait').src=avatars[me.look];$('myName').textContent=me.name
+   $('portrait').src=portrait(me.look,false,me);$('myName').textContent=me.name
    if(document.body.classList.contains('joining'))document.body.classList.add('launching')
    document.body.classList.remove('joining')
    $('error').hidden=true;connection('En línea')

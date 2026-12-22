@@ -1,4 +1,4 @@
-const limits={monitor:5,chair:4,wood:4,plant:4,extra:6,rug:5,tint:6,scarf:7}
+const limits={monitor:5,chair:4,wood:4,plant:4,extra:6,rug:5,tint:6,scarf:9,shirt:9,glasses:9}
 function styleOf(input){
  const result={}
  for(const [key,max] of Object.entries(limits)){
@@ -19,7 +19,8 @@ export function puestos({profiles=[],records=[],users,send,room,isDesk,save,noti
  function locate(p){
   const rec=data(p.id)
   p.desk=rec.room===p.floor?rec.seat:null
-  p.tint=rec.style.tint??p.tint;p.scarf=rec.style.scarf??0
+  p.tint=rec.style.tint??p.tint
+  for(const key of ['shirt','scarf','glasses'])p[key]=rec.style[key]??0
  }
  function join(p){
   names.set(p.id,p.name)
@@ -43,7 +44,7 @@ export function puestos({profiles=[],records=[],users,send,room,isDesk,save,noti
   for(const [id,r] of changes)seats.set(id,r)
   for(const {person:p} of users.values())locate(p)
   for(const {person:p,ws,editor} of users.values()){
-   send(ws,{type:'desks',scarves:Object.fromEntries([...users].filter(([,u])=>u.person.floor===p.floor).map(([id,u])=>[id,u.person.scarf])),...state(p),...(editor?{directory:directory()}:{})})
+   send(ws,{type:'desks',outfits:Object.fromEntries([...users].filter(([,u])=>u.person.floor===p.floor).map(([id,u])=>[id,{shirt:u.person.shirt,scarf:u.person.scarf,glasses:u.person.glasses}])),...state(p),...(editor?{directory:directory()}:{})})
   }
  }
  // Una zona de escritorio contiene un único anclaje. La asignación viaja con el plano.

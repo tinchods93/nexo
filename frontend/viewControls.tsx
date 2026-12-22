@@ -2,7 +2,8 @@ import {useLayoutEffect,useState} from 'react'
 import {createPortal} from 'react-dom'
 import {bridge as b} from './bridge'
 
-const limit=6,toolbar=56
+const limit=6
+const toolbar=()=>document.body.classList.contains('decorating')?0:56
 const clamp=(n:number,max:number)=>Math.max(0,Math.min(n,max))
 const paths={
  hand:'M7 12V6a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-6a1.5 1.5 0 0 1 3 0v7-4a1.5 1.5 0 0 1 3 0v7a7 7 0 0 1-7 7c-3 0-4-1-6-4l-3-5c-1-2 1-3 2-2l2 2Z',
@@ -26,7 +27,7 @@ class View {
  drag?:{id:number;x:number;y:number}
  constructor(readonly map:HTMLElement,readonly update:()=>void){}
  layout=(w:number,mapHeight:number,width:number,height:number)=>{
-  const h=Math.max(1,mapHeight-toolbar)
+  const h=Math.max(1,mapHeight-toolbar())
   const fit=Math.max(.01,Math.min((w-36)/width,(h-16)/height))
   this.baseWidth=width*fit;this.baseHeight=height*fit
   const sc=fit*this.zoom
@@ -40,7 +41,7 @@ class View {
   const a=b.focusArea
   this.hand=false
   this.x=a?.x??.5;this.y=a?.y??.5
-  this.zoom=a?Math.max(1,Math.min(2.25,.83/a.w,.82/a.h)):1
+  this.zoom=a?Math.max(1,Math.min(toolbar()?2.25:3.6,.83/a.w,.82/a.h)):1
   this.sync()
  }
  scale(factor:number,e?:WheelEvent){
@@ -50,7 +51,7 @@ class View {
    const r=this.map.getBoundingClientRect()
    const delta=1/this.zoom-1/next
    this.x+=(e.clientX-r.left-r.width/2)*delta/this.baseWidth
-   this.y+=(e.clientY-r.top-(r.height-toolbar)/2)*delta/this.baseHeight
+   this.y+=(e.clientY-r.top-(r.height-toolbar())/2)*delta/this.baseHeight
   }
   this.zoom=next
   if(next===1){this.x=this.y=.5;this.hand=false}
@@ -99,6 +100,7 @@ class View {
   map.addEventListener('lostpointercapture',finish,opts)
   const reset=()=>{this.hand=this.space=false;this.drag=undefined;this.sync()}
   window.addEventListener('keydown',e=>{
+   if(document.querySelector('.nxPop:popover-open'))return
    if((e.target as HTMLElement).matches('input,textarea,select,[contenteditable]')||e.ctrlKey||e.altKey||e.metaKey)return
    if(e.key==='Escape'&&(this.hand||this.space||this.drag)){reset();e.stopImmediatePropagation()}
    else if(e.code==='Space'&&(map.matches(':hover')||!(e.target as HTMLElement).matches('button'))){
@@ -116,11 +118,11 @@ class View {
   }
  }
 }
-export function ViewControls({zone,clear}:{zone:number;clear:()=>void}){
+export function ViewControls({zone,clear,request}:{zone:number;request?:number;clear:()=>void}){
  const [,refresh]=useState(0)
  const [view]=useState(()=>new View(document.getElementById('map')!,()=>refresh(n=>n+1)))
  useLayoutEffect(()=>view.bind(),[view])
- useLayoutEffect(()=>view.focus(),[view,zone])
+ useLayoutEffect(()=>view.focus(),[view,zone,request])
  return createPortal(<div className="mapTools" onMouseDown={e=>e.preventDefault()} role="group" aria-label="Vista del plano">
   <button aria-label="Mover plano" title="Mover plano · También podés mantener Espacio y arrastrar" aria-pressed={view.hand||view.space} onClick={()=>{view.hand=!view.hand;view.sync()}}><Icon name="hand"/></button>
   <span/>

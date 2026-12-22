@@ -1,3 +1,4 @@
+import {validatePictures} from './pictures.mjs'
 import {fleet} from './fleet.mjs'
 import {authorize,metadata,initial,updateRights,effective,labels} from './permissions.mjs'
 import {returnAccess,mayReturn,resolveReturn,portalList,installPortals,verifyPortals,exits} from './portals.mjs'
@@ -45,7 +46,7 @@ function sameDecoration(a,b){
  return same(a.cells,b.cells)&&same(layer(a.items),layer(b.items))&&same(layer(a.tiles),layer(b.tiles))
   &&same(a.details||{},b.details||{})
 }
-export function social({users,send,syncChat,planFile,saved,persist,profiles,records,catalog=()=>new Map()}){
+export function social({art,users,send,syncChat,planFile,saved,persist,profiles,records,catalog=()=>new Map()}){
  let world={next:2,rooms:{0:newRoom(0,null),1:newRoom(1,0)}}
  if(!saved&&!persist&&planFile&&existsSync(planFile))saved=JSON.parse(readFileSync(planFile,'utf8'))
  if(saved){
@@ -63,6 +64,7 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
  const review=new Set(report.review.map(r=>r.room))
  if(report.review.length)console.warn('Puestos para revisar antes de editar:',report.review.length)
  let policy=world.rooms[0].policy??initial()
+ for(const [role,defaults] of Object.entries(initial().roles))policy.roles[role].upload??=defaults.upload
  const role=p=>users.get(p.id)?.editor?'Admin':policy.members[p.id]?.role||'Miembro'
  const nav=navigation(()=>world,(p,r,tile)=>!r.portals||r.portals.some(a=>a.tiles[0]===tile&&a.roles.includes(role(p))),(p,r)=>mayReturn(r,role(p)))
  const destinations=(p,admin)=>{
@@ -152,7 +154,7 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
   const r=room(p)
   const d=Plan.of(r)
   const spaces=Object.fromEntries(Object.entries(r.spaces||{}).map(([key,s])=>[key,{...s,ownerName:s.owner?seats.directory().find(a=>a.id===s.owner)?.name:null}]))
-  return {cars:vehicles.parked(r.id),spaces,operation:r.operation,format:r.format||1,details:r.details||{},track:!!r.track,size:{w:d.w,h:d.h,start:d.start},meetings:r.meetings,cells:r.cells,areas:r.areas,tiles:r.tiles||null,items:r.items||null,rev:r.rev,roomName:r.name,locks:locks(p),...connections(p)}
+  return {pictures:r.pictures||[],cars:vehicles.parked(r.id),spaces,operation:r.operation,format:r.format||1,details:r.details||{},track:!!r.track,size:{w:d.w,h:d.h,start:d.start},meetings:r.meetings,cells:r.cells,areas:r.areas,tiles:r.tiles||null,items:r.items||null,rev:r.rev,roomName:r.name,locks:locks(p),...connections(p)}
  }
  function arrived(p){
   for(const u of users.values()){
@@ -184,7 +186,7 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
   }
  }
  function announce(p){
-  local(p,{type:'presence',id:p.id,mic:p.mic,cast:p.cast,look:p.look,desk:p.desk,tint:p.tint,scarf:p.scarf,sitting:p.sitting??null,car:p.car??null,carDir:p.car?p.dir:undefined,carDesign:p.carDesign??null,hovering:!!p.hovering,racing:!!p.racing,checkpoint:p.checkpoint||0,lap:p.lap||null})
+  local(p,{type:'presence',id:p.id,mic:p.mic,cast:p.cast,look:p.look,desk:p.desk,tint:p.tint,scarf:p.scarf,shirt:p.shirt,glasses:p.glasses,sitting:p.sitting??null,car:p.car??null,carDir:p.car?p.dir:undefined,carDesign:p.carDesign??null,hovering:!!p.hovering,racing:!!p.racing,checkpoint:p.checkpoint||0,lap:p.lap||null})
  }
  function release(p){
   p.sitting=null;p.racing=false;p.checkpoint=0;p.lap=null;delete p.started
@@ -400,6 +402,7 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
   }
   let changes
   try{
+   edit.pictures=validatePictures(r,edit,m.pictures,s,p.id,rights,art)
    verifyPortals(copy,edit,s,catalog(),affected)
    edit.details=metadata(m.details,edit,catalog())
    if(!host)authorize(m.portals?{...r,cells:r.cells.map(v=>v>=60?v%10:v)}:r,edit,s,p.id,effective(policy,p.id,false),catalog(),removed)
@@ -418,12 +421,16 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
   if(persist){
    publishing=!live
    if(live&&!onlySpaces)decorating=edit
-   return persist(copy,changes,p,r.id).then(apply).finally(()=>{publishing=false;decorating=null})
+   const save=()=>persist(copy,changes,p,r.id)
+   return (art?art.commit(world,copy,save):save()).then(apply).finally(()=>{publishing=false;decorating=null})
   }
-  if(planFile)try{
+  function saveFile(){
+   if(!planFile)return
    writeFileSync(planFile+'.tmp',JSON.stringify(copy))
    renameSync(planFile+'.tmp',planFile)
-  }catch{return notice(p,'No se pudo guardar en disco.')}
+  }
+  try{if(art)art.commit(world,copy,saveFile);else saveFile()}
+  catch{return notice(p,'No se pudo guardar en disco.')}
   apply()
   function apply(){
    world=copy
@@ -519,5 +526,6 @@ export function social({users,send,syncChat,planFile,saved,persist,profiles,reco
   }
  }
  const keysFor=locks
- return {disconnect(p){vehicles.park(p);leave(p)},spawn,inUse:code=>Object.values(world.rooms).some(r=>r.items?.includes(code)||r.tiles?.includes(code)),permits,rename:seats.rename,near,allowed,inside,join,moved,zone,handle,routes,leave,view,local,locked:(x,y)=>!!locks({floor:0})[zone({x,y,floor:0})]}
+ const myPictures=p=>Object.values(world.rooms).flatMap(r=>(r.pictures||[]).filter(a=>a.author===p.id))
+ return {myPictures,pictureRoom:room,disconnect(p){vehicles.park(p);leave(p)},spawn,inUse:code=>Object.values(world.rooms).some(r=>r.items?.includes(code)||r.tiles?.includes(code)),permits,rename:seats.rename,near,allowed,inside,join,moved,zone,handle,routes,leave,view,local,locked:(x,y)=>!!locks({floor:0})[zone({x,y,floor:0})]}
 }

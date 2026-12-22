@@ -145,9 +145,11 @@ function show(next){
   endBuild()
  }
  hidePicker()
+ if(screen==='account'&&next!=='account')window.Nexo?.closeProfile()
  keys={};screen=next
+ $('profile').setAttribute('aria-expanded',String(next==='account'))
  $('reactBox').hidden=true
- document.querySelector('aside').hidden=!next
+ document.querySelector('aside').hidden=!next||next==='account'
  for(const [id,page] of Object.entries({members:'team',talk:'chat',account:'account',share:'share',builder:'builder'}))$(id).hidden=next!==page
  $('title').textContent=({team:'Equipo',chat:'Chat',account:'Mi perfil',share:'Invitar',builder:'Constructor'})[next]||''
  $('team').classList.toggle('active',next==='team')
@@ -158,26 +160,20 @@ function show(next){
 for(const [id,page] of Object.entries({team:'team',chat:'chat',profile:'account',invite:'share',close:''})){
  $(id).onclick=()=>show(screen===page?'':page)
 }
+document.addEventListener('pointerdown',e=>{
+ if(screen==='account'&&!e.target.closest('#account,#profile'))show('')
+},true)
 const copyLabel=()=>invitation.startsWith('https://')?'Copiar enlace':'Copiar enlace LAN'
 $('url').onclick=()=>$('url').select()
 $('copy').onclick=async()=>{
  try{await navigator.clipboard.writeText(invitation);$('copy').textContent='¡Copiado!';setTimeout(()=>$('copy').textContent=copyLabel(),2000)}
  catch{$('url').select();$('copy').textContent='Presioná Ctrl + C'}
 }
-function dot(status){const d=el('span','dot');d.style.color=tones[status];return d}
 function refresh(){
  if(!me)return
  $('count').textContent=people.size
  if(screen==='team')window.Nexo?.people()
- if(screen==='account'){
-  customize()
-  $('identity').replaceChildren(image(me.look),el('b','',me.name))
-  $('states').replaceChildren()
-  statuses.forEach((s,i)=>{
-   const b=button(s,null,()=>send({type:'status',status:i}));b.prepend(dot(i))
-   b.setAttribute('aria-pressed',i===me.status);$('states').append(b)
-  })
- }
+ if(screen==='account')deskMenu()
  if(screen==='chat')chatInfo()
 }
 const thread=m=>m.channel===me.id?m.id:m.channel
@@ -448,14 +444,17 @@ function scale(factor){zoom=factor?Math.min(3.5,Math.max(modular()&&!me.floor ? 
 $('plus').onclick=()=>scale(1.2);$('minus').onclick=()=>scale(1/1.2);$('center').onclick=()=>freeView?followPlayer():scale(0)
 window.onkeydown=e=>{
  if(!me)return
- if(draft)return
+ if(draft||document.querySelector('#account dialog[open]'))return
+ if(e.target.closest?.('#account')&&e.key!=='Escape')return
+ if(e.key==='Escape'&&document.querySelector('.nxPop:popover-open'))return
+ if(e.key==='Escape'&&screen==='account'){show('');return}
  if(e.key==='Escape'&&freeView){followPlayer();return}
  if(e.key==='Escape'){if(pickerTarget)hidePicker(true);else show('');return}
  if(pickerTarget||draft)return
  if(e.target.isContentEditable||e.target.matches('input,textarea,select')||e.metaKey||e.ctrlKey||e.altKey)return
  const k=e.key.toLowerCase()
  if(e.code==='Space'&&ready&&me.car&&me.carDesign==='delorean'&&!crossing){
-  if(document.querySelector('#carDesigns:popover-open')||e.target.closest('button:focus-visible')&&!e.target.closest('#actions'))return
+  if(document.querySelector('.nxPop:popover-open')||e.target.closest('button:focus-visible')&&!e.target.closest('#actions'))return
   e.preventDefault()
   if(!e.repeat)send({type:'carHover',id:me.car})
   return
@@ -525,6 +524,7 @@ function draw(now){
  const camera=freeView||me
  const left=view?.left??offset(width,w,camera?.x??288),top=view?.top??offset(height,h,camera?.y??162)
  const style='width:'+Math.round(width*sc)+'px;height:'+Math.round(height*sc)+'px;left:'+left+'px;top:'+top+'px'
+  +(view?';--editor-cut:'+Math.max(0,Math.round(height*sc)+top-h)+'px':'')
  if(style!==world.dataset.layout){world.style.cssText=style;world.dataset.layout=style}
  const actors=[]
  if(!draft&&me)for(const c of parkedCars)actors.push({id:'car:'+c.id,x:c.x,y:c.y,
@@ -535,8 +535,8 @@ function draw(now){
   const flight=flightFrame(a,dt,now)
   if(a.car&&step&&!flight)addTrail(actors,a,step)
   const seat=seatSpots.get(a.sitting),{x,y}=seat||a
-  const frame=a.car?['car',a.carDesign,a.look,a.dir,flight?0:step,flight].join('-'):[a.look,step,a.dir,a.scarf||0,seat?.key,seat?.color,seat&&blocked.has(a.sitting-roomShape.w)].join('-')
-  actors.push({id:a.id,x:Math.round(x),y:Math.round(y),frame,art:()=>a.car?carArt(a.look,a.dir,flight?0:step,a.carDesign,flight):avatarArt(a,step)})
+  const frame=a.car?['car',a.carDesign,a.look,a.shirt,a.glasses,a.scarf,a.dir,flight?0:step,flight].join('-'):[a.look,step,a.dir,a.scarf||0,a.shirt||0,a.glasses||0,seat?.key,seat?.color,seat&&blocked.has(a.sitting-roomShape.w)].join('-')
+  actors.push({id:a.id,x:Math.round(x),y:Math.round(y),frame,art:()=>a.car?carArt(a.look,a.dir,flight?0:step,a.carDesign,flight,a):avatarArt(a,step)})
   if(a===me&&a.tag.lastChild.textContent!==(a.car?a.name:'Vos'))a.tag.lastChild.textContent=a.car?a.name:'Vos'
   a.tag.style.left=x/width*100+'%';a.tag.style.top=(y-(a.car?31+Math.min(5,flight):29))/height*100+'%'
   if(!a.bubble.hidden){
@@ -546,6 +546,7 @@ function draw(now){
   }
  }
  return {width,height,actors,left,top,sc,w,h,room:me?.floor,stamp:paintVersion,zone:me?roomOf(me):0,
+  pictures:draft?draftPictures:pictures,
   aiming:target&&me?.path.length?target:null,hover,selected,highlight,footprint,ghost,valid:previewValid,editing:!!draft,
   background:sceneArt,shade:()=>bitmap(width,height,shadeMeetings)}
 }
@@ -591,13 +592,25 @@ openLobby().catch(()=>fail('No se pudo cargar el acceso a Nexo.','retry'))
 window.addEventListener('beforeunload',e=>{if(draft&&window.Nexo?.dirty){e.preventDefault();e.returnValue=true}})
 
 
+function placeMenu(button,panel){
+ requestAnimationFrame(()=>{
+  if(!panel.matches(':popover-open'))return
+  const r=button.getBoundingClientRect()
+  panel.style.left=Math.max(6,Math.min(innerWidth-panel.offsetWidth-6,r.left))+'px'
+  panel.style.top=Math.max(6,r.bottom+panel.offsetHeight+10>innerHeight?r.top-panel.offsetHeight-10:r.bottom+9)+'px'
+ })
+}
+window.addEventListener('resize',()=>document.querySelectorAll('.nxPop:popover-open').forEach(p=>p.hidePopover()))
 window.nexoBridge={
+ placeMenu,travel,get exitName(){return exitName},
  get messages(){return messages.filter(m=>thread(m)===channel)},openPicker,reactTo,
  get stations(){return stations},get mine(){return mine},get preview(){return localPreview},get user(){return me},get auth(){return accessState},get admin(){return editor},get roster(){return directory},
  get track(){return track},get library(){return catalog},get destinations(){return destinations},get names(){return gates},
  get editing(){return !!draft},get online(){return ready},
  get team(){return [...people.values()]},get model(){return {cells,items,areas,spaces,roomShape,roomName}},
- get seat(){return reservation},get controls(){return {avatars,statuses,tones,tints,palette,grounds}},
+ avatar:(a,clear=false,dir='down')=>portrait(a.look,clear,a,dir),
+ get canRename(){return !!auth},
+ get seat(){return reservation},get controls(){return {avatars,statuses,tones,tints,palette,grounds,outfitColors,shades}},
  get panel(){return screen},get plan(){return Plan},get kits(){return kits},
  openDraft,toDraft,snapshot,previewPiece,bitmap,
  hover(i,valid,tiles=[],preview){hover=i;previewValid=valid;footprint=tiles;ghost=preview},
