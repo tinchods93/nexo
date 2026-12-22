@@ -213,7 +213,7 @@ export async function office({preview=false,port=4780,lan=false,invite=secret(),
     if(!Number.isFinite(m.x)||!Number.isFinite(m.y))return
     const distance=Math.hypot(p.x-m.x,p.y-m.y)
     const racing=p.car&&p.racing
-    user.credit=Math.min(racing?90:60,user.credit+(now-user.lastMove)*(racing ? .46:p.car ? .30:.135))
+    user.credit=Math.min(racing?90:60,user.credit+(now-user.lastMove)*(racing ? .35:p.car ? .30:.135))
     user.lastMove=now
     if(m.floor!==undefined&&m.floor!==p.floor)return
     let clear=distance<=user.credit&&space.inside(p,m.x,m.y)&&space.allowed(p,m.x,m.y)

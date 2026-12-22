@@ -22,7 +22,7 @@ export function chassis(){
    a.braking=slide||gas*forward<-4
    if(slide)forward=approach(forward,0,h*158)
    else if(a.braking)forward=approach(forward,0,h*620)
-   else if(gas)forward=approach(forward,gas>0?408:-116,h*(gas>0?448:220))
+   else if(gas)forward=approach(forward,gas>0?313:-116,h*(gas>0?448:220))
    else forward=approach(forward,0,h*(48+Math.abs(forward)*.30))
    // Adherencia limitada: al cruzar el auto conserva inercia lateral.
    lateral=approach(lateral,0,h*(slide?130:760))
