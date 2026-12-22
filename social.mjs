@@ -154,7 +154,7 @@ export function social({art,users,send,syncChat,planFile,saved,persist,profiles,
   const r=room(p)
   const d=Plan.of(r)
   const spaces=Object.fromEntries(Object.entries(r.spaces||{}).map(([key,s])=>[key,{...s,ownerName:s.owner?seats.directory().find(a=>a.id===s.owner)?.name:null}]))
-  return {pictures:r.pictures||[],cars:vehicles.parked(r.id),spaces,operation:r.operation,format:r.format||1,details:r.details||{},track:!!r.track,size:{w:d.w,h:d.h,start:d.start},meetings:r.meetings,cells:r.cells,areas:r.areas,tiles:r.tiles||null,items:r.items||null,rev:r.rev,roomName:r.name,locks:locks(p),...connections(p)}
+  return {pictures:r.pictures||[],cars:vehicles.parked(r.id),...vehicles.status(r.id),spaces,operation:r.operation,format:r.format||1,details:r.details||{},track:!!r.track,size:{w:d.w,h:d.h,start:d.start},meetings:r.meetings,cells:r.cells,areas:r.areas,tiles:r.tiles||null,items:r.items||null,rev:r.rev,roomName:r.name,locks:locks(p),...connections(p)}
  }
  function arrived(p){
   for(const u of users.values()){
@@ -210,10 +210,9 @@ export function social({art,users,send,syncChat,planFile,saved,persist,profiles,
  function moved(p,old,changed=true){
   if(changed&&p.sitting!=null){p.sitting=null;announce(p)}
   if(p.racing&&room(p).track){
-   const {W,H}=Plan.pixels(shape(p))
-   const targets=[[65,H-91],[65,106],[W-65,106],[W-65,H-91],[W/2,H-91]]
+   const {targets,radius}=Plan.circuit(shape(p))
    const [x,y]=targets[p.checkpoint]
-   if(Math.hypot(p.x-x,p.y-y)<31){
+   if(Math.hypot(p.x-x,p.y-y)<=radius+5){
     if(++p.checkpoint===targets.length){
      p.lap=Date.now()-p.started;p.racing=false;p.checkpoint=0;delete p.started
     }
@@ -377,7 +376,7 @@ export function social({art,users,send,syncChat,planFile,saved,persist,profiles,
    try{deleteRoom(copy,edit,m.deleteRoom,removed,affected)}
    catch(e){return notice(p,e.message)}
   }
-  if(vehicles.drivingFrom(removed))return notice(p,'Todavía hay autos de esa cochera en uso.')
+  if(vehicles.drivingFrom(removed))return notice(p,'Todavía hay autos de ese circuito en uso.')
   if([...removed].some(id=>review.has(id)))return notice(p,'Hay reservas pendientes de revisión.')
   if([...removed].some(id=>Object.values(world.rooms[id].spaces||{}).some(s=>s.owner)))return notice(p,'Liberá las asignaciones de los salones afectados antes de borrar.')
   if([...users.values()].some(u=>removed.has(u.person.floor)))return notice(p,'Todavía hay personas dentro del salón que querés quitar.')
@@ -474,8 +473,9 @@ export function social({art,users,send,syncChat,planFile,saved,persist,profiles,
   if(publishing&&['floor','media','lock'].includes(m.type))return notice(p,'Se está guardando el plano. Intentá en un momento.')
   if(m.type==='directory'&&(host||effective(policy,p.id,false).assign))return tell(p.id,{type:'directory',directory:seats.directory()})
   if(m.type==='rights'&&host)return write(p,()=>changePermissions(p,m))
-  if(['car','carDesign','carHover','recall','sit','race'].includes(m.type)&&users.get(id)?.person!==p)return
-  if(m.type==='recall')return vehicles.recall(p)
+  if(['car','carDesign','carHover','generateCar','clearCars','sit','race'].includes(m.type)&&users.get(id)?.person!==p)return
+  if(m.type==='generateCar')return vehicles.generate(p,m.design)
+  if(m.type==='clearCars')return vehicles.clearFree(p)
   if(m.type==='car')return vehicles.use(p,m.id)
   if(m.type==='carDesign'||m.type==='carHover')return vehicles.customize(p,m)
   if(m.type==='sit'){
@@ -497,7 +497,8 @@ export function social({art,users,send,syncChat,planFile,saved,persist,profiles,
    announce(p);return
   }
   if(m.type==='race'&&room(p).track&&p.car){
-   if(!p.racing&&(!Plan.road(p.x,p.y,shape(p))||Math.hypot(p.x-Plan.pixels(shape(p)).W/2,p.y-(Plan.pixels(shape(p)).H-91))>45))return notice(p,'Acercate a la línea de salida.')
+   const [x,y]=Plan.circuit(shape(p)).start
+   if(!p.racing&&(!Plan.road(p.x,p.y,shape(p))||Math.hypot(p.x-x,p.y-y)>45))return notice(p,'Acercate a la línea de salida.')
    p.racing=!p.racing;p.started=Date.now();p.lap=null;p.checkpoint=0;announce(p);return
   }
   if(m.type==='signal'){

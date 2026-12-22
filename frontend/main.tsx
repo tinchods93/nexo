@@ -2,7 +2,7 @@ import React,{useLayoutEffect} from 'react'
 import {createRoot,Root} from 'react-dom/client'
 import {bridge as b,type Draft} from './bridge'
 
-import {CarDesign,DrivingHelp,Icon,Rooms,Tools} from './navigation'
+import {Popup,CarDesign,DrivingHelp,Icon,Rooms,Tools} from './navigation'
 const roots=new Map<string,Root>()
 function mount(id:string,element:React.ReactNode){
  if(!roots.has(id))roots.set(id,createRoot(document.getElementById(id)!))
@@ -14,7 +14,7 @@ let editor:typeof import('./editor')|undefined
 let mode='build'
 let model:Draft|undefined
 let recovered:{user:string,draft:Draft}|undefined
-let lastSeat=-2,lastCar:string|undefined
+let lastBox=false,lastSeat=-2,lastCar:string|undefined
 function Chat({scroll}:{scroll:boolean}){
  useLayoutEffect(()=>{const el=document.getElementById('feed')!;if(scroll)el.scrollTop=el.scrollHeight})
  const messages=b.messages
@@ -48,28 +48,46 @@ function People(){
  </div>)}</>
 }
 const Profile=React.lazy(()=>import('./profile'))
+function Generator(){
+ const {total,free}=b.fleet,limit=b.plan.carLimit
+ const shape=b.model.roomShape,{box,W,H}=b.plan.circuit(shape)
+ return <div className="pitBar" style={{left:box.x/W*100+'%',top:(box.y+H*.12)/H*100+'%'}}>
+  {b.user.car?<span className="fleetCount">Autos · {total}/{limit}</span>:<Popup id="generateModels" title="Generar auto" trigger={<><Icon name="plus"/>Generar auto <span>{total}/{limit}</span></>}>
+   <small>{total>=limit?'Límite alcanzado. Usá un auto libre o liberá un lugar.':'Elegí un modelo para salir de boxes'}</small>
+   {Object.entries(b.plan.carDesigns).map(([design,label])=>
+    <button key={design} disabled={total>=limit} onClick={()=>b.generateCar(design)}>
+     <img src={b.carPreview(design)} alt=""/>{label}
+    </button>)}
+  </Popup>}
+  <button disabled={!free} aria-label="Eliminar autos libres" title="Eliminar los autos sin conductor de todos los salones" onClick={()=>{
+   if(confirm('¿Eliminar los autos sin conductor de todos los salones? Los que estén en uso se conservan.'))b.action({type:'clearCars'})
+  }}><Icon name="trash"/>Eliminar libres <span>{free}</span></button>
+ </div>
+}
 function Actions(){
  const me=b.user
  if(b.editing)return null
+ const circuit=b.track?b.plan.circuit(b.model.roomShape):null
  if(me.car||b.nearCar())return <>
   {me.car&&<CarDesign/>}
   <button aria-keyshortcuts="E" onClick={b.useCar}>{me.car?'Bajar':'Subir al auto'} <kbd aria-hidden="true">E</kbd></button>
   {me.car&&me.carDesign==='delorean'&&<button className="hoverCar" aria-keyshortcuts="Space" aria-pressed={!!me.hovering} onClick={()=>b.action({type:'carHover',id:me.car})}>
     <Icon name="float"/>{me.hovering?'Aterrizar':'Flotar'} <kbd aria-hidden="true">Espacio</kbd>
   </button>}
-  {me.car&&b.track&&<>
+  {me.car&&circuit&&<>
    <button className="lapAction" onClick={()=>{
-    const {W,H}=b.plan.pixels(b.model.roomShape)
-    if(!me.racing&&(!b.plan.road(me.x,me.y,b.model.roomShape)||Math.hypot(me.x-W/2,me.y-H+91)>45)){
-     b.walkTo(W/2,H-91);b.toast('En la bandera, tocá Iniciar vuelta.');return
+    const [x,y]=circuit.start
+    if(!me.racing&&(!b.plan.road(me.x,me.y,b.model.roomShape)||Math.hypot(me.x-x,me.y-y)>45)){
+     b.walkTo(x,y);b.toast('En la bandera, tocá Iniciar vuelta.');return
     }
     b.action({type:'race'})
    }}><Icon name="flag"/>{me.racing?'Cancelar vuelta':'Iniciar vuelta'}</button>
-   {(me.racing||!!me.lap)&&<span className="race-note">{me.racing?((me.checkpoint||0)+1)+'/5':((me.lap||0)/1000).toFixed(2)+' s'}</span>}
+   {(me.racing||!!me.lap)&&<span className="race-note">{me.racing?((me.checkpoint||0)+1)+'/'+circuit.targets.length:((me.lap||0)/1000).toFixed(2)+' s'}</span>}
   </>}
   {me.car&&<DrivingHelp/>}
  </>
- if(b.track)return <button onClick={()=>{const pos=b.plan.garage[0];b.walkTo(pos.x,pos.y+20)}}>Ir a la cochera</button>
+ if(circuit)return b.nearBox()?<button aria-keyshortcuts="E" onClick={()=>b.generateCar('classic')}>Generar clásico <kbd>E</kbd></button>:
+  <button onClick={()=>b.walkTo(circuit.box.x,circuit.box.y)}>Ir a boxes</button>
  if(lastSeat<0&&me.sitting==null)return null
  return <button aria-keyshortcuts="E" onClick={()=>b.sitAt(me.sitting??lastSeat)}>{me.sitting!=null?'Levantarme':'Sentarme'} <kbd aria-hidden="true">E</kbd></button>
 }
@@ -133,12 +151,13 @@ const api={
   if(b.panel==='account')api.profile()
   mount('tools',b.editing?null:<Tools change={api.edit}/>)
   mount('roomList',b.editing?null:<Rooms/>)
+  mount('generator',b.track&&!b.user.racing&&!b.editing?<Generator/>:null)
   mount('actions',<Actions/>)
  },
  seat(){
   if(!b.user||b.editing)return
-  const i=b.nearestSeat(),car=b.nearCar()
-  if(i!==lastSeat||car!==lastCar){lastSeat=i;lastCar=car;api.update()}
+  const i=b.nearestSeat(),car=b.nearCar(),box=b.nearBox()
+  if(i!==lastSeat||car!==lastCar||box!==lastBox){lastBox=box;lastSeat=i;lastCar=car;api.update()}
  }
 }
 ;(window as any).Nexo=api

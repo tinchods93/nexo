@@ -247,10 +247,46 @@ const Plan=(()=>{
   for(const [i,v] of list.entries()){const j=remap(i,from,to,dx,dy);if(j>=0)out[j]=v}
   return out
  }
- function road(x,y,d){
+ // El dibujo, los límites de la carrera y el orden de paso usan la misma línea.
+ const carLimit=15
+ let lastTrack
+ function circuit(d){
   const {W,H}=pixels(d)
-  return x>=27&&x<=W-27&&y>=67&&y<=H-51&&
-   (x<=105||x>=W-105||y<=145||y>=H-129)
+  if(lastTrack?.W===W&&lastTrack.H===H)return lastTrack
+  const scaleX=W/704,scaleY=(H-68)/384
+  const point=(x,y)=>[x*scaleX,44+(y-44)*scaleY]
+  const start=point(352,361),line=[start],targets=[]
+  function curve(a,b,c,e,x,y,gate=false){
+   const [x0,y0]=line.at(-1),[x1,y1]=point(a,b),[x2,y2]=point(c,e),[x3,y3]=point(x,y)
+   for(let i=1;i<=24;i++){
+    const t=i/24,u=1-t
+    line.push([u**3*x0+3*u*u*t*x1+3*u*t*t*x2+t**3*x3,u**3*y0+3*u*u*t*y1+3*u*t*t*y2+t**3*y3])
+   }
+   if(gate)targets.push(line.at(-1))
+  }
+  line.push(point(157,361));targets.push(line.at(-1))
+  curve(45,361,39,270,104,245,true)
+  curve(143,230,183,232,183,178)
+  curve(183,122,207,99,271,99,true)
+  line.push(point(561,99))
+  curve(673,99,670,190,583,190,true)
+  curve(530,190,476,173,476,231,true)
+  curve(476,292,620,244,620,314,true)
+  curve(620,351,585,361,524,361)
+  line.push(start);targets.push(start)
+  const [x,y]=point(333,230)
+  return lastTrack={W,H,line,targets,start,box:{x,y},radius:30*Math.min(scaleX,scaleY)}
+ }
+ function road(x,y,d){
+  const {line,radius}=circuit(d)
+  for(let i=1;i<line.length;i++){
+   const [a,b]=line[i-1],[c,e]=line[i]
+   if(x<Math.min(a,c)-radius||x>Math.max(a,c)+radius||y<Math.min(b,e)-radius||y>Math.max(b,e)+radius)continue
+   const dx=c-a,dy=e-b
+   const t=Math.max(0,Math.min(1,((x-a)*dx+(y-b)*dy)/(dx*dx+dy*dy)))
+   if((x-a-t*dx)**2+(y-b-t*dy)**2<=radius**2)return true
+  }
+  return false
  }
  // El paso alrededor de una silla sigue libre. Si ya estamos encima,
  // podemos alejarnos aunque otra persona se haya sentado recién.
@@ -259,8 +295,7 @@ const Plan=(()=>{
   return d<11**2&&d<=(p.x-seat.x)**2+(p.y-seat.y)**2&&(p.x!==x||p.y!==y)
  }
  const carDesigns={classic:'Clásico',formula:'Fórmula',buggy:'Buggy',delorean:'DeLorean',batimovil:'Batimóvil'}
- const garage=Array.from({length:4},(_,i)=>({x:148+62*i,y:195}))
- return {pictureFits,entersSeat,garage,carDesigns,modular,road,pieces,code,part,support,position,accessory,fitsTop,desk,span,cover,cleanLayers,defaults,locationId,baseNames,landing,gate,initial,initialAreas,colors,validAreas,valid,index,center,start,walk,labels,zone,near,
+ return {pictureFits,entersSeat,circuit,carLimit,carDesigns,modular,road,pieces,code,part,support,position,accessory,fitsTop,desk,span,cover,cleanLayers,defaults,locationId,baseNames,landing,gate,initial,initialAreas,colors,validAreas,valid,index,center,start,walk,labels,zone,near,
   base,shape,of,fits,limits,entry,pixels,inside,remap,reshape,width}
 })()
 if(typeof module!=='undefined')module.exports=Plan

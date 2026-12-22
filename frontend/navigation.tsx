@@ -2,6 +2,7 @@ import React,{useRef} from 'react'
 import {bridge as b} from './bridge'
 
 const paths={
+ trash:'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7',
  center:'M3 8V3h5m8 0h5v5m0 8v5h-5m-8 0H3v-5M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
  edit:'M4 16 17 3q1-1 2 0l2 2q1 1 0 2L8 20l-6 2zM15 5l4 4',
  down:'m6 9 6 6 6-6',

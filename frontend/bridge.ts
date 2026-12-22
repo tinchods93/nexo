@@ -36,7 +36,8 @@ export interface Plan {
  fits(w:number,h:number):boolean
  pixels(d:Size):{W:number;H:number}
  carDesigns:Record<string,string>
- garage:{x:number;y:number}[]
+ carLimit:number
+ circuit(d:Size):{W:number;H:number;line:number[][];targets:number[][];start:number[];box:{x:number;y:number};radius:number}
  road(x:number,y:number,d:Size):boolean
  center(i:number,d:Size):[number,number]
  index(x:number,y:number,d:Size):number
@@ -65,7 +66,7 @@ interface Bridge{
  names:Record<number,string>;plan:Plan;kits:[string,number,number[][]][];seat:{room:number;roomName:string;seat:number}
  openDraft:(mode?:string)=>Draft|undefined;toDraft:(model:Draft,focus?:number)=>void;snapshot:()=>Draft;previewPiece:(code:number)=>string
  action:(msg:object)=>boolean;toast:(msg:string)=>void;show:(panel:string)=>void;visit:(a:Member)=>void;inspect:(a:Member)=>void
- area:(a:Member)=>string;walkTo:(x:number,y:number)=>void;sitAt:(seat:number)=>void;nearestSeat:()=>number;nearCar:()=>string|undefined;useCar:()=>void;carPreview:(design:string)=>string;walkExit:()=>void;icon:(name:string)=>string
+ area:(a:Member)=>string;walkTo:(x:number,y:number)=>void;sitAt:(seat:number)=>void;nearestSeat:()=>number;nearCar:()=>string|undefined;nearBox:()=>boolean;generateCar:(design:string)=>void;fleet:{total:number;free:number};useCar:()=>void;carPreview:(design:string)=>string;walkExit:()=>void;icon:(name:string)=>string
  focusArea?:{x:number;y:number;w:number;h:number}
  editorLayout?:(w:number,h:number,width:number,height:number)=>{sc:number;left:number;top:number;h:number}
  frame:(time:number)=>any;installRace:(mod:object)=>void;hover:(i:number,valid:boolean,tiles?:number[],ghost?:Ghost)=>void

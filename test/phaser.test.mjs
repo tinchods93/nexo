@@ -119,14 +119,15 @@ test('30 cruces, sin posiciones del otro salón. Una vuelta en orden con especta
  }
  await cross(117,Plan.base)
  const c=person('Flor',false,3)
- Object.assign(a,Plan.garage[0])
- await run(a,{type:'car',id:'3-0'})
+ const course=Plan.circuit(Plan.shape(22,12))
+ Object.assign(a,course.box)
+ await run(a,{type:'generateCar',design:'classic'})
  a.x=352;a.y=361
  await run(a,{type:'race'})
  assert.equal(last('presence',c).racing,true)
  assert.equal(space.allowed(a,352,200),false)
  a.started-=1000
- for(const [x,y] of [[352,361],[65,361],[65,106],[639,106],[639,361],[352,361]]){
+ for(const [x,y] of [course.start,...course.targets]){
   assert.equal(a.racing,true);a.x=x;a.y=y;space.moved(a,0)
  }
  assert.equal(a.racing,false)
@@ -144,43 +145,86 @@ test('Conversión en copia, revisión de ambigüedades y repetición sin duplica
  assert.equal(base.rooms[1].areas[56],0)
  assert.equal(rows[0].diseno.wood,2)
 })
-test('Dos personas piden el mismo auto. Solo vuelve al quedar libre, incluso en otro salón',async()=>{
+test('Generador vacío, cupo global y solicitudes simultáneas del último auto',async()=>{
+ const {space,person,run,last}=setup()
+ const drivers=Array.from({length:16},(_,i)=>person('Piloto '+i,false,3))
+ const outside=person('Oficina',false,1)
+ const [first]=drivers,generate={type:'generateCar',design:'classic'}
+ assert.deepEqual(space.join(first).cars,[])
+ await run(outside,generate)
+ await run(first,generate)
+ assert.equal(outside.car,null);assert.equal(first.car,null)
+ const {box}=Plan.circuit(Plan.shape(22,12))
+ for(const p of drivers)Object.assign(p,box)
+ await run(first,{...generate,design:'__proto__'})
+ assert.equal(first.car,null)
+ for(const p of drivers.slice(0,14))await run(p,generate)
+ await run(first,generate)
+ await Promise.all(drivers.slice(14).map(p=>run(p,generate)))
+ assert.equal(new Set(drivers.map(p=>p.car).filter(Boolean)).size,15)
+ const denied=drivers.find(p=>!p.car)
+ assert.match(last('warning',denied).error,/15/)
+ assert.deepEqual(last('cars',denied).fleet,{total:15,free:0})
+ await run(first,{type:'car',id:first.car})
+ await run(denied,generate)
+ assert.equal(denied.car,null)
+ await run(outside,{type:'clearCars'})
+ assert.deepEqual(last('cars',denied).fleet,{total:15,free:1})
+ await run(denied,{type:'clearCars'})
+ assert.deepEqual(last('cars',denied).fleet,{total:14,free:0})
+ await run(denied,generate)
+ assert.ok(denied.car)
+ assert.equal(last('cars',outside),undefined)
+})
+
+test('Limpiar los salones conserva a quien conduce y elimina los estacionados o desconectados',async()=>{
  const {space,person,run,last}=setup()
  const a=person('Ana',false,3),b=person('Flor',false,3)
- const [car]=space.join(a).cars
- const use={type:'car',id:car.id}
- Object.assign(a,Plan.garage[0]);Object.assign(b,Plan.garage[0])
- await Promise.all([run(a,use),run(b,use)])
- assert.equal(a.car,car.id);assert.equal(b.car,null)
- assert.match(last('warning',b).error,/disponible/)
- assert.equal(last('cars',b).cars.length,3)
- await run(a,{type:'sit',seat:123})
- assert.equal(a.sitting,null)
- const d=Plan.shape(22,12)
- ;[a.x,a.y]=Plan.center(d.start,d)
- await run(a,{type:'floor',from:3,tile:d.start})
- assert.equal(a.floor,0);assert.equal(a.car,car.id)
- await run(b,{type:'recall'})
- assert.equal(last('cars',b).cars.length,3)
- await run(a,use)
- assert.equal(a.car,null)
- assert.equal(last('cars',a).cars[0].id,car.id)
+ const d=Plan.shape(22,12),{box}=Plan.circuit(d)
+ Object.assign(a,box);Object.assign(b,box)
+ await run(a,{type:'generateCar',design:'formula'})
+ const car=a.car,use={type:'car',id:car}
  await run(b,use)
  assert.equal(b.car,null)
- await run(b,{type:'recall'})
+ assert.match(last('warning',b).error,/disponible/)
+ await run(a,use)
+ await Promise.all([run(a,use),run(b,use)])
+ assert.equal(a.car,car);assert.equal(b.car,null)
+ await run(a,{type:'sit',seat:123})
+ assert.equal(a.sitting,null)
+ ;[a.x,a.y]=Plan.center(d.start,d)
+ await run(a,{type:'floor',from:3,tile:d.start})
+ assert.equal(a.floor,0)
+ await run(b,{type:'clearCars'})
+ assert.equal(a.car,car)
+ await run(a,use)
+ assert.equal(last('cars',a).cars[0].id,car)
+ assert.deepEqual(last('cars',b).fleet,{total:1,free:1})
+ await run(b,{type:'clearCars'})
  assert.deepEqual(last('cars',a).cars,[])
- assert.deepEqual(last('cars',b).cars[0],car)
- await run(b,use)
- assert.equal(b.car,car.id)
- b.x+=95
+ assert.deepEqual(last('cars',b).fleet,{total:0,free:0})
+ await run(b,{type:'generateCar',design:'buggy'})
+ assert.notEqual(b.car,car)
  space.disconnect(b)
  assert.equal(b.car,null)
  const c=person('Luis',false,3)
- assert.equal(space.join(c).cars.length,4)
- await run(c,use)
- assert.equal(c.car,null)
- await run(c,{type:'recall'})
- assert.deepEqual(last('cars',c).cars[0],car)
+ assert.equal(space.join(c).cars.length,1)
+ await run(c,{type:'clearCars'})
+ assert.deepEqual(last('cars',c).cars,[])
+})
+
+test('La línea de carrera se puede recorrer completa y no se puede cortar por boxes',()=>{
+ const d=Plan.shape(22,12),{line,targets,box}=Plan.circuit(d)
+ for(let i=1;i<line.length;i++){
+  const [x,y]=line[i-1],[u,v]=line[i]
+  for(let j=0;j<=50;j++){
+   const a=x+(u-x)*j/50,b=y+(v-y)*j/50
+   assert.ok(Plan.inside(a,b,d)&&Plan.road(a,b,d))
+  }
+ }
+ assert.equal(Plan.road(box.x,box.y,d),false)
+ assert.equal(Plan.road(18,200,d),false)
+ assert.deepEqual(targets.at(-1),line[0])
 })
 test('Un movimiento redundante no libera la silla. Se puede ocupar al levantarse el titular',async()=>{
  const {space,person,plan,run,last}=setup()
@@ -203,11 +247,9 @@ test('Un movimiento redundante no libera la silla. Se puede ocupar al levantarse
 test('El conductor cambia la apariencia y flota sin reemplazar el auto ni afectar la vuelta',async()=>{
  const {space,person,run,last}=setup()
  const a=person('Ana',false,3),b=person('Luz',false,3)
- const start=space.join(a).cars
- assert.equal(start.length,4)
- const id=start[0].id
- Object.assign(a,Plan.garage[0])
- await run(a,{type:'car',id})
+ Object.assign(a,Plan.circuit(Plan.shape(22,12)).box)
+ await run(a,{type:'generateCar',design:'classic'})
+ const id=a.car
  const style=(p,design)=>run(p,{type:'carDesign',id,design})
  const hover=p=>run(p,{type:'carHover',id})
  await style(b,'delorean')
@@ -239,7 +281,7 @@ test('El conductor cambia la apariencia y flota sin reemplazar el auto ni afecta
  assert.equal(a.hovering,false)
  assert.equal(a.car,id)
  assert.equal(a.x,352);assert.equal(a.y,361)
- assert.equal(last('cars',b).cars.length,3)
+ assert.equal(last('cars',b).cars.length,0)
  await style(a,'delorean')
  await hover(a)
  await run(a,{type:'race'})
@@ -252,6 +294,6 @@ test('El conductor cambia la apariencia y flota sin reemplazar el auto ni afecta
  await run(a,{type:'car',id})
  assert.equal(a.hovering,false)
  assert.equal(last('cars',a).cars[0].design,'delorean')
- await run(b,{type:'recall'})
- assert.deepEqual(last('cars',b).cars,start.map(c=>c.id===id?{...c,design:'delorean'}:c))
+ await run(b,{type:'clearCars'})
+ assert.equal(last('cars',b).fleet.total,0)
 })

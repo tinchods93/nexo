@@ -288,7 +288,7 @@ function paintStudio(){
   const [x,y]=Plan.center(i,d)
   g.drawImage(img,x-16,y-16,item.ancho*32,item.alto*32)
  }
- drawZones(board,draftAreas||areas);if(track&&raceMode)raceMode.paint(g,W,H,me.checkpoint||0,Plan.garage);g=lastG;seed=prevSeed
+ drawZones(board,draftAreas||areas);if(track&&raceMode)raceMode.paint(g,Plan.circuit(roomShape),me.racing?me.checkpoint:-1);g=lastG;seed=prevSeed
 }
 function updateGrid(){
  ;({blocked,seats:seatSpots}=Plan.cover(items,catalog,roomShape))
@@ -306,6 +306,7 @@ function studioWelcome(m){
  if(resume)window.Nexo?.recoverDraft()
 }
 function loadRoom(m){
+ pendingCar=null;fleetInfo=m.fleet||{total:0,free:0}
  parkedCars=m.cars||[]
  followPlayer()
  pendingSeat=-1
@@ -323,13 +324,6 @@ function loadRoom(m){
 }
 function syncFloor(){
  window.Nexo?.seat()
- const recall=$('recallCars')
- recall.hidden=!track
- if(track){
-  const {W,H}=Plan.pixels(roomShape)
-  recall.style.left=378/W*100+'%'
-  recall.style.top=187/H*100+'%'
- }
  window.Nexo?.update()
  for(const p of people.values()){
   p.tag.hidden=!!draft||p.floor!==me.floor
@@ -340,7 +334,10 @@ function updatePosition(p,data){
  Object.assign(p,{x:undefined,y:undefined,tx:data.x,ty:data.y,path:[],mic:false,cast:false,desk:null,sitting:null,car:null,carDesign:null,hovering:false,lift:0,racing:false},data)
 }
 function studioEvent(m){
- if(m.type==='cars'||m.type==='plan'){parkedCars=m.cars||[];window.Nexo?.seat()}
+ if(m.type==='cars'||m.type==='plan'){
+  parkedCars=m.cars||[];window.Nexo?.seat()
+  if(m.fleet){fleetInfo=m.fleet;window.Nexo?.update()}
+ }
  if(m.triggers){triggers=m.triggers;gates=m.gates;exitName=m.exitName}
  if(m.destinations)destinations=m.destinations
  if(m.renamedRoom)for(const a of people.values())if(a.floor===m.renamedRoom.id)a.roomName=m.renamedRoom.name
@@ -457,7 +454,6 @@ function avatarArt(a,step){
  })
 }
 function bindStudio(){
- $('recallCars').onclick=()=>send({type:'recall'})
  $('roomList').onbeforetoggle=e=>{if(e.newState==='open')placeMenu($('locationMenu'),$('roomList'))}
  $('roomList').onclick=()=>$('roomList').hidePopover()
  $('door').onclick=()=>send({type:'lock'})

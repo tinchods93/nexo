@@ -4,38 +4,48 @@ import Plan from './public/plan.js'
 // del salón actual. En movimiento, el auto viaja en la presencia del conductor.
 export function fleet({world,local,notice,announce,zone,walkable,moveTo}){
  const cars=new Map()
- const designs=Object.keys(Plan.carDesigns)
- function ensure(floor){
-  if(!world().rooms[floor]?.track)return
-  for(const [slot,pos] of Plan.garage.entries()){
-   const id=floor+'-'+slot
-   if(!cars.has(id))cars.set(id,{id,home:floor,slot,floor,design:designs[slot%designs.length],...pos,dir:'right'})
-  }
- }
+ // Un único cupo para todos los circuitos. Los identificadores no se reutilizan.
+ let serial=0
  function parked(floor){
-  ensure(floor)
   return [...cars.values()].filter(c=>!c.driver&&c.floor===floor)
    .map(({id,x,y,dir,design})=>({id,x,y,dir,design}))
  }
- function sync(floor){local({floor},{type:'cars',cars:parked(floor)})}
- function reset(c){
-  const old=c.floor
-  Object.assign(c,Plan.garage[c.slot],{floor:c.home,dir:'right'})
-  return old
+ function status(floor){
+  if(!world().rooms[floor]?.track)return {}
+  let free=0
+  for(const c of cars.values())if(!c.driver)free++
+  return {fleet:{total:cars.size,free}}
  }
- function recall(p){
+ function sync(...changed){
+  const floors=new Set(changed)
+  for(const room of Object.values(world().rooms))if(room.track)floors.add(room.id)
+  for(const floor of floors){
+   if(!world().rooms[floor])continue
+   local({floor},{type:'cars',cars:parked(floor),...status(floor)})
+  }
+ }
+ function generate(p,design){
+  const room=world().rooms[p.floor]
+  if(!room?.track||p.car||p.sitting!=null||typeof design!=='string'||!Object.hasOwn(Plan.carDesigns,design))return
+  const box=Plan.circuit(Plan.of(room)).box
+  if(Math.hypot(p.x-box.x,p.y-box.y)>46)return notice(p,'Acercate a boxes para generar un auto.')
+  if(cars.size>=Plan.carLimit)return notice(p,'Ya hay '+Plan.carLimit+' autos. Usá uno libre o eliminá los que estén sin conductor.')
+  // Crear y ocupar son una sola operación, incluso si dos personas llegan juntas.
+  const id=p.floor+'-'+serial++
+  cars.set(id,{id,home:p.floor,driver:p.id,design})
+  Object.assign(p,{car:id,carDesign:design,hovering:false,dir:'left',lap:null})
+  sync(p.floor);announce(p)
+ }
+ function clearFree(p){
   if(!world().rooms[p.floor]?.track)return
   const affected=new Set()
   let count=0
-  for(const c of cars.values()){
-   if(c.home!==p.floor||c.driver)continue
-   const spot=Plan.garage[c.slot]
-   if(c.floor===p.floor&&c.x===spot.x&&c.y===spot.y)continue
-   affected.add(reset(c));count++
+  for(const [id,c] of cars){
+   if(c.driver)continue
+   cars.delete(id);affected.add(c.floor);count++
   }
-  if(count)affected.add(p.floor)
-  for(const id of affected)sync(id)
-  notice(p,count?'Autos recuperados: '+count:'No hay autos libres para recuperar.')
+  if(count)sync(...affected)
+  notice(p,count?'Autos libres eliminados: '+count:'No hay autos libres para eliminar.')
  }
  function park(p){
   const c=cars.get(p.car)
@@ -77,19 +87,18 @@ export function fleet({world,local,notice,announce,zone,walkable,moveTo}){
  function reconcile(edit,shape,removed){
   const affected=new Set()
   for(const [id,c] of cars){
-   if(removed.has(c.home)){
+   if(c.driver)continue
+   if(removed.has(c.home)||removed.has(c.floor)){
     affected.add(c.floor);cars.delete(id);continue
    }
-   if(c.driver)continue
-   if(removed.has(c.floor)){reset(c);affected.add(c.home);continue}
    if(c.floor!==edit.id)continue
    c.x+=shape.dx*32;c.y+=shape.dy*32
    const i=Plan.index(c.x,c.y,shape.to)
    if(i<0||!walkable(edit,i)){
-    reset(c);affected.add(c.home);affected.add(edit.id)
+    cars.delete(id);affected.add(edit.id)
    }
   }
-  for(const id of affected)sync(id)
+  if(affected.size)sync(...affected)
  }
- return {parked,use,customize,recall,park,reconcile,drivingFrom:removed=>[...cars.values()].some(c=>c.driver&&removed.has(c.home))}
+ return {parked,status,use,customize,generate,clearFree,park,reconcile,drivingFrom:removed=>[...cars.values()].some(c=>c.driver&&removed.has(c.home))}
 }

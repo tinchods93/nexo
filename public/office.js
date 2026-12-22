@@ -348,7 +348,7 @@ function move(a,dt){
  if(a.car)a.speed=dx||dy||a.path.length?Math.min(245,(a.speed||90)+dt*620):0
  let amt=dt*(a.car?a.speed:105)
  if(dx||dy){
-  pendingSeat=-1;a.path=[]
+  pendingSeat=-1;pendingCar=null;a.path=[]
   const count=Math.max(1,Math.ceil(amt/4)),step=amt/(count*Math.hypot(dx,dy))
   for(let n=0;n<count;n++){
    if(canMove(a.x+dx*step,a.y))a.x+=dx*step
@@ -369,7 +369,7 @@ function move(a,dt){
 
 let pendingSeat=-1
 function walkTo(x,y){
- pendingSeat=-1
+ pendingSeat=-1;pendingCar=null
  updateGrid();go(me,x,y);target=me.path[0]
 }
 function inSeatRange(seat,x,y){
@@ -462,6 +462,7 @@ window.onkeydown=e=>{
  if(k==='e'&&!e.repeat&&ready){
   e.preventDefault()
   if(me.car||nearCar())useCar()
+  else if(nearBox())generateCar('classic')
   else sitAt(me.sitting??nearestSeat())
   return
  }
@@ -491,7 +492,7 @@ function draw(now){
  const view=draft?window.nexoBridge.editorLayout?.(w,map.clientHeight,width,height):null
  const h=view?.h??(map.clientHeight-(draft?0:me?80:100))
  const sc=view?.sc??(draft?Math.max(.01,Math.min((w-36)/width,(h-20)/height)):
-  Math.max(.3,Math.min((w-36)/Math.min(width,W),(h-20)/Math.min(height,H)))*(me?zoom*(!me.floor&&modular() ? .7:1):1))
+  Math.max(.3,Math.min((w-36)/(track?width:Math.min(width,W)),(h-20)/(track?height:Math.min(height,H))))*(me?zoom*(!me.floor&&modular() ? .7:1):1))
  const offset=(size,limit,center)=>Math.round(size*sc<=limit?(limit-size*sc)/2:Math.min(0,Math.max(limit-size*sc,limit/2-center*sc)))
  if(me&&ready){
   if(!draft&&!crossing)move(me,dt)
@@ -500,7 +501,7 @@ function draw(now){
   if(sig!==lastPos&&now-lastSent>=50){
    window.Nexo?.seat();send({type:'move',floor:me.floor,x,y,dir:me.dir});lastSent=now;lastPos=sig
   }
-  if(!draft&&sig===lastPos){checkGate(x,y);if(!crossing)finishSeating(x,y)}
+  if(!draft&&sig===lastPos){checkGate(x,y);if(!crossing){finishSeating(x,y);finishGenerating()}}
   for(const a of people.values())if(a!==me&&a.floor===me.floor){
    const dx=a.tx-a.x,dy=a.ty-a.y,d=Math.hypot(dx,dy)
    a.walk=d>.4?a.walk+dt:0
@@ -605,7 +606,7 @@ window.nexoBridge={
  placeMenu,travel,get exitName(){return exitName},
  get messages(){return messages.filter(m=>thread(m)===channel)},openPicker,reactTo,
  get stations(){return stations},get mine(){return mine},get preview(){return localPreview},get user(){return me},get auth(){return accessState},get admin(){return editor},get roster(){return directory},
- get track(){return track},get library(){return catalog},get destinations(){return destinations},get names(){return gates},
+ get track(){return track},get fleet(){return fleetInfo},nearBox,generateCar,get library(){return catalog},get destinations(){return destinations},get names(){return gates},
  get editing(){return !!draft},get online(){return ready},
  get team(){return [...people.values()]},get model(){return {cells,items,areas,spaces,roomShape,roomName}},
  avatar:(a,clear=false,dir='down')=>portrait(a.look,clear,a,dir),
