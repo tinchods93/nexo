@@ -211,12 +211,19 @@ export async function office({preview=false,port=4780,lan=false,invite=secret(),
    if(m.type==='move'){
 
     if(!Number.isFinite(m.x)||!Number.isFinite(m.y))return
-    const distance=Math.hypot(p.x-m.x,p.y-m.y)
-    user.credit=Math.min(60,user.credit+(now-user.lastMove)*(p.car ? .30:.135))
-    user.lastMove=now
     if(m.floor!==undefined&&m.floor!==p.floor)return
-    let clear=distance<=user.credit&&space.inside(p,m.x,m.y)&&space.allowed(p,m.x,m.y)
-    if(p.car&&clear)for(let step=4;step<distance;step+=4){
+    const distance=Math.hypot(p.x-m.x,p.y-m.y)
+    const racing=p.car&&p.racing
+    const running=!p.car&&p.sitting==null&&m.running===true
+    const rate=racing ? .35:p.car ? .30:running ? .20:.135
+    // WebSocket puede entregar varios movimientos juntos. Reservar hasta 750 ms
+    // de viaje para el auto, sin ampliar el salto permitido por cada mensaje.
+    const maxStep=racing?90:60
+    const reserve=p.car?750*rate:maxStep
+    user.credit=Math.min(reserve,user.credit+Math.max(0,now-user.lastMove)*rate)
+    user.lastMove=now
+    let clear=distance<=maxStep&&distance<=user.credit&&space.inside(p,m.x,m.y)&&space.allowed(p,m.x,m.y)
+    if((p.car||running)&&clear)for(let step=4;step<distance;step+=4){
      if(!space.allowed(p,p.x+(m.x-p.x)*step/distance,p.y+(m.y-p.y)*step/distance)){clear=false;break}
     }
     if(!clear){
@@ -226,7 +233,9 @@ export async function office({preview=false,port=4780,lan=false,invite=secret(),
     const oldZone=space.zone(p)
     p.x=m.x;p.y=m.y
     if(['up','down','left','right'].includes(m.dir))p.dir=m.dir
-    space.local(p,{type:'move',id,x:p.x,y:p.y,dir:p.dir},user);space.moved(p,oldZone,distance>0)
+    const rc=p.car&&p.racing&&Number.isInteger(m.yaw)&&Math.abs(m.yaw)<=3142
+    if(rc){p.heading=m.yaw/1000;p.slip=m.slip===true;p.braking=m.braking===true}
+    space.local(p,{type:'move',id,x:p.x,y:p.y,dir:p.dir,...(rc?{yaw:m.yaw,slip:p.slip,braking:p.braking}:{})},user);space.moved(p,oldZone,distance>0)
    }else if(m.type==='status'&&Number.isInteger(m.status)&&m.status>=0&&m.status<4){
     p.status=m.status;broadcast({type:'status',id,status:p.status})
    }else if(m.type==='reaction'&&Number.isInteger(m.icon)&&m.icon>=0&&m.icon<6&&now-lastReaction>750){

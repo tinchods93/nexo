@@ -86,6 +86,26 @@ function drawZones(board,zones){
   if(!modular(d)&&id<8&&z&&draft)r(x-16,y-16,32,32,Plan.colors[id]+'55')
   if(draft){g.strokeStyle='#24234355';g.strokeRect(x-15.5,y-15.5,31,31)}
  }
+ if(draft)for(const a of draftGenerators){
+  const tiles=new Set(a.tiles)
+  g.save();g.fillStyle=a.enabled?'#14b88e66':'#67476588'
+  g.strokeStyle=a.enabled?'#72ffda':'#ffac94';g.lineWidth=2
+  for(const i of tiles){
+   const [x,y]=Plan.center(i,d)
+   g.fillRect(x-16,y-16,32,32)
+   g.beginPath()
+   for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+    if(tiles.has(i+dx+dy*d.w)&&i%d.w+dx>=0&&i%d.w+dx<d.w)continue
+    g.moveTo(x+15*dx-16*dy,y+15*dy-16*dx);g.lineTo(x+15*dx+16*dy,y+15*dy+16*dx)
+   }
+   g.stroke()
+  }
+  const [x,y]=Plan.center(a.tiles[0],d)
+  box(x-10,y-9,20,18,'#20213e')
+  const c=a.enabled?'#82ffdb':'#ffb89d'
+  r(x-7,y-2,14,5,c);r(x-4,y-5,8,4,c);r(x-5,y+3,2,2,c);r(x+3,y+3,2,2,c)
+  g.restore()
+ }
  if(draft)for(const a of draftPortals)for(const i of a.tiles){
   const [x,y]=Plan.center(i,d)
   const color=a.enabled?'#62f4fa':'#ffac94'
@@ -143,6 +163,7 @@ function drawOwners(){
   }
  }
 }
+let generators=[],draftGenerators=[]
 let portals=[],draftPortals=[],triggers={},returnAccess=null
 function gateAt(x,y){
  const i=Plan.index(x,y,roomShape)
@@ -161,7 +182,7 @@ function checkGate(x,y){
 }
 function travel(tile){
  if(draft||!ready||crossing)return
- if(me.racing)return toast('Cancelá la vuelta antes de salir.')
+ if(me.racing)return toast('Detené la vuelta antes de salir.')
  if(tile==null)return walkExit()
  if(!gates[tile])return
  if(stand===tile)stand=-1
@@ -188,6 +209,49 @@ function drawFurniture(code,detail,x,y){
  }
  g.restore()
 }
+// Completar solo el hueco visual entre dos casillas ocupadas, sin cambiar la
+// huella de ninguna pieza. La vista previa usa las mismas franjas que el plano.
+function wallJoins(items,d,rect,changed){
+ const cells=new Map()
+ for(const [i,code] of items.entries()){
+  if(!(code<0))continue
+  const p=Plan.part(code)
+  if(!p?.panel&&p?.tipo!=='pared'&&p?.key!==12&&p?.key!==13)continue
+  for(let n=0;n<p.ancho;n++)cells.set(i+n,p)
+ }
+ const radius=p=>p.key===71?6:p.key===56?8:16
+ for(const [i,p] of cells){
+  const [x,y]=Plan.center(i,d),a=radius(p)
+  const below=cells.get(i+d.w)
+  if(below?.key===50&&(!changed||changed.has(i)||changed.has(i+d.w))){
+   // El vidrio bajo empieza ocho píxeles más abajo que una pared alta.
+   rect(x-a,y+16,2*a,8,ink)
+   rect(x-a+2,y+16,2*a-4,8,p.key===56?palette[p.color]:'#addfe2')
+  }
+  if(i%d.w===d.w-1||changed&&!changed.has(i)&&!changed.has(i+1))continue
+  const right=cells.get(i+1)
+  if(!right)continue
+  const width=32-a-radius(right)
+  if(!width)continue
+  const strip=(dy,h,c)=>rect(x+a,y+dy,width,h,c)
+  const face=a===16?p:right,k=face.key,c=palette[face.color]
+  if(k===50||k===71){
+   strip(-8,24,ink);strip(-7,2,cream);strip(-5,11,'#b4dbdf')
+   strip(6,2,'#78aec5');strip(8,7,'#535577');strip(9,4,face.color?c:'#636384')
+  }else if(k===12||k===13){
+   strip(-18,34,ink);strip(-16,30,c);strip(-16,3,cream)
+   if(k===13)strip(-12,21,'#8acdf2')
+  }else if(k===56){
+   strip(-18,34,ink);strip(-16,30,face.color?c:'#5b5471')
+  }else{
+   const campus=k>=60
+   strip(-22,38,ink);strip(-21,1,'#746d9b')
+   strip(-18,27,(campus?campusFaces:panelLights)[face.color])
+   strip(9,5,campus?'#52435a':c)
+   if(campus)strip(9,2,'#ab7160')
+  }
+ }
+}
 function paintStudio(){
  paintVersion++
  if(!modular()){
@@ -204,6 +268,11 @@ function paintStudio(){
  const prevSeed=seed
  seed=5321
  g.clearRect(0,0,W,H)
+ if(track){
+  if(raceMode)raceMode.paint(g,Plan.circuit(roomShape))
+  if(draft)drawZones(board,draftAreas)
+  g=lastG;return
+ }
  panel(0,0,W,H-13)
  if(!me.floor){
   r(0,0,W,37,'#14142a')
@@ -230,7 +299,7 @@ function paintStudio(){
    if(!board[i+d.w])r(x-16,y+13,32,3,'#71485f')
   }else{r(x-16,y-16,32,32,'#17182f');for(let k=-12;k<=12;k+=8)r(x+k,y,1,1,'#454568')}
   const tile=v&&(draftTiles||tiles)?.[i],img=tile&&spriteOf(tile)
-  if(tile<0&&[58,70].includes(Plan.part(tile).key))drawPiece(Plan.part(tile),x,y)
+  if(tile<0&&[58,70,80,92,95].includes(Plan.part(tile).key))drawPiece(Plan.part(tile),x,y)
   else if(tile<0)drawRug(x,y,i,d,draftTiles||tiles,tile)
   else if(img)g.drawImage(img,x-16,y-16,32,32)
  }
@@ -239,13 +308,13 @@ function paintStudio(){
  for(const [i,c] of furniture.entries()){
   if(c>=0)continue
   const part=Plan.part(c),[x,y]=Plan.center(i,d),k=part.key
-  if([14,52,65].includes(k)){
+  if([14,52,65,96].includes(k)){
    for(let j=0;j<62;j++){
     const offset=Math.floor(j/3),width=part.ancho*32-18
     for(let t=0;t<3;t++)r(x-9+offset+t*Math.floor(width/3),y+16+j,Math.floor(width/3)-2,1,j<29?'#ffedb152':'#ffedb128')
    }
   }
-  if([47,48,49,52,55,60,61,62,63,64,65,66,69,74,76,77].includes(k)){
+  if(k===47||part.panel){
    r(x-16,y+16,part.ancho*32,4,'#44212f2e')
   }
  }
@@ -268,7 +337,7 @@ function paintStudio(){
   }else if(obj===4)shelf(x-14,y-15,28)
   else{box(x-16,y-16,32,31,'#655d90',ink,2);r(x-14,y-14,28,6,'#b9b3eb');r(x-12,y-6,24,11,'#80b2dd');r(x-10,y-5,20,2,cream)}
  }
- for(const [i,c] of ((draftItems||items)||[]).entries()){
+ for(const [i,c] of furniture.entries()){
   if(c<0){
    const part=Plan.part(c),[x,y]=Plan.center(i,d),detail=(draft?draftDetails:details)[i]
    seed=2000+i*13
@@ -288,17 +357,19 @@ function paintStudio(){
   const [x,y]=Plan.center(i,d)
   g.drawImage(img,x-16,y-16,item.ancho*32,item.alto*32)
  }
- drawZones(board,draftAreas||areas);if(track&&raceMode)raceMode.paint(g,W,H,me.checkpoint||0,Plan.garage);g=lastG;seed=prevSeed
+ wallJoins(furniture,d,r)
+ drawZones(board,draftAreas||areas);g=lastG;seed=prevSeed
 }
 function updateGrid(){
  ;({blocked,seats:seatSpots}=Plan.cover(items,catalog,roomShape))
  const {W,H}=Plan.pixels(roomShape)
+ if(track)return
  stride=W/4;grid.length=stride*H/4
  for(let y=0;y<H/4;y++)for(let x=0;x<stride;x++)grid[y*stride+x]=canMove(x*4,y*4)
 }
 function studioWelcome(m){
  mine=m.mine||[];destinations=m.destinations||[];directory=[];deskEvent(m)
- editor=!!m.editor;Object.assign(accessState,{rights:m.rights,labels:m.labels,policy:m.policy})
+ editor=!!m.editor;Object.assign(accessState,{role:m.role,rights:m.rights,labels:m.labels,policy:m.policy})
  catalog=new Map((m.catalog||[]).map(i=>[i.codigo,i]));renderCatalogTools()
  const resume=screen==='builder'&&draft
  if(resume){window.Nexo?.rememberDraft();closingDraft=true;show('');closingDraft=false}
@@ -306,6 +377,7 @@ function studioWelcome(m){
  if(resume)window.Nexo?.recoverDraft()
 }
 function loadRoom(m){
+ fleetInfo=m.fleet||{total:0,free:0}
  parkedCars=m.cars||[]
  followPlayer()
  pendingSeat=-1
@@ -314,7 +386,7 @@ function loadRoom(m){
  if(track)window.Nexo?.circuit()
  roomShape=shapeOf(m)
  const hit=switchGraphics(!me.floor&&modular(roomShape)?-1:me.floor,m.rev)
- ;({cells,locks,rev,areas,roomName,gates,exitName,meetings,tiles,items,closedDoors=[],doorTargets={},triggers={},returnSettings:returnAccess,accessAreas:portals=[]}=m)
+ ;({cells,locks,rev,areas,roomName,gates,exitName,meetings,tiles,items,closedDoors=[],doorTargets={},triggers={},returnSettings:returnAccess,accessAreas:portals=[],generators=[]}=m)
  draft=null;draftAreas=null;draftTiles=draftItems=null;crossing=false;keys={};target=null;lastPos=''
  me.path=[];stand=gateAt(me.x,me.y)
  if(!hit||stations.length||track||items?.some(c=>c>0)||tiles?.some(c=>c>0))paintStudio()
@@ -323,13 +395,6 @@ function loadRoom(m){
 }
 function syncFloor(){
  window.Nexo?.seat()
- const recall=$('recallCars')
- recall.hidden=!track
- if(track){
-  const {W,H}=Plan.pixels(roomShape)
-  recall.style.left=378/W*100+'%'
-  recall.style.top=187/H*100+'%'
- }
  window.Nexo?.update()
  for(const p of people.values()){
   p.tag.hidden=!!draft||p.floor!==me.floor
@@ -337,10 +402,13 @@ function syncFloor(){
  }
 }
 function updatePosition(p,data){
- Object.assign(p,{x:undefined,y:undefined,tx:data.x,ty:data.y,path:[],mic:false,cast:false,desk:null,sitting:null,car:null,carDesign:null,hovering:false,lift:0,racing:false},data)
+ Object.assign(p,{x:undefined,y:undefined,tx:data.x,ty:data.y,path:[],mic:false,cast:false,desk:null,sitting:null,car:null,carDesign:null,hovering:false,lift:0,racing:false,heading:undefined,desiredHeading:undefined,slip:false,braking:false},data)
 }
 function studioEvent(m){
- if(m.type==='cars'||m.type==='plan'){parkedCars=m.cars||[];window.Nexo?.seat()}
+ if(m.type==='cars'||m.type==='plan'){
+  parkedCars=m.cars||[];window.Nexo?.seat()
+  if(m.fleet){fleetInfo=m.fleet;window.Nexo?.update()}
+ }
  if(m.triggers){triggers=m.triggers;gates=m.gates;exitName=m.exitName}
  if(m.destinations)destinations=m.destinations
  if(m.renamedRoom)for(const a of people.values())if(a.floor===m.renamedRoom.id)a.roomName=m.renamedRoom.name
@@ -370,29 +438,35 @@ function studioEvent(m){
  if(m.type==='plan'){
   if(!m.keepPath){pendingSeat=-1;me.path=[]}
   lastOperation=m.operation
-  ;({cells,locks,rev,areas,roomName,gates,exitName,meetings,tiles,items,closedDoors=[],doorTargets={},triggers={},returnSettings:returnAccess,accessAreas:portals=[]}=m)
+  ;({cells,locks,rev,areas,roomName,gates,exitName,meetings,tiles,items,closedDoors=[],doorTargets={},triggers={},returnSettings:returnAccess,accessAreas:portals=[],generators=[]}=m)
   roomShape=shapeOf(m);pictures=m.pictures||[];details=m.details||{}
   if(draft&&m.by===me.id){closingDraft=true;show('');closingDraft=false;toast('Plano publicado')}
   else if(draft)window.Nexo?.warning('Cambió el plano. Tu borrador sigue abierto. Revisá los cambios antes de recargar.',true)
-  paintStudio();if(!m.onlySpaces)updateGrid();refresh()
+  paintStudio();if(!m.onlySpaces)updateGrid();refresh();window.Nexo?.update()
  }
  if(m.type==='catalog')setCatalog(m.items)
- if(m.type==='locks'){locks=m.locks;updateGrid();me.path=[];toast(locks[roomOf(me)]?'Sala cerrada':'Cambió el acceso a una sala')}
+ if(m.type==='locks'){locks=m.locks;updateGrid();window.Nexo?.update();me.path=[];toast(locks[roomOf(me)]?'Sala cerrada':'Cambió el acceso a una sala')}
  if(m.type==='carAppearance'&&p&&p.car===m.car){
   p.carDesign=m.carDesign;p.hovering=m.hovering
   if(p===me)window.Nexo?.update()
  }
  if(m.type==='presence'&&p){
   const {mic,cast,look,tint,desk}=m
-  if(m.car&&m.car!==p.car&&m.carDir)p.dir=m.carDir
-  if(p===me&&(!!m.racing!==!!p.racing||m.car!==p.car)){raceMode?.reset();me.path=[];keys={};me.speed=0}
+  const lapChange=!!m.racing!==!!p.racing
+  if(m.car!==p.car||lapChange){
+   if(m.carDir&&(m.car!==p.car||m.racing))p.dir=m.carDir
+   p.heading=p.desiredHeading=m.carHeading
+   p.slip=p.braking=false
+   if(p===me){raceMode?.reset();me.path=[];keys={};me.speed=0}
+  }
   Object.assign(p,m);window.Nexo?.seat();window.Nexo?.update()
   if(me===p){
    pick(look);$('portrait').src=portrait(look,false,me)
    localStorage.setItem('officeLook',look);sessionStorage.setItem('active',JSON.stringify({look,name:me.name}))
    syncDevices()
   }
-  paintStudio();refresh()
+  if(!track)paintStudio()
+  refresh()
  }
 }
 function visit(a){
@@ -457,7 +531,6 @@ function avatarArt(a,step){
  })
 }
 function bindStudio(){
- $('recallCars').onclick=()=>send({type:'recall'})
  $('roomList').onbeforetoggle=e=>{if(e.newState==='open')placeMenu($('locationMenu'),$('roomList'))}
  $('roomList').onclick=()=>$('roomList').hidePopover()
  $('door').onclick=()=>send({type:'lock'})
@@ -473,7 +546,7 @@ function toDraft(model,focus=0){
  pendingSeat=-1
  draftPictures=model.pictures||[]
  draft=model.cells;draftItems=model.items;draftAreas=model.areas;draftTiles=model.tiles
- draftPortals=model.portals;draftClosed=model.closedDoors;draftMeetings=model.meetings;draftDetails=model.details;draftShape=model.size
+ draftGenerators=model.generators;draftPortals=model.portals;draftClosed=model.closedDoors;draftMeetings=model.meetings;draftDetails=model.details;draftShape=model.size
  selectedZone=model.zone;draftSpaces=model.spaces;focusedZone=focus
  window.nexoBridge.focusArea=focus?spaceArea(focus,draftAreas,draftShape):undefined
  document.body.classList.add('building');me.path=[]
@@ -488,7 +561,7 @@ function snapshot(){
   if(returnAccess)links.push({...returnAccess,tiles:[size.start],target:-1,mode:'out',arrival:null})
   else size.start=-1
  }
- return structuredClone({pictures,lastOperation,floor:me.floor,rev,size,zone:1,portals:links,cells:cells.map(v=>v>=60?v%10:v),areas,spaces,meetings,name:roomName,
+ return structuredClone({generators,pictures,lastOperation,floor:me.floor,rev,size,zone:1,portals:links,cells:cells.map(v=>v>=60?v%10:v),areas,spaces,meetings,name:roomName,
    tiles:tiles||pad(),items:items||pad(),details,doorTargets,closedDoors,puertas:{},trackDoors:[],doorNames:{},mover:{dx:0,dy:0}})
 }
 function previewPiece(code){
@@ -506,7 +579,7 @@ function previewPiece(code){
  return bitmap(x1-x0+5,y1-y0+5,()=>g.drawImage(sprite,2-x0,2-y0)).toDataURL()
 }
 function openDraft(mode){
- if(track||!ready){toast(track?'Salí de la pista antes de editar.':'Esperá a que se restablezca la conexión.');return}
+ if(!ready||track&&(me.car||mode!=='build'||!accessState.rights.build||!accessState.rights.doors)){toast(track?'Bajá del auto para editar los generadores.':'Esperá a que se restablezca la conexión.');return}
  followPlayer();zoom=1;send({type:'directory'});send({type:'editor'})
  return snapshot()
 }

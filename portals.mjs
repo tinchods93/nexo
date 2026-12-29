@@ -58,9 +58,9 @@ export function installPortals(copy,edit,r,m,shape,mayEdit,newRoom){
   check(a.arrival===null?a.mode!=='in':Number.isInteger(a.arrival))
   let target=a.target
   if(target===null){
-   check(mayEdit&&Plan.fits(a.w,a.h)&&copy.next-limit<24,'Revisá las medidas del salón nuevo.')
+   check(mayEdit&&(a.track===true||Plan.fits(a.w,a.h))&&copy.next-limit<24,'Revisá las medidas del salón nuevo.')
    target=copy.next++
-   const child=copy.rooms[target]=newRoom(target,edit.id,a.track?[22,12]:[a.w,a.h])
+   const child=copy.rooms[target]=newRoom(target,edit.id,a.track?Plan.trackSize:[a.w,a.h])
    if(a.track){child.track=true;child.meetings=[];child.name='Circuito'}
    if(typeof a.name==='string'&&a.name.trim())child.name=a.name.trim().slice(0,24)
   }else check(Number.isInteger(target)&&target!==r.id&&target<limit&&!!copy.rooms[target],'El salón de destino ya no está disponible.')

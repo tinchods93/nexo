@@ -1,7 +1,10 @@
 import React,{useEffect,useState,useSyncExternalStore} from 'react'
 import {bridge as b,type Draft,type Space,type Portal,type Accessory,type Ghost,type Picture} from './bridge'
 import {onTable,verifyArea,resize,anchor,editable,validate,key,wall,check,place,erase,stroke} from './design'
+import {groupTiles,selectable,transfer,groupPreview} from './group'
+import {wallStroke} from './walls'
 import {AccessPanel} from './access'
+import {club} from './club'
 import {campus,equip} from './campus'
 import {ViewControls} from './viewControls'
 import {Action,Catalog,Floating,Menu,type Choice} from './decoration'
@@ -16,17 +19,18 @@ const P=b.plan
 const namingOnly=()=>tab==='build'&&!b.auth.rights.build&&b.auth.rights.rename
 const regular=()=>P.modular(d.floor,d.size)
 type Tab='build'|'decorate'|'manage'|'roles'
-type Tool='pick'|'paint'|'erase'|'zone'|'clear'|'door'|'floor'|'wall'|'kit'
+type Tool='pick'|'paint'|'erase'|'zone'|'clear'|'door'|'floor'|'wall'|'kit'|'generator'
 let d:Draft,tab:Tab,tool:Tool,part=0,color=0,focus=-1,copy=false,brush=1,kit=0
 let past:Draft[]=[],future:Draft[]=[],pending=false,conflict=false,message='',version=0
-let portal=-1,child=-1,spotlight=0
+let group:number[]=[]
+let generator=-1,portal=-1,child=-1,spotlight=0
 let uploading:AbortController|undefined,drag:Drag|undefined
-function clearPicture(){rug=undefined;drag=undefined;b.pictureEdit=undefined}
-function resetPictures(){uploading?.abort();uploading=undefined;clearPicture()}
+function clearSelection(){group=[];rug=undefined;drag=undefined;b.pictureEdit=undefined}
+function resetPictures(){uploading?.abort();uploading=undefined;clearSelection()}
 function removePicture(){
  const id=b.pictureEdit?.id
  if(!id||pending)return
- clearPicture()
+ clearSelection()
  mutate(m=>{m.pictures=m.pictures.filter(a=>a.id!==id)})
 }
 function updatePicture(a:Picture){
@@ -84,7 +88,7 @@ function editRug(w:number,h:number,code:number){
   rug=code?next:undefined
  })
 }
-const chosen=()=>rug?rugTiles(rug):portal>=0?d.portals[portal]?.tiles||[]:focus>=0&&d.items[focus]?P.span(focus,P.part(d.items[focus],b.library)!,d.size)||[]:[]
+const chosen=()=>generator>=0?d.generators[generator]?.tiles||[]:rug?rugTiles(rug):portal>=0?d.portals[portal]?.tiles||[]:focus>=0&&d.items[focus]?P.span(focus,P.part(d.items[focus],b.library)!,d.size)||[]:[]
 const listeners=new Set<()=>void>()
 function accessoryGhost(m:Draft,index:number,item:Accessory):Ghost{
  const [x,y]=P.center(index,m.size),pos=P.position(item),flip=m.details[index]?.flip
@@ -94,6 +98,7 @@ function accessoryGhost(m:Draft,index:number,item:Accessory):Ghost{
 function refresh(){
  const item=child>=0&&d.details[focus]?.parts[child]
  if(item)b.select([],accessoryGhost(d,focus,item))
+ else if(group.length)b.select(groupTiles(d,group),undefined,true)
  else b.select(chosen())
  version++;listeners.forEach(f=>f())
 }
@@ -124,7 +129,7 @@ function currentSpace(){
  return P.locationId(d.areas,{floor,x:Math.round(x),y:Math.round(y)},d.size)
 }
 export function begin(model:Draft,mode:string){
- resetPictures();model.pictures??=[]
+ resetPictures();model.pictures??=[];model.generators??=[];generator=-1
  d=model;tab=mode==='own'?'decorate':mode as Tab;tool='pick'
  spotlight=mode==='own'?d.zone:initialZone()
  if(spotlight)d.zone=spotlight
@@ -147,9 +152,9 @@ function history(back=true){
  if(pending)return
  const src=back?past:future,dst=back?future:past
  if(!src.length)return
- clearPicture();dst.push(d);d=src.pop()!;focus=portal=child=-1;tool='pick';message='';render()
+ clearSelection();copy=false;b.hover(-1,true);dst.push(d);d=src.pop()!;focus=generator=portal=child=-1;tool='pick';message='';render()
 }
-function choose(t:Tool,code=0){clearPicture();tool=t;part=code;copy=false;focus=portal=child=-1;b.hover(-1,true);message='';refresh()}
+function choose(t:Tool,code=0){clearSelection();tool=t;part=code;copy=false;focus=generator=portal=child=-1;b.hover(-1,true);message='';refresh()}
 function zone(z:number){
  spotlight=z
  if(z)d.zone=z
@@ -235,8 +240,60 @@ function changePortal(patch:Partial<Portal>){
   Object.assign(a,patch)
  })
 }
-function apply(start:number,i:number,point:{x:number;y:number}){
+function generatorTiles(start:number,i:number,source:number){
+ const w=d.size.w,dx=i%w-start%w,dy=Math.floor(i/w)-Math.floor(start/w)
+ const tiles=tool==='generator'?stroke(d,start,i,true):d.generators[source].tiles.map(j=>P.remap(j,d.size,d.size,dx,dy))
+ const {blocked,seats}=P.cover(d.items,b.library,d.size)
+ const used=new Set([...d.portals.flatMap(a=>a.tiles),...d.generators.flatMap((a,n)=>n===source?[]:a.tiles)])
+ for(const j of tiles){
+  if(j<0||j===d.size.start||!d.cells[j]||d.cells[j]>=10||blocked.has(j)||seats.has(j)||used.has(j)||!regular()&&!b.openFloor(...P.center(j,d.size)))
+   throw Error('Elegí piso transitable, sin asientos, accesos ni otros generadores.')
+ }
+ return tiles
+}
+function generatorAt(i:number){
+ return tab==='build'&&b.auth.rights.doors&&tool==='pick'?d.generators.findIndex(a=>a.tiles.includes(i)):-1
+}
+function togglePiece(i:number){
+ const src=anchor(d,i)
+ if(src<0)return
+ const ids=new Set(group.length?group:focus>=0?[focus]:[])
+ if(!ids.delete(src))ids.add(src)
+ try{for(const n of ids)selectable(d,n)}catch(e){warn((e as Error).message);return}
+ choose('pick')
+ group=[...ids]
+ refresh()
+}
+function apply(start:number,i:number,point:{x:number;y:number},shift=false){
  if(start<0||i<0||tab==='roles'||tab==='manage')return
+ if(group.length){
+  if(copy||start!==i&&group.includes(anchor(d,start))){
+   mutate(m=>{group=transfer(m,group,copy?group[0]:start,i,copy);copy=false})
+   return
+  }
+  group=[]
+ }
+ const spawn=generatorAt(start)
+ if(tool==='generator'||spawn>=0){
+  focus=portal=child=-1
+  const index=tool==='generator'?generator:spawn
+  if(spawn>=0&&start===i){generator=spawn;message='';refresh();return}
+  mutate(m=>{
+   const tiles=generatorTiles(start,i,index)
+   if(index<0){generator=m.generators.length;m.generators.push(P.carGenerator(tiles))}
+   else{generator=index;m.generators[index].tiles=tiles}
+   tool='pick'
+  })
+  return
+ }
+ generator=-1
+ if(b.track){refresh();return}
+ if(tool==='wall'){
+  const line=wallStroke(d,start,i,part,shift)
+  if(!line.apply)return warn(line.error)
+  mutate(line.apply)
+  return
+ }
  if(tool==='pick'){
   const area=tab==='build'&&b.auth.rights.doors?d.portals.findIndex(a=>a.tiles.includes(start)):-1
   if(area>=0){
@@ -294,8 +351,6 @@ function apply(start:number,i:number,point:{x:number;y:number}){
    if(n===m.size.start)continue
    if(tool==='zone'||tool==='clear'){
     if(m.cells[n]&&m.cells[n]<60)m.areas[n]=tool==='zone'?m.zone:0
-   }else if(tool==='wall'){
-    if(key(m.items[n])!==12)place(m,n,P.code(12,color))
    }else if(tool==='erase')erase(m,n)
   }
  })
@@ -335,7 +390,7 @@ function relocate(x:number,y:number,exact=false){
 }
 function selectColor(c:number){
  color=c
- if(tool==='paint'&&part<0)part=P.code(key(part),c)
+ if((tool==='paint'||tool==='wall')&&part<0)part=P.code(key(part),c)
  if(focus>=0&&d.items[focus]<0)mutate(m=>{
   if(m.details[focus]?.locked)throw Error('Desbloqueá el objeto primero.')
   check(m,focus)
@@ -352,7 +407,24 @@ function bind(){
  selection.className='surfaceSelection';selection.hidden=true
  const label=document.createElement('span')
  selection.append(label);world.append(selection)
- let start=-1,lastTile=-1
+ let start=-1,lastTile=-1,hoverTile=-1,shiftHeld=false
+ let lastWall='',lastGroup=''
+ let toggling=false
+ function previewWall(i:number,shift:boolean){
+  const from=start<0?i:start
+  const id=[from,i,part,shift,version].join()
+  if(id===lastWall)return
+  lastWall=id
+  const {tiles,anchors,error}=wallStroke(d,from,i,part,shift)
+  const [first,...repeat]=anchors
+  const [x,y]=P.center(first??i,d.size)
+  b.hover(i,!error,tiles.length?tiles:[i],first===undefined?undefined:{code:part,x,y,repeat})
+ }
+ function modifier(e:KeyboardEvent){
+  if(e.key==='Control'||e.key==='Meta')document.body.classList.toggle('multiPick',e.ctrlKey||e.metaKey)
+  if(e.key!=='Shift'||tool!=='wall')return
+  if(start<0&&hoverTile>=0)previewWall(hoverTile,e.shiftKey)
+ }
  function previewArea(i:number){
   if(i===lastTile)return
   lastTile=i
@@ -375,27 +447,37 @@ function bind(){
   b.hover(-1,true)
  }
  const down=(e:PointerEvent)=>{
-  if(e.button!==0||!e.isPrimary)return
+  if(!e.isPrimary)return
+  if(!pending&&(e.ctrlKey||e.metaKey)&&(e.button===0||e.ctrlKey&&e.button===2)&&tool==='pick'&&(tab==='decorate'||tab==='build')){
+   e.preventDefault();(document.activeElement as HTMLElement)?.blur();start=-1;toggling=true
+   const i=tile(e)
+   if(i>=0)togglePiece(i)
+   return
+  }
+  toggling=false
+  if(e.button!==0)return
   ;(document.activeElement as HTMLElement)?.blur()
   if(tab==='manage'){
    const id=P.locationId(d.areas,{...point(e),floor:d.floor},d.size)
    if(namedZones().includes(id))zone(id)
    return
   }
-  if(tab==='decorate'&&(tool==='pick'||tool==='erase')){
+  if(tab==='decorate'&&!copy&&(tool==='pick'||tool==='erase')){
    const from=point(e),hit=hitPicture(d,from)
    if(hit){
-    rug=undefined
     if(!fits(d,hit.a))return warn('No podés decorar este espacio.')
-    focus=portal=child=start=-1;b.hover(-1,true);message=''
+    clearSelection();focus=portal=child=start=-1;b.hover(-1,true);message=''
     b.pictureEdit={id:hit.a.id}
     if(tool==='erase'){removePicture();return}
     drag={...hit,from}
     canvas.setPointerCapture(e.pointerId);refresh();return
    }
-   if(b.pictureEdit){clearPicture();refresh()}
+   if(b.pictureEdit){clearSelection();refresh()}
   }
   start=tile(e);canvas.setPointerCapture(e.pointerId)
+  if(start>=0&&tool==='wall'){
+   shiftHeld=e.shiftKey;hoverTile=start;previewWall(start,shiftHeld)
+  }
   if(start>=0&&surfaceTool())previewArea(start)
  }
  const move=(e:PointerEvent|DragEvent)=>{
@@ -406,10 +488,25 @@ function bind(){
    b.pictureEdit={id:preview.id,preview,valid:fits(d,preview)}
    return
   }
-  if(tab==='decorate'&&tool==='pick'&&start<0&&hitPicture(d,point(e))){b.hover(-1,true);return}
+  if(tab==='decorate'&&!copy&&tool==='pick'&&start<0&&hitPicture(d,point(e))){b.hover(-1,true);return}
   const i=tile(e)
   if(i<0){leave();return}
+  hoverTile=i
+  if(group.length&&(copy||start>=0&&group.includes(anchor(d,start)))){
+   const id=[version,start,i,copy].join()
+   if(id!==lastGroup)groupPreview(d,group,copy?group[0]:start,i,copy)
+   lastGroup=id
+   return
+  }
+  if(tool==='wall'){previewWall(i,start>=0?shiftHeld:e.shiftKey);return}
   if(start>=0&&surfaceTool()){previewArea(i);return}
+  const spawn=generatorAt(start)
+  if(tool==='generator'||spawn>=0){
+   const from=start<0?i:start
+   try{b.hover(i,true,generatorTiles(from,i,tool==='generator'?generator:spawn))}
+   catch{b.hover(i,false,tool==='generator'?stroke(d,from,i,true):[i])}
+   return
+  }
   if(tool==='door'&&start>=0){
    const tiles=stroke(d,start,i,true)
    try{verifyArea(d,tiles);b.hover(i,true,tiles)}catch{b.hover(i,false,tiles)}
@@ -443,18 +540,19 @@ function bind(){
    b.hover(i,valid,tiles,ghost)
   }else b.hover(i,i!==d.size.start,tool==='pick'?[]:[i])
  }
- const leave=()=>{lastTile=-1;selection.hidden=true;b.hover(-1,true)}
+ const leave=()=>{lastGroup=lastWall='';hoverTile=lastTile=-1;selection.hidden=true;b.hover(-1,true)}
  const cancel=()=>{
   if(drag){b.pictureEdit={id:drag.a.id};drag=undefined}
   start=-1;leave()
  }
  const up=(e:PointerEvent)=>{
+  if(toggling){toggling=false;return}
   if(!e.isPrimary||e.button!==0)return
   if(drag){
    const pic=position(drag,point(e))
    cancel();updatePicture(pic);return
   }
-  if(start>=0)apply(start,tile(e),point(e))
+  if(start>=0)apply(start,tile(e),point(e),shiftHeld)
   else if(tab==='decorate'&&tool==='pick')choose('pick')
   cancel()
  }
@@ -463,28 +561,46 @@ function bind(){
   if(document.querySelector('.nxPop:popover-open'))return
   if((e.target as HTMLElement)?.matches('input,select,textarea')||!b.editing)return
   if(e.key==='Escape'){cancel();choose('pick')}
-  else if(e.ctrlKey&&e.key.toLowerCase()==='z')history(!e.shiftKey)
+  else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z')history(!e.shiftKey)
   else if(e.ctrlKey&&e.key.toLowerCase()==='y')history(false)
+  else if(group.length&&(e.key==='Delete'||e.key==='Backspace')){if(!e.repeat)remove()}
+  else if(group.length&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='d'){if(!e.repeat)duplicate()}
   else if(rug&&e.key==='Delete'){if(!e.repeat)editRug(rug.w,rug.h,0)}
   else if(b.pictureEdit&&b.auth.rights.upload&&e.ctrlKey&&e.key.toLowerCase()==='d'){
    const pic=d.pictures.find(a=>a.id===b.pictureEdit?.id)
    if(pic&&!e.repeat)upload(pic,true)
   }
   else if(b.pictureEdit&&e.key==='Delete'){if(!e.repeat)removePicture()}
-  else if((focus>=0||portal>=0)&&e.key==='Delete'){if(!e.repeat)remove()}
+  else if((focus>=0||portal>=0||generator>=0)&&e.key==='Delete'){if(!e.repeat)remove()}
   else if(focus>=0&&e.key.toLowerCase()==='r')flip()
-  else if(focus>=0&&e.ctrlKey&&e.key.toLowerCase()==='d')duplicate()
+  else if(focus>=0&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='d')duplicate()
   else return
   e.preventDefault()
  }
- const events={pointerdown:down,pointermove:move,pointerup:up,pointercancel:cancel,pointerleave:leave,dragover:move,dragleave:leave,drop}
+ const contextmenu=(e:MouseEvent)=>{if(e.ctrlKey||e.metaKey)e.preventDefault()}
+ const events={contextmenu,pointerdown:down,pointermove:move,pointerup:up,pointercancel:cancel,pointerleave:leave,dragover:move,dragleave:leave,drop}
  const handlers=Object.entries(events) as [string,EventListener][]
  handlers.forEach(([name,handler])=>canvas.addEventListener(name,handler))
+ window.addEventListener('keydown',modifier)
+ window.addEventListener('keyup',modifier)
  window.addEventListener('keydown',keyboard)
- window.addEventListener('blur',cancel)
- return ()=>{selection.remove();window.removeEventListener('blur',cancel);handlers.forEach(([name,handler])=>canvas.removeEventListener(name,handler));window.removeEventListener('keydown',keyboard)}
+ const blur=()=>{document.body.classList.remove('multiPick');cancel()}
+ window.addEventListener('blur',blur)
+ return ()=>{selection.remove();window.removeEventListener('keydown',modifier);window.removeEventListener('keyup',modifier);window.removeEventListener('blur',blur);document.body.classList.remove('multiPick');handlers.forEach(([name,handler])=>canvas.removeEventListener(name,handler));window.removeEventListener('keydown',keyboard)}
 }
 function remove(){
+ if(group.length){
+  mutate(m=>{
+   for(const i of group)erase(m,i)
+   group=[];copy=false;b.hover(-1,true)
+  })
+  return
+ }
+ if(generator>=0){
+  if(!b.auth.rights.doors)return warn('Sin permiso para editar generadores.')
+  mutate(m=>{m.generators.splice(generator,1);generator=-1;tool='pick';b.hover(-1,true)})
+  return
+ }
  mutate(m=>{
   if(portal>=0){
    if(!b.auth.rights.doors)throw Error('Sin permiso para editar accesos.')
@@ -510,6 +626,35 @@ function Measure(){
  <label>Ancho<input aria-label="Ancho" type="number" min={d.size.w} max="40" value={w||''} onChange={e=>W(+e.target.value)}/></label>
  <label>Alto<input aria-label="Alto" type="number" min={d.size.h} max="24" value={h||''} onChange={e=>H(+e.target.value)}/></label>
  <button onClick={()=>mutate(m=>resize(m,w,h))}>Ampliar</button></div>
+}
+function Generators(){
+ if(!b.auth.rights.doors)return null
+ return <details className="block nxSection"><summary><Icon name="center"/><span>Generadores <small>Autos</small></span><Icon name="down"/></summary>
+ {toolButton('Generador de autos','generator')}
+ <small>Arrastrá para pintar el área. En la oficina se activa con E y la decoración queda a tu gusto.</small>
+ </details>
+}
+function GeneratorPanel(){
+ const a=d.generators[generator]
+ const change=(patch:Partial<typeof a>)=>mutate(m=>Object.assign(m.generators[generator],patch))
+ function options(field:'roles'|'designs',keys:string[]){
+  return keys.map(k=><label className="check" key={k}>
+   <input type="checkbox" checked={a[field].includes(k)} disabled={a[field].length===1&&a[field][0]===k}
+    onChange={e=>change({[field]:e.target.checked?[...a[field],k]:a[field].filter(v=>v!==k)})}/>
+   {field==='designs'?P.carDesigns[k]:k==='Admin'?'Administrador':k}
+  </label>)
+ }
+ return <div className="objectPanel">
+  <button onClick={()=>choose('pick')}>← Volver a construcción</button>
+  <div className="selection"><strong>Generador de autos</strong> · {a.tiles.length} {a.tiles.length===1?'casilla':'casillas'}</div>
+  <label>Nombre<input aria-label="Nombre del generador" value={a.name} maxLength={32} onChange={e=>change({name:e.target.value})}/></label>
+  <label className="check"><input type="checkbox" checked={a.enabled} onChange={e=>change({enabled:e.target.checked})}/>Habilitado</label>
+  <button aria-pressed={tool==='generator'} onClick={()=>{tool=tool==='generator'?'pick':'generator';refresh()}}>{tool==='generator'?'Cancelar trazado':'Modificar área'}</button>
+  <small>{tool==='generator'?'Pintá el nuevo rectángulo en el mapa.':'Arrastrá el área para moverla. Supr la elimina sin borrar la decoración.'}</small>
+  <h4>Modelos disponibles</h4>{options('designs',Object.keys(P.carDesigns))}
+  <h4>Roles autorizados</h4>{options('roles',P.generatorRoles)}
+  <button onClick={remove}>Eliminar generador</button>
+ </div>
 }
 function Doors(){
  const [deleting,select]=useState('')
@@ -579,7 +724,17 @@ function Names(){
   <label>Nombre del espacio<input maxLength={32} value={d.spaces[d.zone]?.name??''} placeholder={spaceName(d.zone)} onChange={e=>changeSpace({name:e.target.value})}/></label>
  </div>
 }
+function WallModels({decorated=false}:{decorated?:boolean}){
+ return <>{P.pieces.filter(p=>p&&(decorated?p.panel:wall(P.code(p.key)))).map(p=>{
+  const code=P.code(p.key,color)
+  return <button key={p.key} aria-pressed={tool==='wall'&&part===code} onClick={()=>choose('wall',code)}>
+   <img src={thumb(code)} alt=""/>{p.nombre}
+   {p.ancho>1&&<span aria-hidden="true">{p.ancho} casillas</span>}
+  </button>
+ })}</>
+}
 function Build(){
+ if(b.track)return <Generators/>
  const rights=b.auth.rights
  const z=d.zone,s=d.spaces[z],fixed=z===7||(!regular()&&z<8)
  const ids=[...new Set([1,2,3,4,5,6,...(regular()?[7]:[]),...d.areas.filter(Boolean),...Object.keys(d.spaces).map(Number)])]
@@ -593,6 +748,9 @@ function Build(){
  <div className="nxTitle"><h2>{d.name}</h2><small>{d.size.w} × {d.size.h}</small></div>
  <details className="block nxSection"><summary><Icon name="layers"/><span>Salón <small>Nombre y tamaño</small></span><Icon name="down"/></summary>
  <input aria-label="Nombre del salón" value={d.name} disabled={!rights.rename} maxLength={24} onChange={e=>mutate(m=>m.name=e.target.value)}/>
+ {b.admin&&<button onClick={()=>{
+  if(confirm('¿Preparar el campus de 11 puestos? Reemplaza el piso y las zonas del salón. Podés deshacer antes de publicar.')){choose('pick');mutate(club)}
+ }}>Preparar campus de 11 puestos</button>}
  {!regular()&&b.admin&&<button onClick={()=>{
   if(confirm('¿Preparar la planta de 15 oficinas en lugar del dibujo fijo? Podés deshacer antes de publicar.')){choose('pick');mutate(campus)}
  }}>Preparar 15 oficinas</button>}
@@ -602,10 +760,18 @@ function Build(){
  </>}
  </details>
  {regular()&&rights.structure&&<details className="block nxSection"><summary><Icon name="grid"/><span>Estructura <small>Paredes y pisos</small></span><Icon name="down"/></summary>
- <Floors/><div className="inline">{toolButton('Trazar pared','wall')}<button aria-pressed={tool==='paint'&&key(part)===13} onClick={()=>choose('paint',P.code(13,color))}>Mampara</button>{toolButton('Borrar','erase')}</div>
+ <Floors/>
+ <div className="inline wallHeading"><strong>Paredes</strong>{toolButton('Borrar','erase')}</div>
  <div className="swatches">{b.controls.palette.map((c,i)=><button key={c} aria-label={'Acabado '+(i+1)} aria-pressed={color===i} style={{background:c}} onClick={()=>selectColor(i)}/>)}</div>
- <div className="gallery">{[47,50,56,71].map(i=><button key={i} onClick={()=>choose('paint',P.code(i,color))}><img src={thumb(P.code(i,color))} alt=""/>{P.pieces[i].nombre}</button>)}{[...b.library.values()].filter(i=>!i.archived&&i.tipo==='pared').map(i=><button key={i.codigo} onClick={()=>choose('paint',i.codigo)}><img loading="lazy" src={thumb(i.codigo)} alt=""/>{i.nombre}</button>)}</div>
- <small>Arrastrá entre dos casillas. Las paredes se unen automáticamente.</small>
+ <div className="gallery">
+  <WallModels/>
+  {[...b.library.values()].filter(i=>!i.archived&&i.tipo==='pared').map(i=><button key={'custom'+i.codigo} aria-pressed={tool==='wall'&&part===i.codigo} onClick={()=>choose('wall',i.codigo)}><img loading="lazy" src={thumb(i.codigo)} alt=""/>{i.nombre}</button>)}
+ </div>
+ <details>
+  <summary><span>Paredes decoradas<small>Murales, ventanas, plantas y más</small></span><Icon name="down"/></summary>
+  <div className="gallery"><WallModels decorated/></div>
+ </details>
+ {tool!=='wall'&&<small>Elegí un modelo y arrastrá para trazar. Shift + clic reemplaza toda la pared conectada.</small>}
  <button onClick={()=>{if(confirm('¿Vaciar muebles y acabados sin borrar puertas ni zonas?'))mutate(m=>{
   for(let i=0;i<m.size.size;i++)if(m.cells[i]&&m.cells[i]<60&&!m.details[anchor(m,i)]?.locked){m.cells[i]=1;m.tiles[i]=0;m.items[i]=0;delete m.details[i]}
  })}}>Vaciar mobiliario</button></details>}
@@ -620,6 +786,7 @@ function Build(){
  {z>=8&&<button onClick={()=>mutate(m=>{m.areas=m.areas.map(i=>i===z?0:i);delete m.spaces[z];m.meetings=m.meetings.filter(i=>i!==z);m.zone=1;tool='pick'})}>Quitar</button>}</div>}
  </details>
  {(rights.doors||rights.remove)&&<Doors/>}
+ <Generators/>
  </>
 }
 const images=new Map<number,string>()
@@ -630,10 +797,10 @@ function thumb(code:number){
 }
 const collection={
  Muebles:[6,1,5,7,68,78,9,10,4,28,2,3,34,37,45,51,59,62,75],
- Tecnología:[21,22,23,29,16,32,33,35],
+ Tecnología:[91,21,22,23,29,16,32,33,35],
  Cocina:[17,18,19,31,46,54,69],
  Accesos:[38,39,40,41,42,43,44],
- Pisos:[27,72,58,70,79]
+ Pisos:[27,72,58,70,79,80,92,95]
 }
 function options(){
  const all:Choice[]=[]
@@ -678,7 +845,14 @@ function box(x:number,y:number,w:number,h:number){
  const {W,H}=P.pixels(d.size)
  return {x:x/W,y:y/H,w:w/W,h:h/H}
 }
+function GroupActions(){
+ return <><strong>{group.length} {group.length===1?'objeto':'objetos'}</strong>
+ <button onClick={duplicate}>Duplicar grupo</button>
+ <button onClick={remove}>Eliminar grupo</button>
+ <button onClick={()=>choose('pick')}>Deseleccionar</button></>
+}
 function Selection(){
+ if(group.length)return null
  const pic=d.pictures.find(a=>a.id===b.pictureEdit?.id)
  if(pic){
   const side=Math.max(pic.w,pic.h)
@@ -736,7 +910,12 @@ function Decoration({allowed,valid,change,reload}:{allowed:boolean;valid:boolean
  return <div className="dc">
   <div className="dcHead">
    <div className="dcLogo"><img alt="" src="/nexo.svg"/>Nexo</div><b>Decorar</b>
-   <SpacePicker decorating/>
+   {group.length?<div className="dcGroup" role="group" aria-label="Selección múltiple">
+    <strong>{group.length} {group.length===1?'objeto':'objetos'}</strong>
+    <Action label="Duplicar grupo" icon="copy" onClick={duplicate}/>
+    <Action label="Eliminar grupo" icon="trash" className="dcDanger" onClick={remove}/>
+    <Action label="Deseleccionar" icon="close" onClick={()=>choose('pick')}/>
+   </div>:<SpacePicker decorating/>}
    <div className="dcHistory">
     <Action label="Deshacer" icon="undo" disabled={!past.length||pending} onClick={()=>history()}/>
     <Action label="Rehacer" icon="redo" disabled={!future.length||pending} onClick={()=>history(false)}/>
@@ -763,7 +942,7 @@ function Decoration({allowed,valid,change,reload}:{allowed:boolean;valid:boolean
   </>}
  </div>
 }
-const hints:Record<Tool,string>={pick:'Arrastrá un mueble para moverlo.',paint:'Soltá la pieza en el mapa o tocá su destino.',zone:'Arrastrá un rectángulo para marcar el espacio.',clear:'Arrastrá sobre el área que quieras borrar.',erase:'Tocá el objeto que querés eliminar.',floor:'Pintá un piso arrastrando sobre el mapa.',door:'Arrastrá para pintar el acceso y elegí su destino.',wall:'Arrastrá una línea sobre el piso.',kit:'Elegí el origen del conjunto de 5 × 3.'}
+const hints:Record<Tool,string>={generator:'Arrastrá para pintar dónde aparecen los autos.',pick:'Arrastrá para mover · Ctrl o ⌘ + clic para agrupar.',paint:'Soltá la pieza en el mapa o tocá su destino.',zone:'Arrastrá un rectángulo para marcar el espacio.',clear:'Arrastrá sobre el área que quieras borrar.',erase:'Tocá el objeto que querés eliminar.',floor:'Pintá un piso arrastrando sobre el mapa.',door:'Arrastrá para pintar el acceso y elegí su destino.',wall:'Arrastrá para trazar · Shift + clic reemplaza la pared conectada · Esc para salir',kit:'Elegí el origen del conjunto de 5 × 3.'}
 export function Editor(){
  useSyncExternalStore(subscribe,()=>version)
  const names=namingOnly()
@@ -773,7 +952,7 @@ export function Editor(){
  const {rights}=b.auth
  const adminTab=tab==='roles'||tab==='manage'
  const allowed=tab==='build'?rights.build||rights.rename:adminTab?b.admin:rights.own||rights.common||rights.other
- const valid=validate(d)
+ const valid=validate(d)&&d.generators.every(a=>a.name.trim())
  function change(next:Tab,z?:number){
   if(next===tab)return
   const keep=next==='manage'&&spotlight&&namedZones().includes(spotlight)?spotlight:undefined
@@ -805,10 +984,10 @@ export function Editor(){
  return <div className="studio">
  {head}{view}
  <div className="inspector" key={tab+":"+focus+":"+portal}>
- {!allowed?<p>Ya no tenés acceso a esta herramienta.</p>:names?<Names/>:portal>=0?<AccessPanel d={d} index={portal} close={()=>choose('pick')} remove={remove} change={changePortal}/>:focus>=0&&d.items[focus]?<Inspector/>:tab==='manage'?
+ {!allowed?<p>Ya no tenés acceso a esta herramienta.</p>:names?<Names/>:group.length?<div className="objectPanel"><GroupActions/><small>Arrastrá una pieza para mover todo. Ctrl o ⌘ + clic modifica la selección.</small></div>:generator>=0?<GeneratorPanel/>:portal>=0?<AccessPanel d={d} index={portal} close={()=>choose('pick')} remove={remove} change={changePortal}/>:focus>=0&&d.items[focus]?<Inspector/>:tab==='manage'?
  <Management d={d} active={spotlight} ids={namedZones()} select={zone} name={spaceName} owner={ownerName} change={changeSpace}
   refocus={refocus} edit={limits} meeting={()=>mutate(m=>m.meetings=m.meetings.includes(m.zone)?m.meetings.filter(i=>i!==m.zone):[...m.meetings,m.zone])}/>:
- <><Build/>{b.admin&&<div className="nxShortcut"><button onClick={()=>change('manage')}><Icon name="admin"/>Administrar espacios</button></div>}</>}
+ <><Build/>{b.admin&&!b.track&&<div className="nxShortcut"><button onClick={()=>change('manage')}><Icon name="admin"/>Administrar espacios</button></div>}</>}
  </div>
  {clean&&!names&&tool==='pick'?(tab==='manage'&&<div className="nxSaved"><Icon name="ok"/>Sin cambios pendientes</div>):<div className="changes">
  <div className="inline"><button disabled={!past.length} onClick={()=>history()}>↶ Deshacer</button><button disabled={!future.length} onClick={()=>history(false)}>↷ Rehacer</button><small>{past.length} {past.length===1?'cambio':'cambios'}</small></div>

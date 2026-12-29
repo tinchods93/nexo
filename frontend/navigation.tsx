@@ -2,6 +2,7 @@ import React,{useRef} from 'react'
 import {bridge as b} from './bridge'
 
 const paths={
+ trash:'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7',
  center:'M3 8V3h5m8 0h5v5m0 8v5h-5m-8 0H3v-5M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
  edit:'M4 16 17 3q1-1 2 0l2 2q1 1 0 2L8 20l-6 2zM15 5l4 4',
  down:'m6 9 6 6 6-6',
@@ -55,16 +56,16 @@ const modes={
 export type Mode=keyof typeof modes
 export function Tools({current,change}:{current?:Mode;change:(mode:Mode)=>void}){
  const r=b.auth.rights
- const enabled={build:r.build||r.rename,decorate:r.own||r.common||r.other,manage:b.admin}
+ const enabled=b.track?{build:r.build&&r.doors,decorate:false,manage:false}:{build:r.build||r.rename,decorate:r.own||r.common||r.other,manage:b.admin}
  if(!Object.values(enabled).some(Boolean))return null
  const title=(k:Mode)=>k==='build'&&!r.build?'Renombrar':modes[k][1]
  const label=current?title(current):'Herramientas'
  return <Popup id={current?'editModeList':'toolsList'} title={current?'Cambiar herramienta':label} className="nxTools"
   trigger={<><Icon name={current?modes[current][0]:'grid'}/><span>{label}</span><Icon name="down"/></>}>
-  {b.track&&<small>Salí del circuito para editar la oficina.</small>}
+  {b.track&&b.user.car&&<small>Bajá del auto para editar los generadores.</small>}
   {(Object.keys(modes) as Mode[]).filter(k=>enabled[k]).map(k=>
-   <button key={k} id={current?undefined:modes[k][3]} aria-label={title(k)} disabled={b.track} onClick={()=>change(k)}>
-    <Icon name={modes[k][0]}/><span>{title(k)}<small>{k==='build'&&!r.build?'Nombres de salones y espacios':modes[k][2]}</small></span>
+   <button key={k} id={current?undefined:modes[k][3]} aria-label={title(k)} disabled={b.track&&!!b.user.car} onClick={()=>change(k)}>
+    <Icon name={modes[k][0]}/><span>{title(k)}<small>{b.track?'Áreas de generación de autos':k==='build'&&!r.build?'Nombres de salones y espacios':modes[k][2]}</small></span>
     {current===k&&<Icon name="ok"/>}
    </button>)}
  </Popup>
@@ -96,11 +97,11 @@ export function CarDesign(){
  </Popup>
 }
 export function DrivingHelp(){
- const {carDesign,racing}=b.user
+ const {carDesign}=b.user
  return <Popup id="driveHelp" title="Controles del auto" trigger={<Icon name="key"/>}>
   <small>Controles del auto</small>
-  {racing?<><div>Acelerar / frenar <kbd>W S</kbd></div><div>Girar <kbd>A D</kbd></div></>:<div>Moverse <kbd>W A S D</kbd></div>}
-  <div>Subir / bajar <kbd>E</kbd></div>
+  {b.user.racing?<><div>Acelerar <kbd>W</kbd></div><div>Frenar / reversa <kbd>S</kbd></div><div>Girar <kbd>A D</kbd></div><div>Freno de mano <kbd>Shift</kbd></div></>:<div>Moverse <kbd>W A S D</kbd></div>}
+  {!b.user.racing&&<div>Subir / bajar <kbd>E</kbd></div>}
   {carDesign==='delorean'&&<div>Flotar / aterrizar <kbd>Espacio</kbd></div>}
   <small>También podés usar las flechas.</small>
  </Popup>

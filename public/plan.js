@@ -23,6 +23,8 @@ const Plan=(()=>{
  // Límites donde puede pararse un personaje.
  const inside=(x,y,d=base)=>{const {W}=pixels(d);return x>=18&&x<=W-18&&y>=54&&y<=44+d.h*32-4}
  // Códigos negativos para las piezas locales. Los positivos siguen siendo sprites de Supabase.
+ // Paneles con decoración integrada. También se pueden colocar como muebles.
+ const decoratedPanels=new Set([48,49,52,55,60,61,62,63,64,65,66,69,74,76,77,84,96])
  const pieces=[null,...[
   ['Escritorio',1,1,true],['Escritorio largo',3,1,true],['Mesa grande',3],['Mesa baja',2],
   ['Mesa redonda'],['Silla'],['Sofá',2],['Planta'],['Cajonera'],['Biblioteca'],['Pizarra',2],
@@ -37,8 +39,12 @@ const Plan=(()=>{
   ['Reloj de pared'],['Mural de montañas',3],['Ventanal de estudio',2],['Lámpara colgante'],
   ['Macetero de madera',2],['Puf'],['Barra de café',3],['Señal de colores',1,1,false,true],
   ['Mampara lateral'],['Alfombra tejida',1,1,false,true],['Lámpara de pie'],['Panel de notas',2],
-  ['Rincón de lectura',2],['Cuadro botánico'],['Mural de formas',3],['Banco de roble',2],['Alfombra de bienvenida',4,2]
- ].map(([nombre,ancho=1,alto=1,escritorio=false,caminable=false],i)=>({key:i+1,nombre,ancho,alto,escritorio,caminable:caminable||i+1===6||i+1===28||i+1===79||(i+1>=38&&i+1<=44),tipo:caminable?'piso':[47,50,56,71].includes(i+1)?'pared':'mueble'}))]
+  ['Rincón de lectura',2],['Cuadro botánico'],['Mural de formas',3],['Banco de roble',2],['Alfombra de bienvenida',4,2],
+  ['Césped',1,1,false,true],['Hamaca paraguaya',3],['Estanque del pato',5,3],['Escenario Tech Talks',8,3],
+  ['Mural de carpincho',3],['Metegol',3,2],['Copa del mundo',2,2],['Bandera argentina',2,2],
+  ['Mosaico Nexo',6,2],['Guitarra'],['Gatito'],['Estación de pair programming',4],
+  ['Césped con flores',1,1,false,true],['Pelota de fútbol'],['Banderines',3],['Sendero de jardín',1,1,false,true],['Ventana en arco',3]
+ ].map(([nombre,ancho=1,alto=1,escritorio=false,caminable=false],i)=>({key:i+1,nombre,ancho,alto,escritorio,panel:decoratedPanels.has(i+1),caminable:caminable||i+1===6||i+1===28||i+1===79||i+1===88||i+1===94||(i+1>=38&&i+1<=44),tipo:caminable?'piso':[47,50,56,71].includes(i+1)?'pared':'mueble'}))]
  const code=(key,color=0,top=0,accent=0)=>-(key*1000+color*100+top*10+accent)
  function part(c,catalog){
   if(c>=0)return catalog?.get(c)
@@ -247,11 +253,76 @@ const Plan=(()=>{
   for(const [i,v] of list.entries()){const j=remap(i,from,to,dx,dy);if(j>=0)out[j]=v}
   return out
  }
- function road(x,y,d){
-  const {W,H}=pixels(d)
-  return x>=27&&x<=W-27&&y>=67&&y<=H-51&&
-   (x<=105||x>=W-105||y<=145||y>=H-129)
+ const generatorRoles=['Admin','Constructor','Miembro','Invitado']
+ function carGenerator(tiles){
+  return {name:'Generador de autos',tiles,enabled:true,roles:[...generatorRoles],designs:Object.keys(carDesigns)}
  }
+ // El cliente y el servidor usan la misma distancia, zona y casilla de llegada.
+ function nearbyGenerator(generators,p,d,role,areas,meetings,canStep){
+  if(!generators?.length||p.car||p.sitting!=null)return
+  let nearest,range=46
+  const here=zone(areas,p,meetings,d)
+  for(const area of generators){
+   if(!area.enabled||!area.roles.includes(role))continue
+   for(const tile of area.tiles){
+    const [x,y]=center(tile,d),distance=Math.hypot(p.x-x,p.y-y)
+    if(distance>range||nearest&&distance===range)continue
+    let clear=true
+    for(let n=1;n<=12;n++){
+     const u=p.x+(x-p.x)*n/12,v=p.y+(y-p.y)*n/12
+     if(!canStep(u,v)||zone(areas,{floor:p.floor,x:u,y:v},meetings,d)!==here){clear=false;break}
+    }
+    if(clear){nearest={area,tile,x,y};range=distance}
+   }
+  }
+  return nearest
+ }
+ // El dibujo, los límites de la carrera y el orden de paso usan la misma línea.
+ const carLimit=15,trackSize=shape(64,36)
+ let lastTrack
+ function circuit(d){
+  const {W,H}=pixels(d)
+  if(lastTrack?.W===W&&lastTrack.H===H)return lastTrack
+  const scaleX=W/704,scaleY=(H-68)/384
+  const point=(x,y)=>[x*scaleX,44+(y-44)*scaleY]
+  const start=point(352,361),line=[start],targets=[]
+  function curve(a,b,c,e,x,y,gate=false){
+   const [x0,y0]=line.at(-1),[x1,y1]=point(a,b),[x2,y2]=point(c,e),[x3,y3]=point(x,y)
+   for(let i=1;i<=24;i++){
+    const t=i/24,u=1-t
+    line.push([u**3*x0+3*u*u*t*x1+3*u*t*t*x2+t**3*x3,u**3*y0+3*u*u*t*y1+3*u*t*t*y2+t**3*y3])
+   }
+   if(gate)targets.push(line.at(-1))
+  }
+  line.push(point(157,361));targets.push(line.at(-1))
+  curve(45,361,39,270,104,245,true)
+  curve(143,230,183,232,183,178)
+  curve(183,122,207,99,271,99,true)
+  line.push(point(561,99))
+  curve(673,99,670,190,583,190,true)
+  curve(530,190,476,173,476,231,true)
+  curve(476,292,620,244,620,314,true)
+  curve(620,351,585,361,524,361)
+  line.push(start);targets.push(start)
+  const [x,y]=point(333,230)
+  return lastTrack={W,H,line,targets,start,box:{x,y},radius:Math.min(74,30*Math.min(scaleX,scaleY))}
+ }
+ function boundary(x,y,d){
+  const {line,radius}=circuit(d)
+  let best=Infinity,nx=0,ny=0
+  for(let i=1;i<line.length;i++){
+   const [a,b]=line[i-1],[c,e]=line[i]
+   if(x<Math.min(a,c)-radius-8||x>Math.max(a,c)+radius+8||y<Math.min(b,e)-radius-8||y>Math.max(b,e)+radius+8)continue
+   const dx=c-a,dy=e-b
+   const t=Math.max(0,Math.min(1,((x-a)*dx+(y-b)*dy)/(dx*dx+dy*dy)))
+   const u=x-a-t*dx,v=y-b-t*dy,dist=u*u+v*v
+   if(dist<=radius**2)return null
+   if(dist<best){nx=u;ny=v;best=dist}
+  }
+  const len=Math.sqrt(best)
+  return {x:nx/len,y:ny/len}
+ }
+ const road=(x,y,d)=>!boundary(x,y,d)
  // El paso alrededor de una silla sigue libre. Si ya estamos encima,
  // podemos alejarnos aunque otra persona se haya sentado recién.
  function entersSeat(p,x,y,seat){
@@ -259,8 +330,7 @@ const Plan=(()=>{
   return d<11**2&&d<=(p.x-seat.x)**2+(p.y-seat.y)**2&&(p.x!==x||p.y!==y)
  }
  const carDesigns={classic:'Clásico',formula:'Fórmula',buggy:'Buggy',delorean:'DeLorean',batimovil:'Batimóvil'}
- const garage=Array.from({length:4},(_,i)=>({x:148+62*i,y:195}))
- return {pictureFits,entersSeat,garage,carDesigns,modular,road,pieces,code,part,support,position,accessory,fitsTop,desk,span,cover,cleanLayers,defaults,locationId,baseNames,landing,gate,initial,initialAreas,colors,validAreas,valid,index,center,start,walk,labels,zone,near,
+ return {generatorRoles,carGenerator,nearbyGenerator,pictureFits,entersSeat,circuit,boundary,trackSize,carLimit,carDesigns,modular,road,pieces,code,part,support,position,accessory,fitsTop,desk,span,cover,cleanLayers,defaults,locationId,baseNames,landing,gate,initial,initialAreas,colors,validAreas,valid,index,center,start,walk,labels,zone,near,
   base,shape,of,fits,limits,entry,pixels,inside,remap,reshape,width}
 })()
 if(typeof module!=='undefined')module.exports=Plan

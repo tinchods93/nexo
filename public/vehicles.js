@@ -1,4 +1,16 @@
 let parkedCars=[]
+let fleetInfo={total:0,free:0}
+function nearGenerator(){
+ if(!ready||!me||draft||crossing)return
+ return Plan.nearbyGenerator(generators,{...rounded(me),car:me.car,sitting:me.sitting},roomShape,accessState.role,areas,meetings,canMove)
+}
+function generateCar(design,anchor){
+ const spawn=nearGenerator()
+ if(!spawn||spawn.area.tiles[0]!==anchor||!spawn.area.designs.includes(design))return
+ keys={};pendingSeat=-1;target=null;me.path=[];followPlayer()
+ send({type:'generateCar',design,anchor})
+}
+
 function nearCar(){
  if(!me||me.car||me.sitting!=null)return
  let best,range=46
@@ -53,7 +65,7 @@ function batBadge(x,y){
  r(x-5,y-4,11,8,tireColor);r(x-6,y-3,13,6,tireColor);r(x-4,y-3,9,6,gold);r(x-5,y-2,11,4,gold)
  for(const [dx,dy,w] of [[-1,-2,1],[1,-2,1],[-4,-1,9],[-4,0,9],[-3,1,1],[0,1,1],[3,1,1]])r(x+dx,y+dy,w,1,tireColor)
 }
-function batProfile(look,step){
+function batProfile(look,step,outfit){
  const [paint,mid,low,shine]=carPaint.batimovil
  // Tobera trasera. La llama aparece al andar.
  box(-23,-10,5,7,steel);r(-23,-8,2,3,'#ff7a2f')
@@ -67,7 +79,7 @@ function batProfile(look,step){
   carShape(dome,'#3d6f9c',tireColor);carEdge(dome,ice)
   r(-3,-18,2,9,mid);r(-7,-14,2,1,glass);r(1,-15,3,1,glass)
  }else{
-  box(-11,-15,17,11,tireColor);sprite(look,-3,-2,0,'right')
+  box(-11,-15,17,11,tireColor);sprite(look,-3,-2,0,'right',1,outfit)
   r(1,-8,5,3,tireColor);r(2,-8,4,2,'#ffbe8e')
   for(let i=0;i<6;i++)r(5+(i>>1),-15+i,2,1,i<2?ice:glass)
  }
@@ -83,7 +95,7 @@ function batProfile(look,step){
   oval(x,-2,6,6,tireColor);wheel(x,step,false);r(x,-1,1,1,'#ffd93b')
  }
 }
-function batEnd(look,dir,step){
+function batEnd(look,dir,step,outfit){
  const [paint,mid,low,shine]=carPaint.batimovil,back=dir==='up'
  for(const x of [-15,10]){box(x,-6,6,10,tireColor);r(x+1,step%3,4,1,steel)}
  // Dos aletas con el borde dentado hacia afuera.
@@ -98,7 +110,7 @@ function batEnd(look,dir,step){
   r(0,-20,1,12,back?low:mid)
   if(!back){r(-5,-16,3,1,glass);r(3,-16,3,1,glass)}
  }else{
-  box(-9,-17,19,12,tireColor);sprite(look,0,-5,0,dir)
+  box(-9,-17,19,12,tireColor);sprite(look,0,-5,0,dir,1,outfit)
   if(!back){box(-8,-10,17,3,glass);r(-7,-9,15,1,ice)}
  }
  const body=carContour([[-13,-7],[-9,-10],[0,-11],[1,-11],[10,-10],[14,-7]],1)
@@ -148,6 +160,80 @@ function carArt(look,dir,step,design='classic',flight=0,outfit){
  const rise=flight?Math.min(5,flight)+(flight>=5?Math.round(Math.sin((flight-5)*Math.PI/6)):0):0
  const bounce=step&&(!formula&&step%4===1||buggy&&step%4===2)?1:0
  const stripe=formula?cream:buggy?'#13626c':ink
+ function pilot(x,y){
+  sprite(look,x,y,0,'right',1,outfit)
+  if(look===11&&!outfit?.glasses){
+   r(x,y-15,7,3,tireColor);r(x+1,y-15,3,1,glass)
+   r(x-8,y-17,4,5,'#89ce45');r(x-7,y-16,2,2,'#dcff94')
+  }
+ }
+ // Tres cuartos. Proyectar los dos ejes sobre el piso y mantener vertical
+ // la altura del piloto. Las diagonales izquierdas se reflejan igual que el perfil.
+ function diagonal(){
+  const sign=dir.endsWith('down')?1:-1,bat=design==='batimovil'
+  const point=(x,z,h=0)=>[Math.round(.82*x-.64*sign*z),Math.round(.42*sign*x+.50*z-7-h)]
+  function at(x,z,h,draw){
+   const [u,v]=point(x,z,h)
+   g.save();g.translate(u,v);draw();g.restore()
+  }
+  // Caras rasterizadas por columnas, sin suavizado en los cantos.
+  function face(x1,z1,x2,z2,h,height,c){
+   const [u,v]=point(x1,z1,h),[p,q]=point(x2,z2,h),w=Math.abs(p-u)
+   for(let i=0;i<=w;i++)r(u+Math.sign(p-u)*i,v+(q-v)*i/(w||1)-height+1,1,height,c)
+  }
+  function lid(x1,x2,z1,z2,h,c){
+   for(let z=z1;z<=z2;z++)face(x1,z,x2,z,h,2,c)
+  }
+  function axle(z){
+   for(const x of [-11,11])at(x,z,0,()=>{
+    if(flight)jet(0,0,flight)
+    else wheel(0,step,buggy)
+   })
+  }
+  axle(-9)
+  const edge=16*sign
+  face(-17,9,17,9,0,10,tireColor);face(edge,-9,edge,9,0,10,tireColor)
+  face(-16,9,16,9,1,7,mid);face(edge,-8,edge,8,1,7,low)
+  face(-16,9,16,9,2,1,bat?'#e5354b':delorean?ice:low)
+  face(-16,9,16,9,7,1,shine)
+  lid(-16,16,-9,9,8,tireColor);lid(-15,15,-8,8,8,paint)
+  if(delorean){
+   for(let x=-15;x<=-10;x+=2)face(x,-8,x,8,9,1,steel)
+   at(-13,-4,9,()=>box(-2,-8,5,10,hub))
+  }else if(bat){
+   for(const z of [-7,7])at(-13,z,8,()=>{
+    carShape(batFin.map(([x,y,w])=>[Math.round((x+15)*.65),y+10,Math.ceil(w*.65),1]),paint,tireColor)
+   })
+  }else if(formula){
+   face(-16,-10,-16,10,8,6,ink);face(-16,-9,-16,9,10,3,paint)
+   face(17,-10,17,10,2,4,mid)
+  }else if(buggy){
+   at(-13,0,8,()=>{box(-4,-7,9,11,tireColor);oval(0,-2,2,3,steel)})
+  }
+  if(!delorean&&!bat)for(const z of [-4,2])lid(7,15,z,z+2,9,stripe)
+  const windshield=()=>{
+   face(6,-7,6,7,8,8,tireColor);face(6,-6,6,6,9,6,glass);face(6,-6,6,6,14,1,ice)
+  }
+  lid(-9,6,-7,7,9,tireColor)
+  if(sign<0)windshield()
+  if(look!=null)at(-3,0,-3,()=>{
+   if(sign>0)pilot(0,0)
+   else sprite(look,0,0,0,'up',1,outfit)
+  })
+  if(sign<0)face(-9,-6,-9,7,8,5,steel)
+  if(sign>0)windshield()
+  face(-8,9,7,9,1,7,mid);face(-8,9,7,9,7,1,shine)
+  at(0,9,4,()=>{
+   if(bat)batBadge(0,0)
+   else if(formula){r(-3,-2,6,5,cream);r(-1,-2,2,5,ink)}
+   else if(buggy)for(const x of [-4,0,4])r(x,-1,2,3,ink)
+   else if(delorean)r(-5,1,11,1,ice)
+   else{r(-2,-1,5,2,cream);r(0,-2,1,4,cream)}
+  })
+  for(const z of [-6,6])at(edge,z,5,()=>box(-2,-2,5,4,sign>0?cream:'#ff544f'))
+  if(bat)at(edge,0,4,()=>oval(0,0,3,3,sign<0?'#ff8d38':steel))
+  axle(10)
+ }
  function profile(){
   // Capó y chasis. El piloto ocupa el mismo hueco que la butaca.
   box(-17,-15,34,16,mid);box(-18,-12,36,12,low)
@@ -186,11 +272,7 @@ function carArt(look,dir,step,design='classic',flight=0,outfit){
   box(-8,-14,9,10,steel);r(-6,-12,6,7,ink);r(-7,-13,7,1,hub)
   r(4,-11,2,6,steel)
   if(look!=null){
-   sprite(look,-3,-2,0,'right',1,outfit)
-   if(look===11&&!outfit?.glasses){
-    r(-3,-17,7,3,tireColor);r(-2,-17,3,1,glass)
-    r(-11,-19,4,5,'#89ce45');r(-10,-18,2,2,'#dcff94')
-   }
+   pilot(-3,-2)
    r(1,-8,5,3,tireColor);r(2,-8,4,2,'#ffbe8e')
   }
   for(let i=0;i<12;i++){
@@ -246,17 +328,19 @@ function carArt(look,dir,step,design='classic',flight=0,outfit){
  }
  return bitmap(48,48,()=>{
   g.translate(24,40)
-  if(dir==='left')g.scale(-1,1)
-  oval(0,3,side?17:12,2,flight?'#25233888':'#252338b0')
+  if(dir.startsWith('left'))g.scale(-1,1)
+  const corner=dir.includes('-')
+  oval(0,3,side||corner?17:12,2,flight?'#25233888':'#252338b0')
   g.translate(0,-rise-bounce)
-  if(design==='batimovil')side?batProfile(look,step):batEnd(look,dir,step)
+  if(corner)diagonal()
+  else if(design==='batimovil')side?batProfile(look,step,outfit):batEnd(look,dir,step,outfit)
   else if(side)profile()
   else end()
  })
 }
-function trailArt(dir,step,design){
+function trailArt(dir,step,design,center=false){
  return bitmap(48,48,()=>{
-  g.translate(24,32)
+  g.translate(24,center?24:32)
   g.rotate(['right','down','left','up'].indexOf(dir)*Math.PI/2)
   if(design==='formula'||design==='batimovil'){
    for(const y of [-4,3]){
@@ -275,7 +359,19 @@ function trailArt(dir,step,design){
   }
  })
 }
+const angles=['right','right-down','down','left-down','left','left-up','up','right-up']
+function carFacing(a){
+ if(!a.racing||a.heading==null)return a.dir
+ const sector=Math.round(a.heading*4/Math.PI)
+ return angles[(sector%8+8)%8]
+}
 function addTrail(actors,a,step){
+ if(a.racing&&a.heading!=null){
+  const angle=a.heading,design=a.slip?'buggy':a.carDesign
+  actors.push({id:'dust:'+a.id,x:a.x-25*Math.cos(angle),y:a.y-6-21*Math.sin(angle),depth:a.y-1,angle,
+   frame:'rc-effect-'+design+step,art:()=>trailArt('right',step,design,true)})
+  return
+ }
  const dx=a.dir==='right'?1:a.dir==='left'?-1:0,dy=a.dir==='down'?1:a.dir==='up'?-1:0
  const design=a.carDesign
  actors.push({id:'dust:'+a.id,x:Math.round(a.x)-dx*26,y:Math.round(a.y)-dy*23-2,

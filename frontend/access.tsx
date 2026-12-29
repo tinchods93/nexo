@@ -16,7 +16,7 @@ export function AccessPanel({d,index,close,change,remove}:Props){
  <label>Destino<select aria-label="Destino" value={a.target??(a.track?'track':'new')} onChange={e=>{
   const id=e.target.value
   if(id==='-1'){change({target:-1,arrival:null,mode:'out',track:false});return}
-  change({target:id==='new'||id==='track'?null:+id,track:id==='track',arrival:null,mode:a.mode==='in'?'both':a.mode,name:'',w:id==='track'?22:18,h:id==='track'?12:8})
+  change({target:id==='new'||id==='track'?null:+id,track:id==='track',arrival:null,mode:a.mode==='in'?'both':a.mode,name:'',w:id==='track'?b.plan.trackSize.w:18,h:id==='track'?b.plan.trackSize.h:8})
  }}>
  {b.plan.modular(d.floor,d.size)&&a.tiles.length===1&&(back||d.size.start<0)&&<option value="-1">Retorno automático</option>}
  <option value="new">Crear un salón nuevo</option>

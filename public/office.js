@@ -333,10 +333,12 @@ function go(a,x,y){
  for(let u=best;u!==start;u=prev[u])a.path.push([u%stride*4,Math.floor(u/stride)*4])
 }
 
+const walkSpeed=105,runSpeed=168
+const running=a=>!a.car&&a.sitting==null&&!!keys.shift
 function move(a,dt){
  const old=a.x,oy=a.y
  if(a.racing&&raceMode){
-  raceMode.drive(a,dt,keys,(x,y)=>Plan.road(Math.round(x),Math.round(y),roomShape)&&canMove(x,y))
+  raceMode.drive(a,dt,keys,(x,y)=>Plan.boundary(Math.round(x),Math.round(y),roomShape),canMove)
   a.walk=old!==a.x||oy!==a.y?a.walk+dt:0
   return
  }
@@ -346,7 +348,7 @@ function move(a,dt){
   dy=+(!!(keys.s||keys.arrowdown))-(!!(keys.w||keys.arrowup))
  }
  if(a.car)a.speed=dx||dy||a.path.length?Math.min(245,(a.speed||90)+dt*620):0
- let amt=dt*(a.car?a.speed:105)
+ let amt=dt*(a.car?a.speed:running(a)?runSpeed:walkSpeed)
  if(dx||dy){
   pendingSeat=-1;a.path=[]
   const count=Math.max(1,Math.ceil(amt/4)),step=amt/(count*Math.hypot(dx,dy))
@@ -364,13 +366,16 @@ function move(a,dt){
   }
  }
  if(dx||dy)a.dir=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up')
- a.walk=old!==a.x||oy!==a.y?a.walk+dt:0
+ // La cadencia de los pasos sigue la distancia recorrida, también en diagonal.
+ a.walk=old!==a.x||oy!==a.y?a.walk+Math.hypot(a.x-old,a.y-oy)/walkSpeed:0
 }
 
 let pendingSeat=-1
 function walkTo(x,y){
  pendingSeat=-1
- updateGrid();go(me,x,y);target=me.path[0]
+ if(track)me.path=[[x,y]]
+ else{updateGrid();go(me,x,y)}
+ target=me.path[0]
 }
 function inSeatRange(seat,x,y){
  return Math.hypot(x-seat.x,y-seat.y)<=48&&roomOf(me)===roomOf({floor:me.floor,x:seat.x,y:seat.y})
@@ -461,10 +466,15 @@ window.onkeydown=e=>{
  }
  if(k==='e'&&!e.repeat&&ready){
   e.preventDefault()
-  if(me.car||nearCar())useCar()
+  if(nearGenerator()){
+   keys={};me.path=[];pendingSeat=-1;target=null
+   window.Nexo?.openGenerator()
+  }
+  else if(me.car||nearCar())useCar()
   else sitAt(me.sitting??nearestSeat())
   return
  }
+ if(k==='shift'&&(!me.car||me.racing))keys.shift=true
  if(['a','d','s','w','arrowup','arrowright','arrowdown','arrowleft'].includes(k)){if(me.car&&e.target.matches('header button'))e.target.blur();followPlayer();keys[k]=true;e.preventDefault()}
  if(k==='enter'&&!e.target.matches('button')){e.preventDefault();show('chat')}
  if(k==='+'||k==='=')scale(1.2)
@@ -482,7 +492,8 @@ stage.onclick=e=>{
  if(!modular()&&y>=285&&Math.abs(x-288)<33)walkTo(288,296)
  else if(portal>=0){stand=-1;walkTo(...Plan.center(portal,roomShape))}
  else if(!me.car&&seatSpots.has(i))sitAt(i)
- else if(a)inspect(a);else if(!me.racing)walkTo(x,y)
+ else if(a&&!(a===me&&nearGenerator()))inspect(a)
+ else if(!me.racing)walkTo(x,y)
 }
 function draw(now){
  const dt=Math.max(0,Math.min(.05,(now-last)*.001));last=now
@@ -490,22 +501,29 @@ function draw(now){
  const {W:width,H:height}=Plan.pixels(draft?draftShape:roomShape)
  const view=draft?window.nexoBridge.editorLayout?.(w,map.clientHeight,width,height):null
  const h=view?.h??(map.clientHeight-(draft?0:me?80:100))
+ const viewWidth=track?(me?.racing?910:me?.car?1160:width):Math.min(width,W)
+ const viewHeight=track?(me?.racing?448:me?.car?600:height):Math.min(height,H)
  const sc=view?.sc??(draft?Math.max(.01,Math.min((w-36)/width,(h-20)/height)):
-  Math.max(.3,Math.min((w-36)/Math.min(width,W),(h-20)/Math.min(height,H)))*(me?zoom*(!me.floor&&modular() ? .7:1):1))
+  Math.max(.3,Math.min((w-36)/viewWidth,(h-20)/viewHeight))*(me?zoom*(!me.floor&&modular() ? .7:1):1))
  const offset=(size,limit,center)=>Math.round(size*sc<=limit?(limit-size*sc)/2:Math.min(0,Math.max(limit-size*sc,limit/2-center*sc)))
  if(me&&ready){
   if(!draft&&!crossing)move(me,dt)
   mediaHUD()
-  const x=Math.round(me.x),y=Math.round(me.y),sig=[x,y,me.dir].join()
+  const x=Math.round(me.x),y=Math.round(me.y),rc=me.racing&&raceMode?{yaw:Math.round((me.heading??raceMode.bearing(me.dir))*1000),slip:!!me.slip,braking:!!me.braking}:undefined
+  const sig=[x,y,me.dir,rc?.yaw,rc?.slip,rc?.braking].join()
   if(sig!==lastPos&&now-lastSent>=50){
-   window.Nexo?.seat();send({type:'move',floor:me.floor,x,y,dir:me.dir});lastSent=now;lastPos=sig
+   window.Nexo?.seat();send({type:'move',floor:me.floor,x,y,dir:me.dir,running:running(me)||undefined,...rc});lastSent=now;lastPos=sig
   }
-  if(!draft&&sig===lastPos){checkGate(x,y);if(!crossing)finishSeating(x,y)}
+  if(!draft&&!me.racing&&sig===lastPos){checkGate(x,y);if(!crossing)finishSeating(x,y)}
   for(const a of people.values())if(a!==me&&a.floor===me.floor){
    const dx=a.tx-a.x,dy=a.ty-a.y,d=Math.hypot(dx,dy)
-   a.walk=d>.4?a.walk+dt:0
    const blend=d<.4||d>38?1:1-Math.exp(-dt*24)
+   a.walk=d>.4?a.walk+d*blend/walkSpeed:0
    a.x+=dx*blend;a.y+=dy*blend
+   if(a.racing&&a.desiredHeading!=null){
+    const current=a.heading??a.desiredHeading,delta=a.desiredHeading-current
+    a.heading=current+Math.atan2(Math.sin(delta),Math.cos(delta))*(1-Math.exp(-dt*24))
+   }
   }
   const where=area(me)
   if($('area').textContent!==where)$('area').textContent=where
@@ -521,22 +539,24 @@ function draw(now){
   freeView.x=bound(freeView.x,width,Math.min(width,w/sc))
   freeView.y=bound(freeView.y,height,Math.min(height,h/sc))
  }
- const camera=freeView||me
+ const lead=me?.racing&&raceMode?raceMode.ahead():null
+ const camera=freeView||(lead?{x:me.x+lead.x,y:me.y+lead.y}:me)
  const left=view?.left??offset(width,w,camera?.x??288),top=view?.top??offset(height,h,camera?.y??162)
  const style='width:'+Math.round(width*sc)+'px;height:'+Math.round(height*sc)+'px;left:'+left+'px;top:'+top+'px'
   +(view?';--editor-cut:'+Math.max(0,Math.round(height*sc)+top-h)+'px':'')
  if(style!==world.dataset.layout){world.style.cssText=style;world.dataset.layout=style}
- const actors=[]
+ const actors=track&&raceMode&&me?raceMode.markers(Plan.circuit(roomShape),me.racing?me.checkpoint:-1):[]
  if(!draft&&me)for(const c of parkedCars)actors.push({id:'car:'+c.id,x:c.x,y:c.y,
   frame:'park-'+c.design+'-'+c.dir,art:()=>carArt(null,c.dir,0,c.design)})
  if(!draft&&me)for(const a of people.values()){
   if(a.floor!==me.floor)continue
   const step=!a.walk?0:a.car?1+Math.floor(now/55)%8:Math.sign(Math.sin(18*a.walk))
   const flight=flightFrame(a,dt,now)
-  if(a.car&&step&&!flight)addTrail(actors,a,step)
   const seat=seatSpots.get(a.sitting),{x,y}=seat||a
-  const frame=a.car?['car',a.carDesign,a.look,a.shirt,a.glasses,a.scarf,a.dir,flight?0:step,flight].join('-'):[a.look,step,a.dir,a.scarf||0,a.shirt||0,a.glasses||0,seat?.key,seat?.color,seat&&blocked.has(a.sitting-roomShape.w)].join('-')
-  actors.push({id:a.id,x:Math.round(x),y:Math.round(y),frame,art:()=>a.car?carArt(a.look,a.dir,flight?0:step,a.carDesign,flight,a):avatarArt(a,step)})
+  if(a.car&&step&&!flight)addTrail(actors,a,step)
+  const dir=a.car?carFacing(a):a.dir
+  const frame=a.car?['car',a.carDesign,a.look,a.shirt,a.glasses,a.scarf,dir,flight?0:step,flight].join('-'):[a.look,step,dir,a.scarf||0,a.shirt||0,a.glasses||0,seat?.key,seat?.color,seat&&blocked.has(a.sitting-roomShape.w)].join('-')
+  actors.push({id:a.id,x:Math.round(x),y:Math.round(y),frame,art:()=>a.car?carArt(a.look,dir,flight?0:step,a.carDesign,flight,a):avatarArt(a,step)})
   if(a===me&&a.tag.lastChild.textContent!==(a.car?a.name:'Vos'))a.tag.lastChild.textContent=a.car?a.name:'Vos'
   a.tag.style.left=x/width*100+'%';a.tag.style.top=(y-(a.car?31+Math.min(5,flight):29))/height*100+'%'
   if(!a.bubble.hidden){
@@ -547,11 +567,11 @@ function draw(now){
  }
  return {width,height,actors,left,top,sc,w,h,room:me?.floor,stamp:paintVersion,zone:me?roomOf(me):0,
   pictures:draft?draftPictures:pictures,
-  aiming:target&&me?.path.length?target:null,hover,selected,highlight,footprint,ghost,valid:previewValid,editing:!!draft,
+  aiming:target&&me?.path.length?target:null,hover,selected,multi,highlight,footprint,ghost,valid:previewValid,editing:!!draft,
   background:sceneArt,shade:()=>bitmap(width,height,shadeMeetings)}
 }
 bindStudio();bindMedia()
-let selected=[],footprint=[],ghost,highlight
+let selected=[],multi=false,footprint=[],ghost,highlight
 async function revealLobby(){
  const panel=$('lobby')
  if(matchMedia('(prefers-reduced-motion: reduce)').matches){
@@ -605,17 +625,33 @@ window.nexoBridge={
  placeMenu,travel,get exitName(){return exitName},
  get messages(){return messages.filter(m=>thread(m)===channel)},openPicker,reactTo,
  get stations(){return stations},get mine(){return mine},get preview(){return localPreview},get user(){return me},get auth(){return accessState},get admin(){return editor},get roster(){return directory},
- get track(){return track},get library(){return catalog},get destinations(){return destinations},get names(){return gates},
+ get track(){return track},get fleet(){return fleetInfo},nearGenerator,generateCar,get library(){return catalog},get destinations(){return destinations},get names(){return gates},
  get editing(){return !!draft},get online(){return ready},
  get team(){return [...people.values()]},get model(){return {cells,items,areas,spaces,roomShape,roomName}},
  avatar:(a,clear=false,dir='down')=>portrait(a.look,clear,a,dir),
  get canRename(){return !!auth},
  get seat(){return reservation},get controls(){return {avatars,statuses,tones,tints,palette,grounds,outfitColors,shades}},
  get panel(){return screen},get plan(){return Plan},get kits(){return kits},
- openDraft,toDraft,snapshot,previewPiece,bitmap,
- hover(i,valid,tiles=[],preview){hover=i;previewValid=valid;footprint=tiles;ghost=preview},
- select(tiles,item){selected=tiles;highlight=item},
+ openFloor:canMove,openDraft,toDraft,snapshot,previewPiece,bitmap,
+ hover(i,valid,tiles=[],preview){
+  hover=i;previewValid=valid;footprint=tiles;ghost=preview
+  if(valid&&preview?.repeat&&preview.code<0){
+   const next=draftItems.slice()
+   for(const n of tiles)next[n]=0
+   next[Plan.index(preview.x,preview.y,draftShape)]=preview.code
+   for(const n of preview.repeat)next[n]=preview.code
+   preview.joins=[]
+   wallJoins(next,draftShape,(x,y,w,h,c)=>preview.joins.push([x,y,w,h,parseInt(c.slice(1),16)]),new Set(tiles))
+  }
+ },
+ select(tiles,item,group=false){selected=tiles;highlight=item;multi=group},
  ghost(v){
+  if(v.group){
+   const {width,height,parts}=v.group
+   return bitmap(width+32,height+48,()=>{
+    for(const p of parts)drawFurniture(p.code,p.detail,32+p.x,48+p.y)
+   })
+  }
   const p=Plan.part(v.code,catalog)
   return bitmap(p.ancho*32+32,p.alto*32+48,()=>drawFurniture(v.code,v.detail,32,48))
  },

@@ -223,9 +223,14 @@ body.auth .authOnly{display:block}
 #map:has(#screenView.large:not([hidden])) #releaseNotice{display:none}
 @media(max-width:540px){#releaseNotice img{display:none}}
 
-#recallCars{position:absolute;z-index:4;transform:translateY(-50%);background:#252443;border:2px solid #ffde73;color:#fff6d8;box-shadow:0 3px #22203977;padding:6px 10px;min-height:32px;font-size:13px;white-space:nowrap}
-#recallCars:hover{background:#514796}
-
+#generator{position:absolute;inset:0;pointer-events:none}
+.spawnHint{position:absolute;z-index:4;display:flex;align-items:center;gap:7px;padding:6px 10px 6px 6px;white-space:nowrap;color:#f7fcff;background:#191a34;border:1px solid #65dfc4;border-radius:12px;box-shadow:0 3px 0 #14163155;font-size:13px;font-weight:650}
+.spawnHint kbd{background:#79edce;color:#141831;border-radius:6px;padding:3px 6px;font:bold 13px monospace}
+#generateModels{pointer-events:auto}
+#generateModels img{width:47px}
+#generateModels button:not(:disabled):hover{background:#493b75}
+#generateModels small{white-space:normal}
+#generateModels button:last-child{border-top:1px solid #494966;color:#ffced4}
 
 /* Navegación de la oficina y selector compartido con los editores. */
 header #locationMenu{display:flex;padding:0 8px 0 16px;border-radius:0;min-height:28px;min-width:0}
@@ -266,7 +271,8 @@ footer{container:controls / inline-size}
 #actions [popovertarget=carDesigns]:after{content:"";width:1px;height:24px;right:-5px;position:absolute;background:#444663}
 #actions [aria-pressed=true]{color:#76efd3;background:#254146}
 #actions .lapAction{color:#ffdc8c}
-#actions .race-note{color:#9afcdf;font-size:12px}
+#actions .race-note{display:grid;padding:0 5px;font-size:12px;font-variant-numeric:tabular-nums;color:#9afcdf}
+#actions .race-note span+span{color:#cbcce3}
 #actions kbd{padding:2px 6px;border-bottom-width:1px;font:600 12px 'Segoe UI',sans-serif}
 #actions .nxPop{white-space:normal;width:min(235px,94vw)}
 #driveHelp>div{justify-content:space-between;font-size:13px}
